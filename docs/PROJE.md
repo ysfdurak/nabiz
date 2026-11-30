@@ -103,7 +103,7 @@ flowchart LR
 
 | Seçim | Neden | Elenen |
 | --- | --- | --- |
-| Node 22, `node:http`, `node:sqlite`, düz HTML/JS | Arıza Defteri ve Pusula ile aynı kalıp; derleme yok | React/Vite (Pusula'da var; burada gerek yok) |
+| Node 26 (LTS), `node:http`, `node:sqlite`, düz HTML/JS | Arıza Defteri ve Pusula ile aynı kalıp; derleme yok | React/Vite (Pusula'da var; burada gerek yok) |
 | Takibi Nabız'ın içinde tutmak (V2.1) | Tek kayıt; kurulum sade | Pusula'ya MCP ile iş açmak (V1'de vardı, çift kayıt olduğu için çıkarıldı) |
 | Giden kutusu tablosu | Kalıcı, yeniden denenebilir, etiket sayfasında görünür | Bellekte kuyruk (sunucu yeniden başlarsa kaybolur), anında çağrı (kullanıcı bekler) |
 | `qrcode` paketi (sunucuda SVG) | Küçük, bağımlılığı az; tarayıcıya kitaplık gitmez | Dış QR servisi (ziyaretçi verisi dışarı çıkar) |
