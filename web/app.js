@@ -413,6 +413,7 @@ async function analizSayfasi() {
     el('p', { class: 'sonuc' }, bakimOzet),
     r ? el('p', { class: 'sonuc' }, sonuc) : null,
     r?.uyari ? el('p', { class: 'durum sari' }, r.uyari) : null,
+    r?.veriKaynagi && !r.veriKaynagi.kalibre ? el('p', { class: 'durum sari' }, `Kalibre edilmedi: ${r.veriKaynagi.not}`) : null, // GH-015
     b ? el('section', { class: 'grup' }, el('h2', {}, 'Bakım takvimi'),
       dikkat.length ? el('ul', { class: 'liste' }, ...dikkat.map(bakimSatiri)) : el('p', { class: 'soluk' }, 'Dikkat isteyen bakım yok.'),
       normal.length ? el('details', {}, el('summary', {}, `Zamanında olan ${normal.length} ekipman`), el('ul', { class: 'liste' }, ...normal.map(bakimSatiri))) : null,
