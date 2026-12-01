@@ -22,8 +22,11 @@ export function loadConfig(env = process.env) {
   try { new URL(appUrl); } catch { errors.push('APP_URL geçerli bir adres olmalı (ör. https://nabiz.ysfdurak.com/).'); }
 
   const mod = env.MOD === 'kurum' ? 'kurum' : 'demo';
+  // GIRIS=kisi: herkes kendi kişi kodu + PIN'iyle girer, kayıtlar oturumdaki kişiye bağlanır (önerilen).
+  // GIRIS=site (eski davranış): tek site şifresi, kişi tarayıcıda seçilir; herkes herkes adına kayıt açabilir.
+  const girisModu = env.GIRIS === 'kisi' ? 'kisi' : 'site';
   const siteSifresi = String(env.SITE_SIFRESI || '');
-  if (mod === 'kurum' && siteSifresi.length < 12) errors.push('MOD=kurum için SITE_SIFRESI en az 12 karakter olmalı (herkesçe bilinen parola yalnız demoda olmaz).');
+  if (mod === 'kurum' && girisModu === 'site' && siteSifresi.length < 12) errors.push('MOD=kurum ve GIRIS=site için SITE_SIFRESI en az 12 karakter olmalı (herkesçe bilinen parola yalnız demoda olmaz). Önerilen: GIRIS=kisi.');
   if (siteSifresi && siteSifresi.length < 12) errors.push('SITE_SIFRESI en az 12 karakter olmalı.');
 
   const mcpEnabled = env.MCP_ENABLED === 'true';
@@ -48,6 +51,7 @@ export function loadConfig(env = process.env) {
     dbFile: join(dataDir, 'nabiz.db'),
     webDir: join(kok, 'web'),
     mod,
+    girisModu,
     siteSifresi,
     oturumSaat: sayi(env.OTURUM_SAAT, 12, 1, 72),
     demoSaat: sayi(env.DEMO_SAAT, 72, 1, 720),

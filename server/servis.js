@@ -10,10 +10,11 @@ import { bakimTablosu } from '../src/cekirdek/bakim.js';
 import { olgunluk } from '../src/cekirdek/olgunluk.js';
 
 export class KuralHatasi extends Error {
-  constructor(mesaj, { durum = 400, kod = 'kural' } = {}) {
+  constructor(mesaj, { durum = 400, kod = 'kural', girisModu = null } = {}) {
     super(mesaj);
     this.durum = durum;
     this.kod = kod;
+    this.girisModu = girisModu;
   }
 }
 

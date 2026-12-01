@@ -1,6 +1,6 @@
 // HTTP katmanı: alan (kum) çözümleme, giriş, /v1 API, fotoğraf, QR, MCP ve arayüz dosyaları.
 // Kural içermez: kimin hangi alanda çalıştığını belirler, isteği servise iletir, hatayı HTTP'ye çevirir.
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, randomInt, scryptSync, timingSafeEqual } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import QRCode from 'qrcode';
@@ -16,6 +16,19 @@ const GOVDE_SINIRI = 16 * 1024;
 const CSP = "default-src 'self'; script-src 'self' https://olcum.ysfdurak.com; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://olcum.ysfdurak.com; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
 const ALAN_CEREZI = 'nabiz_alan';
 const OTURUM_CEREZI = 'nabiz_oturum';
+const PIN_BICIMI = /^\d{6,8}$/;
+
+/** PIN özeti: scrypt (yavaş, tuzlu). Kişi kodu tuzun parçası: aynı PIN iki kişide aynı özeti vermez. */
+export const pinOzeti = (kisi, pin, tuz) => scryptSync(`${kisi}:${pin}`, tuz, 32).toString('hex');
+export const pinUret = () => String(randomInt(0, 1_000_000)).padStart(6, '0');
+/** Bir kişiye PIN tanımlar (sunucu komutu ve şef ekranı aynı fonksiyonu kullanır). */
+export function pinTanimla(store, kisi, pin = pinUret(), zaman = Date.now()) {
+  if (!PIN_BICIMI.test(pin)) throw new KuralHatasi('PIN 6-8 rakam olmalı.');
+  const tuz = randomBytes(16).toString('hex');
+  store.pinYaz(kisi, tuz, pinOzeti(kisi, pin, tuz), zaman);
+  store.oturumlariKapat(kisi); // eski PIN'le açılmış oturumlar kapanır
+  return pin;
+}
 
 /**
  * @param {object} o
@@ -103,11 +116,18 @@ export function createApp({ config, store, ana, ariza, analiz, log = () => {}, s
     }
   }
 
+  /** Geçerli kurum oturumu ({ kisi }: GIRIS=kisi ise oturumu açan kişi, değilse null) ya da null. */
+  function oturum(req) {
+    const c = cerezler(req)[OTURUM_CEREZI];
+    if (!c || !/^[A-Za-z0-9_-]{43}$/.test(c)) return null;
+    return store.oturumOku(ozet(c).toString('hex'), simdi());
+  }
+
   /** Bu istek hangi alanda? Geçerli oturum → 'ana'. Demo → ziyaretçinin alanı (yoksa olustur=true ise açılır). */
   function alan(req, res, { olustur = false } = {}) {
     const c = cerezler(req);
-    if (c[OTURUM_CEREZI] && /^[A-Za-z0-9_-]{43}$/.test(c[OTURUM_CEREZI]) && store.oturumGecerli(ozet(c[OTURUM_CEREZI]).toString('hex'), simdi())) return 'ana';
-    if (config.mod === 'kurum') throw new KuralHatasi('Giriş gerekli.', { durum: 401, kod: 'giris' });
+    if (oturum(req)) return 'ana';
+    if (config.mod === 'kurum') throw new KuralHatasi('Giriş gerekli.', { durum: 401, kod: 'giris', girisModu: config.girisModu });
     const mevcut = c[ALAN_CEREZI];
     if (mevcut && /^[A-Za-z0-9_-]{24}$/.test(mevcut) && store.kumVar(mevcut)) {
       store.kumDokun(mevcut, simdi());
@@ -124,10 +144,29 @@ export function createApp({ config, store, ana, ariza, analiz, log = () => {}, s
   }
   let ornekUret = () => ({ kontroller: [], etiketler: [] });
 
+  const kisiGirisi = config.girisModu === 'kisi';
+  const girisVar = kisiGirisi || !!sifreOzeti;
+
   async function giris(req, res) {
-    if (!sifreOzeti) throw new KuralHatasi('Bu kurulumda giriş tanımlı değil.', { durum: 404, kod: 'yok' });
+    if (!girisVar) throw new KuralHatasi('Bu kurulumda giriş tanımlı değil.', { durum: 404, kod: 'yok' });
     if (!sinirla(`giris:${ipOzeti(req)}`, 5, 15 * 60_000)) throw new KuralHatasi('Çok fazla deneme. 15 dakika sonra yeniden dene.', { durum: 429, kod: 'sinir' });
     const g = await jsonOku(req);
+    if (kisiGirisi) {
+      // Kişi kodu + PIN. Kişi başına da sınır: aynı kişiye farklı cihazlardan tahmin yapılamasın.
+      const kod = typeof g.kisi === 'string' ? g.kisi : '';
+      if (!sinirla(`giris-kisi:${kod}`, 5, 15 * 60_000)) throw new KuralHatasi('Bu kişi için çok fazla deneme. 15 dakika sonra yeniden dene ya da şefinden PIN’ini yenilemesini iste.', { durum: 429, kod: 'sinir' });
+      const kisi = ana().kisiler.find((k) => k.kod === kod);
+      const kayit = kisi ? store.pinOku(kisi.kod) : null;
+      const dogru = !!kayit && typeof g.pin === 'string' && PIN_BICIMI.test(g.pin)
+        && timingSafeEqual(Buffer.from(pinOzeti(kisi.kod, g.pin, kayit.tuz), 'hex'), Buffer.from(kayit.ozet, 'hex'));
+      if (!dogru) throw new KuralHatasi(kisi && !kayit ? 'Bu kişiye henüz PIN tanımlanmamış; şefine başvur.' : 'Kişi ya da PIN yanlış.', { durum: 401, kod: 'sifre' });
+      const anahtar = randomBytes(32).toString('base64url');
+      store.oturumEkle(ozet(anahtar).toString('hex'), simdi() + config.oturumSaat * 3600e3, kisi.kod);
+      cerezYaz(res, OTURUM_CEREZI, anahtar, config.oturumSaat * 3600);
+      store.izEkle(simdi(), kisi.kod, null, 'giris', null);
+      log(`Kurum alanına giriş: ${kisi.kod}.`);
+      return { tamam: true, kisi: kisi.kod };
+    }
     const dogru = typeof g.sifre === 'string' && timingSafeEqual(ozet(g.sifre), sifreOzeti);
     if (!dogru) throw new KuralHatasi('Şifre yanlış.', { durum: 401, kod: 'sifre' });
     const anahtar = randomBytes(32).toString('base64url');
@@ -177,21 +216,49 @@ export function createApp({ config, store, ana, ariza, analiz, log = () => {}, s
     }
 
     const kum = alan(req, res, { olustur: path === '/v1/baslangic' });
-    if (path === '/v1/baslangic' && !yazma) return json(res, 200, { ...servis.baslangic(kum), girisVar: !!sifreOzeti, mod: config.mod });
+    // GIRIS=kisi: kurum alanında her yazma oturumdaki kişiye bağlanır (GH-011).
+    const aktor = kum === 'ana' && kisiGirisi ? ana().kisiler.find((k) => k.kod === oturum(req)?.kisi) ?? null : null;
+    if (kum === 'ana' && kisiGirisi && !aktor) throw new KuralHatasi('Oturumdaki kişi artık listede yok; yeniden giriş yap.', { durum: 401, kod: 'giris' });
+    const sefMi = aktor?.rol === 'sef';
+    /** Gövdedeki kişiyi oturumdaki kişiyle bağlar; başkası adına kayıt yalnız şef vekaletiyle ve izle. */
+    async function govde() {
+      const g = await jsonOku(req);
+      if (!aktor) return g;
+      if (g.kisi == null || g.kisi === aktor.kod) g.kisi = aktor.kod;
+      else if (!sefMi) throw new KuralHatasi('Başkası adına kayıt açamazsın; kendi adınla giriş yaptın. (Vekaleten kayıt yalnız şef içindir.)', { durum: 403, kod: 'yetki' });
+      store.izEkle(simdi(), aktor.kod, g.kisi === aktor.kod ? null : g.kisi, path, null);
+      return g;
+    }
+
+    if (path === '/v1/baslangic' && !yazma) return json(res, 200, { ...servis.baslangic(kum), girisVar, girisModu: config.girisModu, oturumKisi: aktor?.kod ?? null, mod: config.mod });
+    // Şef: PIN tanımlama/yenileme ve işlem izi (yalnız GIRIS=kisi).
+    if (path === '/v1/pin' || path === '/v1/iz') {
+      if (!aktor || !sefMi) return json(res, 403, { hata: 'Bu ekran yalnız şef içindir.' });
+      if (path === '/v1/iz' && !yazma) return json(res, 200, { iz: store.izListe(200) });
+      if (path === '/v1/pin' && !yazma) return json(res, 200, { kisiler: store.pinliKisiler() });
+      if (path === '/v1/pin' && yazma) {
+        const g = await jsonOku(req);
+        const hedef = ana().kisiler.find((k) => k.kod === g.kisi);
+        if (!hedef) throw new KuralHatasi('Kişi tanınmıyor.');
+        const pin = pinTanimla(store, hedef.kod, g.pin ?? undefined, simdi());
+        store.izEkle(simdi(), aktor.kod, hedef.kod, 'pin', null);
+        return json(res, 200, { kisi: hedef.kod, pin, not: 'PIN yalnız şimdi gösterilir; kişiye elden ilet.' });
+      }
+    }
     if (path === '/v1/ekipman' && !yazma) return json(res, 200, servis.ekipmanlar(kum));
     let m = /^\/v1\/ekipman\/([A-Z]{2}-\d{2})$/.exec(path);
     if (m && !yazma) return json(res, 200, await servis.ekipmanKarti(kum, m[1]));
-    if (path === '/v1/kontrol' && yazma) return json(res, 201, servis.kontrolKaydet(kum, await jsonOku(req)));
-    if (path === '/v1/etiket' && yazma) return json(res, 201, servis.etiketAc(kum, await jsonOku(req)));
+    if (path === '/v1/kontrol' && yazma) return json(res, 201, servis.kontrolKaydet(kum, await govde()));
+    if (path === '/v1/etiket' && yazma) return json(res, 201, servis.etiketAc(kum, await govde()));
     if (path === '/v1/etiket' && !yazma) return json(res, 200, servis.etiketler(kum, q));
     if (path === '/v1/ozet' && !yazma) return json(res, 200, servis.ozet(kum, q));
     if (path === '/v1/sabah-ozeti' && !yazma) return json(res, 200, await servis.sabahOzeti(kum));
     if (path === '/v1/bakim' && !yazma) return json(res, 200, await servis.bakimDurumu());
     if (path === '/v1/olgunluk' && !yazma) return json(res, 200, servis.olgunluk(kum));
     // V2
-    if (path === '/v1/durus' && yazma) return json(res, 201, servis.durusKaydet(kum, await jsonOku(req)));
+    if (path === '/v1/durus' && yazma) return json(res, 201, servis.durusKaydet(kum, await govde()));
     m = /^\/v1\/durus\/(D-[0-9a-f]{12})(\/bitir)?$/.exec(path);
-    if (m && m[2] && yazma) return json(res, 200, servis.durusBitir(kum, m[1], await jsonOku(req)));
+    if (m && m[2] && yazma) return json(res, 200, servis.durusBitir(kum, m[1], await govde()));
     if (m && !m[2] && !yazma) return json(res, 200, servis.durusDetay(kum, m[1]));
     if (path === '/v1/kayip' && !yazma) return json(res, 200, await servis.kayipAnalizi(q));
     if (path === '/v1/guvenilirlik' && !yazma) return json(res, 200, await servis.guvenilirlik());
@@ -201,10 +268,11 @@ export function createApp({ config, store, ana, ariza, analiz, log = () => {}, s
     if (m) {
       const [, id, alt] = m;
       if (!alt && !yazma) return json(res, 200, servis.etiketDetay(kum, id));
-      if (alt === '/kapat' && yazma) return json(res, 200, servis.etiketKapat(kum, id, await jsonOku(req)));
-      if (alt === '/ata' && yazma) return json(res, 200, servis.etiketAta(kum, id, await jsonOku(req)));
+      if (alt === '/kapat' && yazma) return json(res, 200, servis.etiketKapat(kum, id, await govde()));
+      if (alt === '/ata' && yazma) return json(res, 200, servis.etiketAta(kum, id, await govde()));
       if (alt === '/foto' && yazma) {
         if (!/^image\/jpeg$/i.test(String(req.headers['content-type'] || ''))) throw new KuralHatasi('Fotoğraf image/jpeg olarak gönderilmeli.', { durum: 415 });
+        if (aktor) store.izEkle(simdi(), aktor.kod, null, path, id);
         return json(res, 201, servis.fotoKaydet(kum, id, await govdeOku(req, FOTO_SINIRI)));
       }
       if (alt === '/foto' && !yazma) {
@@ -252,7 +320,7 @@ export function createApp({ config, store, ana, ariza, analiz, log = () => {}, s
       return res.end(req.method === 'HEAD' ? undefined : dosya.icerik);
     } catch (err) {
       if (res.headersSent) return res.end();
-      if (err instanceof KuralHatasi) return json(res, err.durum, { hata: err.message, kod: err.kod });
+      if (err instanceof KuralHatasi) return json(res, err.durum, { hata: err.message, kod: err.kod, ...(err.girisModu ? { girisModu: err.girisModu } : {}) });
       log(`Beklenmeyen hata: ${err?.stack || err}`);
       return json(res, 500, { hata: 'İstek işlenemedi.' });
     }

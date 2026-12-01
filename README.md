@@ -66,7 +66,7 @@ Bu proje [PolyForm Shield 1.0.0](LICENSE.md) lisansıyla yayınlanır. Kaynak ko
 - **Garanti yok:** Yazılım olduğu gibi sunulur. Bağlayıcı olan İngilizce lisans metnidir.
 - Üçüncü taraf bileşenler kendi lisanslarına tabidir.
 
-Kurumunuzda kullanıyorsanız haber verirseniz sevinirim: kurulumda yardımcı olabilir, kurumunuza özel ihtiyaçları birlikte değerlendirebiliriz. Kurum içi kurulumda `.env` içinde `MOD=kurum` ve en az 12 karakterlik `SITE_SIFRESI` gerekir. Ayrıntı: [docs/SUNUCU_KURULUMU.md](docs/SUNUCU_KURULUMU.md). İletişim: iletisim@ysfdurak.com
+Kurumunuzda kullanıyorsanız haber verirseniz sevinirim: kurulumda yardımcı olabilir, kurumunuza özel ihtiyaçları birlikte değerlendirebiliriz. Kurum içi kurulumda `.env` içinde `MOD=kurum` ve `GIRIS=kisi` (kişi kodu + PIN; kayıtlar giren kişiye bağlanır) önerilir; eski tek şifreli `GIRIS=site` için en az 12 karakterlik `SITE_SIFRESI` gerekir. Ayrıntı: [docs/SUNUCU_KURULUMU.md](docs/SUNUCU_KURULUMU.md). İletişim: iletisim@ysfdurak.com
 
 ### License (English)
 

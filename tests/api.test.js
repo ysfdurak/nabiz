@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { loadConfig, kok } from '../server/config.js';
 import { openStore } from '../server/store.js';
-import { createApp } from '../server/app.js';
+import { createApp, pinTanimla } from '../server/app.js';
 import { anaVeriKaynagi } from '../server/ana-veri.js';
 import { arizaDefteriIstemcisi } from '../server/entegrasyon.js';
 import { ornekGecmis } from '../src/cekirdek/ornek.js';
@@ -230,6 +230,69 @@ test('kurum modu: girişsiz hiçbir veri açılmaz; zayıf şifre ayarı reddedi
     assert.equal(s.durum, 401);
     assert.equal(s.govde.kod, 'giris');
     assert.equal(s.basliklar.getSetCookie().length, 0, 'kurum modunda deneme alanı açılmaz');
+  } finally { await kapat(); }
+});
+
+test('kişiye özel giriş (GH-011): PIN ile giriş, kayıt oturumdaki kişiye bağlanır, başkası adına kayıt reddedilir', async () => {
+  assert.deepEqual(loadConfig({ MOD: 'kurum', GIRIS: 'kisi' }).errors, [], 'GIRIS=kisi için site şifresi gerekmez');
+  const { tarayici, store, kapat } = await kur({ MOD: 'kurum', GIRIS: 'kisi', SITE_SIFRESI: '' });
+  try {
+    pinTanimla(store, 'K-O01', '135790');
+    const a = tarayici();
+    const g0 = await a('/v1/baslangic');
+    assert.equal(g0.durum, 401);
+    assert.equal(g0.govde.girisModu, 'kisi', 'arayüz hangi giriş ekranını göstereceğini bilir');
+    assert.equal((await a('/v1/giris', { json: { sifre: SIFRE } })).durum, 401, 'site şifresi artık işe yaramaz');
+    assert.equal((await a('/v1/giris', { json: { kisi: 'K-O01', pin: '000000' } })).durum, 401);
+    assert.match((await a('/v1/giris', { json: { kisi: 'K-O02', pin: '135790' } })).govde.hata, /henüz PIN/);
+    const g = await a('/v1/giris', { json: { kisi: 'K-O01', pin: '135790' } });
+    assert.equal(g.durum, 200);
+    const s = await a('/v1/baslangic');
+    assert.equal(s.govde.oturumKisi, 'K-O01');
+    // Kişi gönderilmese de oturumdaki kişi yazılır.
+    const e = await a('/v1/etiket', { json: { ekipman: 'FL-01', renk: 'beyaz', aciklama: 'akü kablosu' } });
+    assert.equal(e.durum, 201);
+    assert.equal(e.govde.kisi, 'K-O01');
+    // Başkası adına (bir operatörün teknisyen adına kırmızı etiket kapatması gibi) kayıt reddedilir.
+    const r = await a('/v1/etiket', { json: { ekipman: 'FL-01', renk: 'beyaz', aciklama: 'sahte', kisi: 'K-MKAYA' } });
+    assert.equal(r.durum, 403);
+    assert.match(r.govde.hata, /Başkası adına/);
+    assert.equal((await a('/v1/pin')).durum, 403, 'PIN ekranı yalnız şef');
+    const iz = store.izListe();
+    assert.ok(iz.some((x) => x.kaydeden === 'K-O01' && x.islem === '/v1/etiket' && x.adina === null));
+  } finally { await kapat(); }
+});
+
+test('kişiye özel giriş: şef vekaleten kayıt açar (izde görünür), PIN yeniler; yeni PIN eski oturumu kapatır', async () => {
+  const { tarayici, store, kapat } = await kur({ MOD: 'kurum', GIRIS: 'kisi' });
+  try {
+    pinTanimla(store, 'K-AKOC', '246810');
+    pinTanimla(store, 'K-O03', '112233');
+    const sef = tarayici(), op = tarayici();
+    assert.equal((await sef('/v1/giris', { json: { kisi: 'K-AKOC', pin: '246810' } })).durum, 200);
+    assert.equal((await op('/v1/giris', { json: { kisi: 'K-O03', pin: '112233' } })).durum, 200);
+    const v = await sef('/v1/etiket', { json: { ekipman: 'FL-01', renk: 'beyaz', aciklama: 'operatör telefonsuz, şef yazdı', kisi: 'K-O03' } });
+    assert.equal(v.durum, 201);
+    assert.equal(v.govde.kisi, 'K-O03');
+    assert.ok(store.izListe().some((x) => x.kaydeden === 'K-AKOC' && x.adina === 'K-O03' && x.islem === '/v1/etiket'), 'vekalet izde');
+    const p = await sef('/v1/pin', { json: { kisi: 'K-O03' } });
+    assert.equal(p.durum, 200);
+    assert.match(p.govde.pin, /^\d{6}$/);
+    assert.equal((await op('/v1/baslangic')).durum, 401, 'PIN yenilenince eski oturum kapanır');
+    assert.equal((await op('/v1/giris', { json: { kisi: 'K-O03', pin: p.govde.pin } })).durum, 200);
+    const iz = await sef('/v1/iz');
+    assert.equal(iz.durum, 200);
+    assert.ok(iz.govde.iz.some((x) => x.islem === 'pin' && x.adina === 'K-O03'));
+  } finally { await kapat(); }
+});
+
+test('kişiye özel giriş: aynı kişiye 5 yanlış PIN sonrası farklı bağlantıdan da deneme kapanır', async () => {
+  const { tarayici, store, kapat } = await kur({ MOD: 'kurum', GIRIS: 'kisi', DAKIKALIK_ISTEK: '1000' });
+  try {
+    pinTanimla(store, 'K-O05', '987654');
+    const sonuc = [];
+    for (let i = 0; i < 6; i++) sonuc.push((await tarayici()('/v1/giris', { json: { kisi: 'K-O05', pin: String(100000 + i) }, headers: { 'x-forwarded-for': `10.0.0.${i}` } })).durum);
+    assert.deepEqual(sonuc, [401, 401, 401, 401, 401, 429], 'her deneme farklı IP; sınırı kişi sayacı koyar');
   } finally { await kapat(); }
 });
 

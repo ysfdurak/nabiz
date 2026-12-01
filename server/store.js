@@ -59,7 +59,12 @@ export function openStore(dosya) {
     CREATE INDEX IF NOT EXISTS giden_bekleyen ON giden (durum, sonraki);
     CREATE TABLE IF NOT EXISTS sayac (gun TEXT NOT NULL, anahtar TEXT NOT NULL, sayi INTEGER NOT NULL, PRIMARY KEY (gun, anahtar));
     CREATE TABLE IF NOT EXISTS oturum (ozet TEXT PRIMARY KEY, bitis INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS kisi_pin (kisi TEXT PRIMARY KEY, tuz TEXT NOT NULL, ozet TEXT NOT NULL, guncelleme INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS iz (id INTEGER PRIMARY KEY AUTOINCREMENT, zaman INTEGER NOT NULL, kaydeden TEXT NOT NULL, adina TEXT, islem TEXT NOT NULL, hedef TEXT);
+    CREATE INDEX IF NOT EXISTS iz_zaman ON iz (zaman);
   `);
+  // Eski kurulumlar: oturuma kişi sütunu (kişiye özel giriş, GH-011).
+  if (!db.prepare('PRAGMA table_info(oturum)').all().some((c) => c.name === 'kisi')) db.exec('ALTER TABLE oturum ADD COLUMN kisi TEXT');
   db.prepare("INSERT OR IGNORE INTO kum (id, olusturma, son) VALUES ('ana', 0, 0)").run();
 
   function islem(fn) {
@@ -209,8 +214,18 @@ export function openStore(dosya) {
     sayacTemizle: (sinirGun) => db.prepare('DELETE FROM sayac WHERE gun < ?').run(sinirGun),
 
     // --- kurum modu oturumları -----------------------------------------------------------------
-    oturumEkle: (ozet, bitis) => db.prepare('INSERT INTO oturum (ozet, bitis) VALUES (?, ?)').run(ozet, bitis),
+    oturumEkle: (ozet, bitis, kisi = null) => db.prepare('INSERT INTO oturum (ozet, bitis, kisi) VALUES (?, ?, ?)').run(ozet, bitis, kisi),
     oturumGecerli: (ozet, zaman) => !!db.prepare('SELECT 1 FROM oturum WHERE ozet = ? AND bitis > ?').get(ozet, zaman),
+    /** Geçerli oturum satırı ({ kisi }) ya da null. */
+    oturumOku: (ozet, zaman) => db.prepare('SELECT kisi FROM oturum WHERE ozet = ? AND bitis > ?').get(ozet, zaman) ?? null,
+    oturumlariKapat: (kisi) => db.prepare('DELETE FROM oturum WHERE kisi = ?').run(kisi),
+    // --- kişiye özel PIN (özet: scrypt) ----------------------------------------------------------
+    pinYaz: (kisi, tuz, ozet, zaman) => db.prepare('INSERT INTO kisi_pin (kisi, tuz, ozet, guncelleme) VALUES (?, ?, ?, ?) ON CONFLICT(kisi) DO UPDATE SET tuz = excluded.tuz, ozet = excluded.ozet, guncelleme = excluded.guncelleme').run(kisi, tuz, ozet, zaman),
+    pinOku: (kisi) => db.prepare('SELECT tuz, ozet FROM kisi_pin WHERE kisi = ?').get(kisi) ?? null,
+    pinliKisiler: () => db.prepare('SELECT kisi, guncelleme FROM kisi_pin ORDER BY kisi').all(),
+    // --- işlem izi: kim kaydetti, kimin adına --------------------------------------------------
+    izEkle: (zaman, kaydeden, adina, islem, hedef) => db.prepare('INSERT INTO iz (zaman, kaydeden, adina, islem, hedef) VALUES (?, ?, ?, ?, ?)').run(zaman, kaydeden, adina, islem, hedef),
+    izListe: (sinir = 100) => db.prepare('SELECT zaman, kaydeden, adina, islem, hedef FROM iz ORDER BY id DESC LIMIT ?').all(sinir),
     oturumSil: (ozet) => db.prepare('DELETE FROM oturum WHERE ozet = ?').run(ozet),
     oturumTemizle: (zaman) => db.prepare('DELETE FROM oturum WHERE bitis <= ?').run(zaman),
 

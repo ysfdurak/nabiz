@@ -29,7 +29,7 @@ Son güncelleme: 25 Kasım 2026 (V2.1: Pusula bağlantısı çıkarıldı, takip
 | "Ekipman çalışamıyor" → Arıza Defteri'ne gerçek arıza | Duruş tek kaynakta kalsın; Usta ve Emanet de görsün | İki sistemde kayıt var; etiket kimliği arıza açıklamasında |
 | Gönderimler kuyrukta (giden kutusu) | Arıza Defteri düşerse etiket kaybolmasın, kullanıcı beklemesin | Gönderim en geç 30 saniye sonra gider; "anında" değil |
 | Demo: ziyaretçi başına deneme alanı, gönderim benzetimi | Herkes deneyebilsin ama gerçek Arıza Defteri'ni kirletemesin | Ziyaretçi gerçek entegrasyonu göremez, "gidecek içerik"i görür |
-| Kurum modu: tek site şifresi + kişi seçimi | V1'i yalın tutmak | Kişiye özel giriş yok: herkes herkes adına kayıt açabilir. **Bilinen sınır.** |
+| Kurum modu: tek site şifresi + kişi seçimi | V1'i yalın tutmak | Kişiye özel giriş yoktu: herkes herkes adına kayıt açabiliyordu. **1 Aralık 2026'da `GIRIS=kisi` ile kapatıldı** (kişi kodu + PIN, şef vekaleti, işlem izi; denetim GH-011). |
 
 ## 3. Mimari ve veri akışı
 
@@ -108,7 +108,7 @@ flowchart LR
 | Giden kutusu tablosu | Kalıcı, yeniden denenebilir, etiket sayfasında görünür | Bellekte kuyruk (sunucu yeniden başlarsa kaybolur), anında çağrı (kullanıcı bekler) |
 | `qrcode` paketi (sunucuda SVG) | Küçük, bağımlılığı az; tarayıcıya kitaplık gitmez | Dış QR servisi (ziyaretçi verisi dışarı çıkar) |
 | Fotoğraf telefonda küçültülür, sunucu yalnız JPEG kabul eder | Yükleme hızlı; sunucuda resim işleme kitaplığı yok; SVG/HTML yüklenemez | Sunucuda yeniden kodlama (sharp: yerel kitaplık, büyük imaj) |
-| Kişi seçimi tarayıcıda saklanır, sunucu rolü denetler | V1 sadeliği | Kişiye özel giriş (V3) |
+| Kişi seçimi tarayıcıda saklanır, sunucu rolü denetler | V1 sadeliği | `GIRIS=kisi` ile kişi oturumdan gelir; tarayıcıdaki seçim yalnız şef vekaletinde kullanılır |
 
 ## 5. Kod turu
 
@@ -231,7 +231,7 @@ flowchart LR
 
 - **iPhone'da denenmedi (26.11.2026).** Android'de QR, kontrol, etiket ve fotoğraf geçti. iPhone'da birine `#/e/FL-01` QR'ını okutup fotoğraflı bir kırmızı etiket açtırmak 2 dakika sürer; yapılana kadar "iOS desteklenir" denmemeli.
 
-- **Kişiye özel giriş yok.** Kurum modunda şifreyi bilen herkes herkes adına kayıt açabilir. Bir pilot için yeterli, gerçek kullanım için değil. *Şöyle daha iyi olur:* V3'te Pusula'daki gibi Google/Microsoft girişi ya da kişiye özel PIN.
+- **Kişiye özel giriş (1 Aralık 2026, GH-011):** `GIRIS=kisi` ile herkes kişi kodu + PIN'le girer, kayıtlar oturumdaki kişiye bağlanır, başkası adına kayıt yalnız şef vekaletiyle ve işlem izine yazılarak olur. Neden PIN, SSO değil: depo telefonları paylaşılır, operatörlerin çoğunun kurumsal e-postası yok. *Şöyle daha iyi olur:* kurumda Entra/Google hesabı herkeste varsa Pusula'daki OIDC girişi taşınabilir. Eski `GIRIS=site` demoda kalır.
 - **Demo vitrini her gece silinir.** Kurum alanında yapılan gerçek denemeler de gider. Arıza Defteri'ne gönderilmiş ama kapatılmamış arıza orada açık kalır.
 - **Sabah özeti tek kişiye, tek kanala.** Bildirim bir ntfy konusuna gider; konuyu bilen herkes okur. Teknisyene "sana atanan geciken" bildirimi yok. *Şöyle daha iyi olur:* kişiye özel giriş gelince (V3) kişi başına bildirim.
 - Çevrimdışı çalışma yok: depoda kapsama zayıfsa kontrol gönderilemez.

@@ -18,6 +18,29 @@ Ortak altyapı (VPS, Docker, Caddy, `web` ağı): [ysfdurak.com → sunucu/READM
 
 `bash ~/ysfdurak.com/sunucu/kurulum-nabiz-analiz.sh`: dışarı açılmaz, Nabız'ın `.env`'ine `ANALIZ_URL=http://nabiz-analiz:8000` yazar ve Nabız'ı yeniden başlatır. Arıza Defteri `GECMIS_GUN=1095` olmalı (varsayılan; analiz 3 yıl kullanır). Kontrol: `#/bakim` (eski adres `#/analiz` de açılır).
 
+## Kişiye özel giriş (`GIRIS=kisi`, gerçek kurum kullanımı için önerilen)
+
+Tek site şifresinde (`GIRIS=site`, eski varsayılan) şifreyi bilen herkes herkes adına kayıt açabilir; denetim izi güvenilir olmaz. `GIRIS=kisi` ile:
+
+- Herkes **kişi kodu + 6-8 haneli PIN** ile girer (depo telefonlarında SSO'dan pratik). PIN scrypt özetiyle saklanır.
+- Kontrol, etiket, duruş, kapatma ve atama kayıtları **oturumdaki kişiye** bağlanır. Başka kişi adına kayıt reddedilir (403).
+- **Şef vekaleti:** şef, telefonu olmayan operatör adına kayıt açabilir; işlem izinde "kaydeden: şef, kimin adına: operatör" olarak görünür.
+- 5 yanlış PIN: o bağlantıdan ve **o kişi için** 15 dakika giriş kapanır (farklı cihazlardan tahmin de durur).
+- Şef ekranı: Özet → **PIN ve iz** (`#/pin`): PIN üret/yenile (eski PIN ve açık oturumlar kapanır), son 200 işlem.
+
+Geçiş adımları:
+
+```bash
+# 1) .env'e ekle (SITE_SIFRESI artık gerekmez, kalırsa zararı yok)
+echo 'GIRIS=kisi' >> ~/nabiz/.env
+# 2) Yeniden başlat
+cd ~/nabiz && sudo docker compose up -d
+# 3) İlk şefin PIN'i (ekrana bir kez yazılır; diğer PIN'leri şef ekrandan üretir)
+sudo docker compose exec nabiz node server/pin.js K-AKOC
+```
+
+Bilinen sınır: MCP kapısı salt okumadır ve anahtarla açılır; kişi kimliği taşımaz.
+
 ## Çalışma biçimleri
 
 | | Demo (`MOD=demo`) | Kurum (`MOD=kurum`) |

@@ -76,7 +76,15 @@ const ROL = { operator: 'Operatör', teknisyen: 'Teknisyen', sef: 'Vardiya şefi
 const HEDEF = { ariza_bildir: 'Arıza Defteri: arıza bildir', ariza_kapat: 'Arıza Defteri: arızayı kapat' };
 const GDURUM = { bekliyor: 'Gönderilecek', gonderildi: 'Gönderildi', hata: 'Gönderilemedi', benzetim: 'Benzetim' };
 const ekipmanBul = (kod) => S.ekipmanlar.find((e) => e.kod === kod);
-const kisi = () => S?.kisiler.find((k) => k.kod === depo.oku('nabiz_kisi')) || null;
+// GIRIS=kisi: kişi oturumdan gelir; şef vekaleten başka birini seçebilir (sunucu iz kaydı tutar).
+const oturumKisisi = () => (S?.oturumKisi ? S.kisiler.find((k) => k.kod === S.oturumKisi) || null : null);
+const kisi = () => {
+  const o = oturumKisisi();
+  const secili = S?.kisiler.find((k) => k.kod === depo.oku('nabiz_kisi')) || null;
+  if (o && o.rol !== 'sef') return o;
+  if (o) return secili || o;
+  return secili;
+};
 
 function bildir(metin, tur = 'bilgi') {
   const b = $('bildirim');
@@ -93,7 +101,7 @@ async function api(yol, { method = 'GET', govde, ham, tur } = {}) {
   const y = await fetch(yol, ayar);
   const v = await y.json().catch(() => ({}));
   if (y.status === 401 && v.kod === 'alan_yok') { location.reload(); throw new Error(v.hata); }
-  if (!y.ok) { const h = new Error(v.hata || 'İstek başarısız.'); h.kod = v.kod; h.durum = y.status; throw h; }
+  if (!y.ok) { const h = new Error(v.hata || 'İstek başarısız.'); h.kod = v.kod; h.durum = y.status; h.girisModu = v.girisModu; throw h; }
   if (method === 'POST' && yol !== '/v1/giris') olc('olay', islemAdi(yol));
   return v;
 }
@@ -116,9 +124,12 @@ function kisiZorunlu() {
 // --- kişi seçimi ---------------------------------------------------------------------------------
 function kisiDugmesi() {
   const k = kisi();
-  $('kisi-dugme').textContent = k ? `${k.ad} · ${ROL[k.rol]}` : 'Kişi seç';
+  const o = oturumKisisi();
+  $('kisi-dugme').textContent = k ? `${k.ad} · ${ROL[k.rol]}${o && k.kod !== o.kod ? ' (vekaleten)' : ''}` : 'Kişi seç';
 }
 function kisiSec() {
+  const o = oturumKisisi();
+  if (o && o.rol !== 'sef') { bildir(`${o.ad} olarak giriş yaptın. Başka kişiyle çalışmak için çıkış yapıp o kişinin PIN'iyle gir.`); return; }
   const gruplar = ['operator', 'teknisyen', 'sef'].map((rol) => el('fieldset', {},
     el('legend', {}, ROL[rol]),
     ...S.kisiler.filter((k) => k.rol === rol).map((k) => el('button', {
@@ -731,7 +742,7 @@ async function ozetSayfasi(q) {
   const [o, so] = await Promise.all([api(`/v1/ozet?gun=${encodeURIComponent(gun)}`), api('/v1/sabah-ozeti')]);
   const kpi = (ad, deger, not) => el('div', { class: 'kpi' }, el('span', {}, ad), el('strong', {}, deger), not ? el('small', {}, not) : null);
   sayfa(
-    el('div', { class: 'baslik-satir' }, el('h1', {}, 'TPM özeti'), el('span', { class: 'dugmeler-satir' }, el('a', { class: 'dugme kucuk', href: '#/olgunluk' }, '7 adım'), el('a', { class: 'dugme kucuk', href: '#/qr' }, 'QR etiketleri')),
+    el('div', { class: 'baslik-satir' }, el('h1', {}, 'TPM özeti'), el('span', { class: 'dugmeler-satir' }, el('a', { class: 'dugme kucuk', href: '#/olgunluk' }, '7 adım'), el('a', { class: 'dugme kucuk', href: '#/qr' }, 'QR etiketleri'), S.girisModu === 'kisi' && oturumKisisi()?.rol === 'sef' ? el('a', { class: 'dugme kucuk', href: '#/pin' }, 'PIN ve iz') : null),
       el('span', { class: 'filtreler' }, ...['1', '7', '30'].map((g) => el('a', { class: 'filtre' + (g === gun ? ' secili' : ''), href: `#/ozet?gun=${g}` }, `${g} gün`)))),
     el('div', { class: 'kpiler' },
       kpi('Bugün kontrol uyumu', yuzde(o.bugunUyum.oran), 'başlamış vardiyalar'),
@@ -775,6 +786,7 @@ function qrSayfasi() {
 }
 
 function girisSayfasi() {
+  if (S?.girisModu === 'kisi' || girisModuIpucu === 'kisi') return kisiGirisSayfasi();
   const sifre = el('input', { type: 'password', id: 'sifre', autocomplete: 'current-password', required: true });
   sayfa(el('h1', {}, 'Kurum girişi'), el('p', { class: 'ipucu' }, S?.demo ? 'Demo yerine kurumun gerçek alanında çalışmak için. Duruş ve arıza bildirimleri gerçek Arıza Defteri\'ne gider.' : 'Devam etmek için kurum şifresini gir.'),
     el('form', { class: 'form', onsubmit: async (ev) => {
@@ -785,6 +797,43 @@ function girisSayfasi() {
         await basla();
       } catch (err) { bildir(err.message, 'hata'); }
     } }, el('div', { class: 'alan' }, el('label', { for: 'sifre' }, 'Şifre'), sifre), el('button', { type: 'submit', class: 'dugme birincil' }, 'Giriş')));
+}
+
+/** Şef: kişilere PIN tanımla/yenile, son işlemleri (kim, kimin adına) gör. */
+async function pinSayfasi() {
+  const [p, iz] = await Promise.all([api('/v1/pin'), api('/v1/iz')]);
+  const pinli = new Map(p.kisiler.map((x) => [x.kisi, x.guncelleme]));
+  const sonuc = el('p', { class: 'ipucu', role: 'status' });
+  const satir = (k) => el('tr', {}, el('td', {}, k.ad), el('td', {}, k.kod), el('td', {}, ROL[k.rol]), el('td', {}, pinli.has(k.kod) ? 'var' : '—'),
+    el('td', {}, el('button', { type: 'button', class: 'dugme kucuk', onclick: async () => {
+      if (!confirm(`${k.ad} için yeni PIN üretilsin mi? Eski PIN ve açık oturumları geçersiz olur.`)) return;
+      const r = await api('/v1/pin', { method: 'POST', govde: { kisi: k.kod } });
+      sonuc.textContent = `${k.ad} (${k.kod}) için yeni PIN: ${r.pin}. Yalnız şimdi gösterilir; kişiye elden ilet.`;
+    } }, pinli.has(k.kod) ? 'Yenile' : 'PIN üret')));
+  sayfa(geri('#/ozet', 'Özet'), el('h1', {}, 'PIN ve işlem izi'), sonuc,
+    el('table', { class: 'tablo' }, el('thead', {}, el('tr', {}, ...['Kişi', 'Kod', 'Rol', 'PIN', ''].map((b) => el('th', {}, b)))), el('tbody', {}, ...S.kisiler.map(satir))),
+    el('h2', {}, 'Son işlemler'),
+    el('table', { class: 'tablo' }, el('thead', {}, el('tr', {}, ...['Zaman', 'Kaydeden', 'Kimin adına', 'İşlem'].map((b) => el('th', {}, b)))),
+      el('tbody', {}, ...iz.iz.map((r) => el('tr', {}, el('td', {}, new Date(r.zaman).toLocaleString('tr-TR')), el('td', {}, r.kaydeden), el('td', {}, r.adina || '—'), el('td', {}, r.islem))))));
+}
+
+let girisModuIpucu = null;
+/** GIRIS=kisi: kişi kodu + PIN. Kişi listesi girişten önce bilinmez; kod elle ya da QR/etiketten yazılır. */
+function kisiGirisSayfasi() {
+  const kod = el('input', { id: 'kisi-kod', autocomplete: 'username', required: true, placeholder: 'ör. K-O01', autocapitalize: 'characters', value: depo.oku('nabiz_kisi') || '' });
+  const pin = el('input', { type: 'password', id: 'pin', inputmode: 'numeric', pattern: '\\d{6,8}', autocomplete: 'current-password', required: true });
+  sayfa(el('h1', {}, 'Kurum girişi'), el('p', { class: 'ipucu' }, 'Kişi kodunu ve sana verilen PIN\'i gir. Kayıtların senin adınla tutulur. PIN\'in yoksa ya da unuttuysan şefine başvur.'),
+    el('form', { class: 'form', onsubmit: async (ev) => {
+      ev.preventDefault();
+      try {
+        const r = await api('/v1/giris', { method: 'POST', govde: { kisi: kod.value.trim().toUpperCase(), pin: pin.value } });
+        depo.yaz('nabiz_kisi', r.kisi);
+        location.hash = '#/';
+        await basla();
+      } catch (err) { bildir(err.message, 'hata'); }
+    } }, el('div', { class: 'alan' }, el('label', { for: 'kisi-kod' }, 'Kişi kodu'), kod),
+    el('div', { class: 'alan' }, el('label', { for: 'pin' }, 'PIN'), pin),
+    el('button', { type: 'submit', class: 'dugme birincil' }, 'Giriş')));
 }
 
 // --- yönlendirme ---------------------------------------------------------------------------------
@@ -806,6 +855,7 @@ async function yonlendir() {
     else if (p[0] === 'etiketler') await etiketlerSayfasi(q);
     else if (p[0] === 'ozet') await ozetSayfasi(q);
     else if (p[0] === 'qr') qrSayfasi();
+    else if (p[0] === 'pin') await pinSayfasi();
     else if (p[0] === 'durus' && p[1]) durusSayfasi(p[1]);
     else if (p[0] === 'kayip') await kayipSayfasi(q);
     else if (p[0] === 'analiz' || p[0] === 'bakim') await analizSayfasi(); // eski adres (#/analiz) bozulmasın
@@ -821,7 +871,7 @@ async function basla() {
   try {
     S = await api('/v1/baslangic');
   } catch (err) {
-    if (err.kod === 'giris') { $('giris-baglanti').classList.add('gizli'); return girisSayfasi(); }
+    if (err.kod === 'giris') { $('giris-baglanti').classList.add('gizli'); girisModuIpucu = err.girisModu || null; return girisSayfasi(); }
     return sayfa(hataKutusu(err.message));
   }
   const serit = $('demo-serit');
