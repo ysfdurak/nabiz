@@ -513,6 +513,8 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
           kod, ad: kisiBul(kod)?.ad ?? kod, acik: l.length, geciken: l.filter((e) => geciktiMi(e, bugun)).length,
         })).sort((x, y) => y.geciken - x.geciken || y.acik - x.acik),
         donemEtiket: { kirmizi: etiketler.filter((e) => e.renk === 'kirmizi').length, beyaz: etiketler.filter((e) => e.renk === 'beyaz').length },
+        /** Arıza Defteri'ne gönderim kuyruğu: birikme ya da kalıcı hata şefin önüne çıksın (GH-012). */
+        gonderim: (() => { const d = store.gidenDurumu(kum); return { bekliyor: d.bekliyor ?? 0, hata: d.hata ?? 0, enEskiDk: d.enEski ? Math.round((an - d.enEski) / 60_000) : null }; })(),
         ortKapanmaSaat: { kirmizi: kapanmaSaat('kirmizi'), beyaz: kapanmaSaat('beyaz') },
         sikMaddeler: [...maddeler.entries()].sort((x, y) => y[1] - x[1]).slice(0, 8).map(([k, n]) => {
           const [ekipman, madde] = k.split('|');

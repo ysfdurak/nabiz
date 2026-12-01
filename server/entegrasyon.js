@@ -19,13 +19,13 @@ export class DisServisHatasi extends Error {
 /** Arıza Defteri istemcisi. url yoksa kapalıdır (yalnız gömülü ana veri kullanılır). */
 export function arizaDefteriIstemcisi({ url, anahtar, fetchImpl = fetch }) {
   const kok = url ? url.replace(/\/$/, '') : null;
-  async function iste(yol, { method = 'GET', govde } = {}) {
+  async function iste(yol, { method = 'GET', govde, tekrarAnahtari } = {}) {
     if (!kok) throw new DisServisHatasi('Arıza Defteri adresi tanımlı değil.', { kalici: true });
     let yanit;
     try {
       yanit = await fetchImpl(kok + yol, {
         method,
-        headers: { accept: 'application/json', ...(govde ? { 'content-type': 'application/json' } : {}), ...(method !== 'GET' && anahtar ? { authorization: `Bearer ${anahtar}` } : {}) },
+        headers: { accept: 'application/json', ...(govde ? { 'content-type': 'application/json' } : {}), ...(method !== 'GET' && anahtar ? { authorization: `Bearer ${anahtar}` } : {}), ...(tekrarAnahtari ? { 'idempotency-key': tekrarAnahtari } : {}) },
         body: govde ? JSON.stringify(govde) : undefined,
         signal: AbortSignal.timeout(ZAMAN_ASIMI),
       });
@@ -45,8 +45,9 @@ export function arizaDefteriIstemcisi({ url, anahtar, fetchImpl = fetch }) {
     uretim: (gun = 30) => iste(`/v1/uretim?gun=${gun}`),
     turKayitlari: (tur, gun = 90) => iste(`/v1/arizalar?gun=${gun}&limit=2000&tur=${encodeURIComponent(tur)}`),
     bulgular: (gun = 90) => iste(`/v1/bulgular?gun=${gun}`),
-    bildir: (govde) => iste('/v1/arizalar', { method: 'POST', govde }),
-    kapat: (id, govde) => iste(`/v1/arizalar/${encodeURIComponent(id)}/kapat`, { method: 'POST', govde }),
+    // tekrarAnahtari: aynı giden kaydı için hep aynı; yanıtı kaybolan istek tekrar gidince Arıza Defteri çift kayıt açmaz (GH-012).
+    bildir: (govde, tekrarAnahtari) => iste('/v1/arizalar', { method: 'POST', govde, tekrarAnahtari }),
+    kapat: (id, govde, tekrarAnahtari) => iste(`/v1/arizalar/${encodeURIComponent(id)}/kapat`, { method: 'POST', govde, tekrarAnahtari }),
   };
 }
 
@@ -56,20 +57,23 @@ export function arizaDefteriIstemcisi({ url, anahtar, fetchImpl = fetch }) {
  */
 export function gidenIsleyici({ store, ariza, simdi = Date.now, log = () => {} }) {
   let calisiyor = false;
+  // Kurulum başına önek: veritabanı sıfırlanıp giden kimlikleri baştan başlasa da anahtarlar çakışmaz.
+  const onek = `nabiz-${String(store.tuz()).replace(/[^A-Za-z0-9]/g, '').slice(0, 10)}`;
+  const tekrarAnahtari = (g) => `${onek}-${g.id}`;
   async function gonder(g) {
     // Gönderim bir etikete ya da (V2) elle kaydedilmiş bir duruşa bağlıdır; arıza kimliği hangisindeyse oraya yazılır.
     const etiket = g.etiket ? store.etiketBul('ana', g.etiket) : null;
     const durus = g.durus ? store.durusBul('ana', g.durus) : null;
     const arizaId = etiket?.arizaId ?? durus?.ariza_id ?? null;
     if (g.hedef === 'ariza_bildir') {
-      const k = await ariza.bildir(g.govde);
+      const k = await ariza.bildir(g.govde, tekrarAnahtari(g));
       if (g.durus) store.durusBaglanti('ana', g.durus, k.id);
       else store.etiketBaglanti('ana', g.etiket, { arizaId: k.id });
       return { id: k.id };
     }
     if (g.hedef === 'ariza_kapat') {
       if (!arizaId) throw new DisServisHatasi('Arıza kaydı henüz açılmadı; sonra yeniden denenecek.');
-      const k = await ariza.kapat(arizaId, g.govde);
+      const k = await ariza.kapat(arizaId, g.govde, tekrarAnahtari(g));
       return { id: k.id, sure_dk: k.sure_dk };
     }
     throw new DisServisHatasi(`Bilinmeyen hedef: ${g.hedef}`, { kalici: true });
