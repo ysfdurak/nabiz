@@ -190,6 +190,8 @@ export function openStore(dosya) {
         .run(kum, etiket, durus, hedef, JSON.stringify(govde), durum, zaman, sonuc && JSON.stringify(sonuc), zaman, zaman).lastInsertRowid);
     },
     /** Zamanı gelmiş bekleyen gönderimler (yalnız 'ana' alanı; ziyaretçi gönderimleri benzetimdir). */
+    /** Kuyruk izleme: bekleyen, kalıcı hatada kalan (ölü mektup) ve en eski bekleyenin yaşı. */
+    gidenDurumu: (kum) => db.prepare("SELECT SUM(durum = 'bekliyor') AS bekliyor, SUM(durum = 'hata') AS hata, MIN(CASE WHEN durum = 'bekliyor' THEN olusturma END) AS enEski FROM giden WHERE kum = ?").get(kum),
     gidenBekleyen: (zaman, limit = 20) => db.prepare("SELECT * FROM giden WHERE kum = 'ana' AND durum = 'bekliyor' AND sonraki <= ? ORDER BY id LIMIT ?")
       .all(zaman, limit).map((s) => ({ ...s, govde: JSON.parse(s.govde) })),
     gidenSonuc(id, { durum, sonuc, hata, sonraki }, zaman) {

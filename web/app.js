@@ -413,6 +413,7 @@ async function analizSayfasi() {
     el('p', { class: 'sonuc' }, bakimOzet),
     r ? el('p', { class: 'sonuc' }, sonuc) : null,
     r?.uyari ? el('p', { class: 'durum sari' }, r.uyari) : null,
+    r?.veriKaynagi && !r.veriKaynagi.kalibre ? el('p', { class: 'durum sari' }, `Kalibre edilmedi: ${r.veriKaynagi.not}`) : null, // GH-015
     b ? el('section', { class: 'grup' }, el('h2', {}, 'Bakım takvimi'),
       dikkat.length ? el('ul', { class: 'liste' }, ...dikkat.map(bakimSatiri)) : el('p', { class: 'soluk' }, 'Dikkat isteyen bakım yok.'),
       normal.length ? el('details', {}, el('summary', {}, `Zamanında olan ${normal.length} ekipman`), el('ul', { class: 'liste' }, ...normal.map(bakimSatiri))) : null,
@@ -750,6 +751,7 @@ async function ozetSayfasi(q) {
       kpi('Açık kırmızı', String(o.acik.kirmizi), o.acik.durus ? `${o.acik.durus} ekipman duruyor` : 'duran ekipman yok'),
       kpi('Açık beyaz', String(o.acik.beyaz), 'operatörde'),
       kpi('Geciken', String(o.acik.geciken), 'hedef tarihi geçmiş açık etiket'),
+      o.gonderim && (o.gonderim.bekliyor || o.gonderim.hata) ? kpi('Arıza Defteri kuyruğu', `${o.gonderim.bekliyor} bekliyor · ${o.gonderim.hata} hata`, o.gonderim.hata ? 'kalıcı hatalar etiket sayfasında; elle kontrol et' : `en eskisi ${o.gonderim.enEskiDk} dk`) : null,
       kpi('Sorumlusuz kırmızı', String(o.acik.sorumsuzKirmizi), 'atama bekliyor'),
       kpi('Hızlı kontrol', String(o.hizliKontrol.adet), o.hizliKontrol.adet ? `bakılmadan işaretlenmiş olabilir · ${o.hizliKontrol.kisiler.map((x) => `${x.ad} ${x.adet}`).join(', ')}` : 'madde başına 6 sn altı yok'),
       kpi('Kapanma (kırmızı)', o.ortKapanmaSaat.kirmizi == null ? '–' : `${o.ortKapanmaSaat.kirmizi.toLocaleString('tr-TR')} sa`, 'ortalama'),
