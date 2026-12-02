@@ -50,9 +50,18 @@ export function createApp({ config, store, ana, ariza, analiz, log = () => {}, s
   }
 
   const ipOzeti = (req) => ozet(tuz + gercekIp(req)).toString('base64url').slice(0, 22);
+  // Geçici yük testi anahtarı (YUK_TESTI_ANAHTARI): yalnız tanımlıyken ve X-Yuk-Testi başlığı tutuyorsa istek
+  // sınırlara girmez. Tek IP'den çok kullanıcıyı taklit eden test, korumayı değil kapasiteyi ölçebilsin diye.
+  const yukOzet = config.yukTestiAnahtari ? ozet(config.yukTestiAnahtari) : null;
+  const yukTestiMi = (req) => {
+    const v = req.headers['x-yuk-testi'];
+    return !!yukOzet && typeof v === 'string' && v.length > 0 && timingSafeEqual(ozet(v), yukOzet);
+  };
+  const testIstekleri = new WeakSet();
   const pencere = new Map();
-  /** Bellekte kayan pencere sınırı: anahtar başına `sinir` istek / `sureMs`. */
-  function sinirla(anahtar, sinir, sureMs) {
+  /** Bellekte kayan pencere sınırı: anahtar başına `sinir` istek / `sureMs`. Yük testi isteği sayılmaz. */
+  function sinirla(anahtar, sinir, sureMs, req) {
+    if (req && testIstekleri.has(req)) return true;
     const an = simdi();
     const k = pencere.get(anahtar);
     if (!k || an - k.bas > sureMs) { pencere.set(anahtar, { bas: an, sayi: 1, sure: sureMs }); return true; }
@@ -136,7 +145,8 @@ export function createApp({ config, store, ana, ariza, analiz, log = () => {}, s
     if (!olustur) throw new KuralHatasi('Deneme alanın bulunamadı; sayfayı yenile.', { durum: 401, kod: 'alan_yok' });
     if (store.kumSayisi() >= config.demoAzamiAlan) throw new KuralHatasi('Şu an çok sayıda deneme alanı açık. Biraz sonra yeniden dene.', { durum: 503, kod: 'dolu' });
     const ip = ipOzeti(req);
-    if (!store.hakDus(istanbulGunu(simdi()), `ip:${ip}`, config.ipGunlukAlan)) throw new KuralHatasi('Bugün bu bağlantıdan çok sayıda deneme alanı açıldı. Yarın yeniden dene.', { durum: 429, kod: 'sinir' });
+    // Yük testinde her alan ayrı sayılır (IP başına günlük alan sınırı ölçümü bozmasın); toplam alan sınırı yine geçerli.
+    if (!testIstekleri.has(req) && !store.hakDus(istanbulGunu(simdi()), `ip:${ip}`, config.ipGunlukAlan)) throw new KuralHatasi('Bugün bu bağlantıdan çok sayıda deneme alanı açıldı. Yarın yeniden dene.', { durum: 429, kod: 'sinir' });
     const id = store.kumOlustur(ip, simdi());
     store.ornekYukle(id, ornekUret());
     cerezYaz(res, ALAN_CEREZI, id, config.demoSaat * 3600);
@@ -300,12 +310,13 @@ export function createApp({ config, store, ana, ariza, analiz, log = () => {}, s
     const path = url.pathname;
     try {
       if (path === '/healthz') return json(res, 200, { ok: true });
+      if (yukTestiMi(req)) testIstekleri.add(req);
       // Denetim 2026-12-02: girişli kullanıcı kendi oturumuyla sınırlanır. Vardiya başında aynı şirket ağından (tek dış IP)
       // gelen 15 telefon, IP başına sınırı paylaşınca 429 alıyordu. Girişsiz istek (demo, saldırgan) IP başına kalır.
       const oturumCerezi = cerezler(req)[OTURUM_CEREZI];
       const oturumAcik = !!oturumCerezi && /^[A-Za-z0-9_-]{43}$/.test(oturumCerezi) && !!oturum(req);
       const sinirAnahtari = oturumAcik ? `istek:oturum:${ozet(oturumCerezi).toString('base64url').slice(0, 22)}` : `istek:${ipOzeti(req)}`;
-      if (!sinirla(sinirAnahtari, config.dakikalikIstek, 60_000)) {
+      if (!sinirla(sinirAnahtari, config.dakikalikIstek, 60_000, req)) {
         res.setHeader('Retry-After', '60');
         return json(res, 429, { hata: 'Çok hızlı istek gönderiyorsun. Bir dakika sonra tekrar dene.' });
       }

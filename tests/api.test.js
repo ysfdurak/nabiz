@@ -357,3 +357,24 @@ test('Denetim 2026-12-02 kapasite: vardiya başında aynı şirket ağından (te
     assert.ok(sinir, 'girişsiz istek sınırsız kalmamalı');
   } finally { await kapat(); }
 });
+
+test('yük testi anahtarı: yalnız doğru anahtar sınırları atlar, anahtar tanımlı değilse başlık etkisiz', async () => {
+  const ANAHTAR = 'y'.repeat(40);
+  const yuk = { headers: { 'x-yuk-testi': ANAHTAR } };
+  const { tarayici, kapat } = await kur({ DAKIKALIK_ISTEK: '10', IP_GUNLUK_ALAN: '1', YUK_TESTI_ANAHTARI: ANAHTAR });
+  try {
+    for (let i = 0; i < 3; i++) assert.equal((await tarayici()('/v1/baslangic', yuk)).durum, 200, 'IP başına günlük alan sınırı atlanır');
+    const a = tarayici();
+    for (let i = 0; i < 15; i++) assert.equal((await a('/v1/baslangic', yuk)).durum, 200, 'dakikalık sınır atlanır');
+    const yanlis = [];
+    for (let i = 0; i < 12; i++) yanlis.push((await a('/v1/baslangic', { headers: { 'x-yuk-testi': 'z'.repeat(40) } })).durum);
+    assert.ok(yanlis.includes(429), 'yanlış anahtar sınıra girer');
+  } finally { await kapat(); }
+  const k = await kur({ DAKIKALIK_ISTEK: '10' });
+  try {
+    const a = k.tarayici(), sonuc = [];
+    for (let i = 0; i < 12; i++) sonuc.push((await a('/v1/baslangic', yuk)).durum);
+    assert.ok(sonuc.includes(429), 'anahtar tanımlı değilken başlık işe yaramaz');
+  } finally { await k.kapat(); }
+  assert.ok(loadConfig({ DATA_DIR: tmpdir(), YUK_TESTI_ANAHTARI: 'kisa' }).errors.some((e) => e.startsWith('YUK_TESTI_ANAHTARI')));
+});

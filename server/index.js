@@ -49,7 +49,7 @@ const server = createServer(app.handle);
 server.requestTimeout = 60_000;
 server.headersTimeout = 15_000;
 server.listen(config.port, config.host, () => {
-  log(`Nabız: ${config.appUrl} (dinlenen ${config.host}:${config.port}) · mod: ${config.mod} · ana veri: ${ana.kaynak()} · Arıza Defteri: ${ariza.acik ? (ariza.yazabilir ? 'okuma+yazma' : 'okuma') : 'kapalı'} · Analiz: ${analiz.acik ? 'açık' : 'kapalı'} · MCP: ${config.mcpEnabled ? 'açık' : 'kapalı'} · Sabah özeti: ${config.bildirimUrl ? config.sabahSaati : 'kapalı'}`);
+  log(`Nabız: ${config.appUrl} (dinlenen ${config.host}:${config.port}) · mod: ${config.mod} · ana veri: ${ana.kaynak()} · Arıza Defteri: ${ariza.acik ? (ariza.yazabilir ? 'okuma+yazma' : 'okuma') : 'kapalı'} · Analiz: ${analiz.acik ? 'açık' : 'kapalı'} · MCP: ${config.mcpEnabled ? 'açık' : 'kapalı'} · Sabah özeti: ${config.bildirimUrl ? config.sabahSaati : 'kapalı'}${config.yukTestiAnahtari ? ' · UYARI: yük testi anahtarı AÇIK (test bitince .env\'den YUK_TESTI_ANAHTARI satırını sil)' : ''}`);
 });
 
 function shutdown(signal) {

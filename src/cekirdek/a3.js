@@ -4,7 +4,13 @@
 
 const GUN_ADLARI = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
 const yuzde = (x) => `%${Math.round(x * 100)}`;
-const tr = (x, b = 1) => (x == null ? '—' : Number(x).toLocaleString('tr-TR', { maximumFractionDigits: b }));
+// Biçimleyiciler modül düzeyinde bir kez kurulur (çağrı başına Intl nesnesi yerel bellek biriktirir; tests/zaman.test.js).
+const BICIM = new Map();
+const tr = (x, b = 1) => {
+  if (x == null) return '—';
+  if (!BICIM.has(b)) BICIM.set(b, new Intl.NumberFormat('tr-TR', { maximumFractionDigits: b }));
+  return BICIM.get(b).format(Number(x));
+};
 
 /**
  * @param {object} g

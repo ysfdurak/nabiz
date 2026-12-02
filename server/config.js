@@ -41,6 +41,8 @@ export function loadConfig(env = process.env) {
   const sabahSaati = String(env.SABAH_OZETI_SAATI || '07:30').trim();
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(sabahSaati)) errors.push('SABAH_OZETI_SAATI SS:DD biçiminde olmalı (ör. 07:30).');
 
+  const yukTestiAnahtari = String(env.YUK_TESTI_ANAHTARI || '').trim() || null;
+  if (yukTestiAnahtari && !/^[A-Za-z0-9_-]{32,128}$/.test(yukTestiAnahtari)) errors.push('YUK_TESTI_ANAHTARI: en az 32 harf/rakam/tire olmalı (üretmek için: openssl rand -hex 32).');
   return {
     errors,
     appUrl,
@@ -56,6 +58,8 @@ export function loadConfig(env = process.env) {
     oturumSaat: sayi(env.OTURUM_SAAT, 12, 1, 72),
     demoSaat: sayi(env.DEMO_SAAT, 72, 1, 720),
     demoAzamiAlan: sayi(env.DEMO_AZAMI_ALAN, 300, 1, 10000),
+    // Geçici yük testi anahtarı: X-Yuk-Testi başlığıyla gelen istekler hız ve alan sınırlarına girmez. Test bitince silinmeli.
+    yukTestiAnahtari,
     ipGunlukAlan: sayi(env.IP_GUNLUK_ALAN, 10, 1, 1000),
     dakikalikIstek: sayi(env.DAKIKALIK_ISTEK, 90, 5, 1000),
     arizaUrl: adres(env.ARIZA_DEFTERI_URL, 'ARIZA_DEFTERI_URL', errors),
