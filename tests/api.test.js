@@ -317,3 +317,17 @@ test('QR SVG ve MCP (salt okuma, kurum alanı)', async () => {
     assert.ok(olg.tipler.every((t) => t.adimlar.length === 7 && t.adimlar.slice(4).every((x) => x.durum === 'olculmuyor')));
   } finally { await kapat(); }
 });
+
+test('Denetim 2026-12-02 kapasite: vardiya başında aynı şirket ağından (tek IP) 15 kişi girişli çalışır, 429 almaz; girişsiz istek IP başına sınırlı kalır', async () => {
+  const { tarayici, store, kapat } = await kur({ DAKIKALIK_ISTEK: '20' });
+  try {
+    const { createHash, randomBytes } = await import('node:crypto');
+    const anahtarlar = Array.from({ length: 15 }, () => { const a = randomBytes(32).toString('base64url'); store.oturumEkle(createHash('sha256').update(a).digest('hex'), SIMDI + 12 * 3600e3); return a; });
+    let reddedilen = 0;
+    for (const a of anahtarlar) for (let k = 0; k < 6; k++) { const r = await tarayici()('/v1/baslangic', { headers: { cookie: `nabiz_oturum=${a}` } }); if (r.durum === 429) reddedilen++; else assert.equal(r.govde.demo, false, 'oturum geçerli'); }
+    assert.equal(reddedilen, 0, `girişli kullanıcılara ${reddedilen} kez 429`);
+    const anonim = tarayici(); let sinir = false;
+    for (let k = 0; k < 30; k++) if ((await anonim('/v1/baslangic')).durum === 429) { sinir = true; break; }
+    assert.ok(sinir, 'girişsiz istek sınırsız kalmamalı');
+  } finally { await kapat(); }
+});

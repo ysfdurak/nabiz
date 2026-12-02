@@ -3,7 +3,7 @@
   --zemin: #f3f2ee; --kart: #fff; --cizgi: #dedbd2; --yazi: #1b1d1f; --soluk: #5f646a;
   --mavi: #1f3a5f; --mavi-acik: #e3ebf5;
   --kirmizi: #b42318; --kirmizi-acik: #fde4e1; --sari: #8a5a00; --sari-acik: #fff1cc;
-  --yesil: #23704a; --yesil-acik: #dff3e7; --turuncu: #b4500f; --turuncu-acik: #fde9da; --gri-acik: #ebe9e3;
+  --yesil: #23704a; --yesil-acik: #dff3e7; --turuncu: #a3480d; /* denetim 2026-12-02: #b4500f 4,36 */ --turuncu-acik: #fde9da; --gri-acik: #ebe9e3;
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
