@@ -7,6 +7,7 @@ import QRCode from 'qrcode';
 import { gercekIp } from './gercek-ip.js';
 import { FOTO_SINIRI, KuralHatasi, servisOlustur } from './servis.js';
 import { createMcpHandler } from './mcp.js';
+import { csv, csvGonder } from './csv.js';
 import { istanbulGunu } from '../src/cekirdek/zaman.js';
 
 const TURLER = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
@@ -271,6 +272,12 @@ export function createApp({ config, store, ana, ariza, analiz, log = () => {}, s
     if (m && m[2] && yazma) return json(res, 200, servis.durusBitir(kum, m[1], await govde()));
     if (m && !m[2] && !yazma) return json(res, 200, servis.durusDetay(kum, m[1]));
     if (path === '/v1/kayip' && !yazma) return json(res, 200, await servis.kayipAnalizi(q));
+    // Excel'de açılan dışa aktarma (formül önlemli CSV; sablonlar/kurum-paketi/node/csv.js)
+    if ((path === '/v1/disa/etiketler.csv' || path === '/v1/disa/oee.csv') && !yazma) {
+      const etiketMi = path.endsWith('etiketler.csv');
+      const { basliklar, satirlar } = etiketMi ? servis.disaEtiketler(kum, q) : await servis.disaOee(q);
+      return csvGonder(res, `nabiz-${etiketMi ? 'etiketler' : 'oee'}-${istanbulGunu(simdi())}.csv`, csv(basliklar, satirlar));
+    }
     if (path === '/v1/guvenilirlik' && !yazma) return json(res, 200, await servis.guvenilirlik());
     m = /^\/v1\/a3\/([A-Z]{2}-[A-Z]{3})$/.exec(path);
     if (m && !yazma) return json(res, 200, await servis.a3(m[1], q));

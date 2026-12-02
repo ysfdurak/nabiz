@@ -90,7 +90,8 @@ async function kur({ analizAcik = true, arizaAcik = true } = {}) {
     return { durum: r.status, govde: await r.json() };
   };
   await iste('/v1/baslangic');
-  return { iste, store, kapat: () => new Promise((r) => server.close(r)) };
+  const ham = (yol) => fetch(kok2 + yol, { headers: cerez ? { cookie: cerez } : {} });
+  return { iste, ham, store, kapat: () => new Promise((r) => server.close(r)) };
 }
 
 test('kayıp, güvenilirlik ve A3 uçları; analiz servisi yoksa 503 ama A3 yine çıkar', async () => {
@@ -188,4 +189,26 @@ test('V3 bakım ucu: takvim + sayaç + öneri; analiz yoksa yalnız takvim; Arı
     assert.equal((await kapali.iste('/v1/bakim')).durum, 503);
     assert.equal((await kapali.iste('/v1/sabah-ozeti')).durum, 200, 'sabah özeti Arıza Defteri olmadan da çıkar');
   } finally { await kapali.kapat(); }
+});
+
+test('dışa aktarma: etiketler ve OEE Excel CSV olarak iner', async () => {
+  const { iste, ham, kapat } = await kur();
+  try {
+    assert.equal((await iste('/v1/etiket', { ekipman: 'FL-01', renk: 'beyaz', aciklama: '=HYPERLINK("x") akü kablosu', kisi: 'K-O01' })).durum, 201);
+    for (const [yol, baslik, ad] of [['/v1/disa/etiketler.csv', 'Etiket no;Ekipman kodu;Ekipman;Renk', /nabiz-etiketler-\d{4}-\d{2}-\d{2}\.csv/], ['/v1/disa/oee.csv?gun=30', 'Kod;Ekipman;Dönem (gün)', /nabiz-oee-\d{4}-\d{2}-\d{2}\.csv/]]) {
+      const r = await ham(yol);
+      assert.equal(r.status, 200, yol);
+      assert.match(r.headers.get('content-type'), /^text\/csv; charset=utf-8/);
+      assert.match(r.headers.get('content-disposition'), ad);
+      const bayt = Buffer.from(await r.arrayBuffer());
+      assert.deepEqual([...bayt.subarray(0, 3)], [0xef, 0xbb, 0xbf], `${yol}: UTF-8 BOM (Excel Türkçe harfleri doğru okur)`);
+      const metin = bayt.subarray(3).toString('utf8');
+      assert.ok(metin.startsWith(baslik), `${yol}: başlık`);
+      assert.ok(metin.split('\r\n').length >= 3, `${yol}: en az bir satır`);
+    }
+    const oee = Buffer.from(await (await ham('/v1/disa/oee.csv')).arrayBuffer()).toString('utf8');
+    assert.match(oee, /\r\n;Depo toplamı;30;/, 'son satır depo toplamı');
+    const etiket = Buffer.from(await (await ham('/v1/disa/etiketler.csv')).arrayBuffer()).toString('utf8');
+    assert.ok(etiket.includes(`"'=HYPERLINK(""x"") akü kablosu"`), 'formülle başlayan açıklama önlemli');
+  } finally { await kapat(); }
 });
