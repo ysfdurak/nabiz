@@ -75,3 +75,67 @@ cd nabiz-analiz && ARIZA_DEFTERI_URL=http://localhost:8091 PORT=8093 .venv/bin/p
 cd nabiz && ARIZA_DEFTERI_URL=http://localhost:8091 ARIZA_YAZMA_ANAHTARI=$(printf 'a%.0s' {1..40}) \
   ANALIZ_URL=http://localhost:8093 SITE_SIFRESI=cok-gizli-deneme-sifresi npm run start:dev
 ```
+
+## Kuruma hazır paket (Aralık 2026)
+
+Ortak parçalar `ysfdurak.com/sablonlar/kurum-paketi`'den kopyalandı; nasıl çalıştıkları ve neden böyle yapıldıkları oradaki
+README'de (öğretici). Burada yalnız Nabız'a özgü olanlar.
+
+### Kurum hesabıyla giriş (OIDC)
+
+Bilerek yok. Nabız'ı vardiyada operatörler telefondan kişi kodu + PIN (`GIRIS=kisi`) ile kullanır; depo
+operatörlerinin çoğunun kurumsal hesabı yoktur ve kişi listesinde e-posta alanı bulunmaz. Kurum şef ve teknisyenler için
+isterse kişi kodu ↔ e-posta eşlemesiyle eklenir (şablon hazır: `sablonlar/kurum-paketi/node/oidc.js`).
+
+### Excel'e aktarma
+
+Etiketler (**Etiketler → Excel'e aktar**, ekrandaki süzgeçle, `/v1/disa/etiketler.csv`) ve OEE (**Kayıp ve OEE → Excel'e aktar**, ekipman başına + depo toplamı, `/v1/disa/oee.csv?gun=30`). Performans %100'ü geçerse satırda uyarı yazar. Dosya Türkçe Excel'de çift tıkla doğru açılır (UTF-8 BOM, noktalı virgül, ondalık virgül); `=`, `+`, `-`, `@` ile başlayan metin formül olarak çalışmaz.
+
+### Web kancası
+
+`.env`: `KANCA_URL=https://…` ve `KANCA_SIRRI=$(openssl rand -hex 32)`. Olaylar: `etiket_acildi` (`id, ekipman, renk, durus, emniyet, sorumlu, hedef`), yalnız kurum verisindeki etiket (demo alanları gönderilmez). Kırmızı etiket zaten Arıza Defteri'ne gider; kanca kurumun kendi sistemi (Teams, CMMS) içindir. Biçim, imza doğrulama örneği ve teslim kuralları: kurum paketi README → "Web kancası".
+
+### Yedek ve geri yükleme
+
+```bash
+docker exec nabiz node tools/yedek.mjs al /data/yedek          # çalışırken alınır; en yeni 14 yedek kalır
+docker exec nabiz node tools/yedek.mjs dogrula /data/yedek/<dosya>
+cd deploy && docker compose -f docker-compose.ortak.yml stop nabiz
+docker compose -f docker-compose.ortak.yml run --rm nabiz node tools/yedek.mjs geri-yukle /data/yedek/<dosya>
+docker compose -f docker-compose.ortak.yml start nabiz
+```
+
+Geri yükleme mevcut veriyi silmez, `/data/nabiz.db.eski-<zaman>` olarak saklar. Her gece için sunucunun cron'una:
+`15 3 * * * docker exec nabiz node tools/yedek.mjs al /data/yedek`. Yedek klasörünü sunucu dışına da kopyalayın.
+
+### Sürüm yükseltme
+
+`tests/surum-gecisi.test.js` canlıdaki sürümün kendi koduyla ürettiği veritabanını (`tests/veri/surum-0.2.0.db`) her commit'te
+açar; göçlerin satır kaybettirmediğini ve yedek → geri yükleme döngüsünü denetler. Yükseltmeden önce yine de yedek alın.
+
+### İzleme
+
+`/healthz` → `{"ok":true,"surum":"0.3.0","calismaSn":…}`. Uptime Kuma'da "HTTP(s) - Anahtar kelime" izleyicisi, anahtar `"ok":true`.
+
+### Kapasite (yük testi, Aralık 2026)
+
+| Sanal kullanıcı | İstek | p50 | p95 | p99 | Hata | En çok bellek / konteyner sınırı |
+|---|---|---|---|---|---|---|
+| 500 (Arıza Defteri ve Analiz birlikte) | 21.790 | 1 ms | 7 ms | 21 ms | 0 | 151 / 320 MB (Arıza Defteri 136 / 256 MB) |
+
+Gerçek tarayıcı katmanı (15 kullanıcı, rol senaryosu: `tests/yuk/senaryo.py`) ve onun kaydının 60 saniyeye yayılarak 500 kullanıcıyla
+oynatılması. Kurum modunda tek veritabanı olduğu için bellek bundan düşüktür (deneme alanı açılmaz).
+
+Yük testi belleği 467 MB'a çıkardı (sınır 320 MB, konteyner öldürülürdü): `istanbulGunu()` her çağrıda yeni `Intl.DateTimeFormat` kuruyordu, yerel (ICU) bellek geri dönmüyordu. Sabit UTC+3 hesabıyla 151 MB; `tests/zaman.test.js` kodda çağrı başına `Intl` kurulmasını yasaklar. Aynı düzeltme Arıza Defteri'nde.
+
+**Yük testi** (canlıda değil, yerelde aynı bellek sınırıyla; ayrıntı ve tuzaklar: [kurum paketi README](https://github.com/ysfdurak/ysfdurak.com/tree/main/sablonlar/kurum-paketi#6-y%C3%BCk-testi-iki-katman)):
+
+```bash
+export ANAHTAR=$(openssl rand -hex 32)
+# Arıza Defteri (8091) ve Nabız Analiz (8093) çalışıyor olmalı ("Yerelde üçü birlikte")
+YUK_TESTI_ANAHTARI=$ANAHTAR DEMO_AZAMI_ALAN=1000 PORT=8094 APP_URL=http://127.0.0.1:8094/ ARIZA_DEFTERI_URL=http://127.0.0.1:8091 ANALIZ_URL=http://127.0.0.1:8093 node --max-old-space-size=160 server/index.js &
+python ../ysfdurak.com/sablonlar/kurum-paketi/yuk/tarayici.py --adres http://127.0.0.1:8094/ --senaryo tests/yuk/senaryo.py \
+  --kullanici 15 --sure 120 --anahtar $ANAHTAR --har 'tmp/yuk-{rol}.har'
+node ../ysfdurak.com/sablonlar/kurum-paketi/yuk/oynat.mjs --har tmp/yuk-operator.har:8,tmp/yuk-teknisyen.har:2,tmp/yuk-sef.har:1 --adres http://127.0.0.1:8094/ \
+  --kullanici 500 --yayilma 60 --anahtar $ANAHTAR --yeni-kimlik istemciId --pid $(pgrep -f "server/index.js" | head -1)
+```

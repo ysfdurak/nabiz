@@ -278,6 +278,41 @@ güvenlidir.
 - A3 taslağı dışa yalnız metin ve yazdırma ile çıkıyor. Yalın Araçlar yazılınca oraya aktarılacak.
 - Sırada: kişiye özel giriş (bildirim kişi başına olsun), beyaz etiketlerin İvme'ye (kaizen) gitmesi, 7 adımda 5-7'nin ölçülmesi (denetim kaydı).
 
+## 8b. Kuruma hazır paket ve yük testi (0.3.0, Aralık 2026)
+
+Ortak parçalar `ysfdurak.com/sablonlar/kurum-paketi`'den (README'si öğretici: OIDC akışı, CSV enjeksiyonu, VACUUM INTO, yük
+testi tasarımı). Kurulum komutları: `docs/SUNUCU_KURULUMU.md` → "Kuruma hazır paket".
+
+| Ne | Nerede | Neden böyle |
+|---|---|---|
+| Excel'e aktarma | `servis.disaEtiketler/disaOee` | Etiket listesi ekrandaki süzgeçle; OEE ekipman başına + depo toplamı, %100 üstü performansta uyarı |
+| Web kancası | `etiket_acildi` | Yalnız kurum verisi (demo alanları gitmez) |
+| Kurum girişi | yok, bilerek | Operatörlerin çoğunun kurumsal hesabı yok; PIN'li kişi girişi sahaya uygun |
+| Yedek, sürüm geçişi | `tools/yedek.mjs`, `tests/surum-gecisi.test.js` | 0.2.0 veritabanı her commit'te |
+
+**Yük testinin bulduğu hata:** 500 kullanıcıda bellek 467 MB'a çıktı (konteyner sınırı 320 MB: Docker süreci öldürürdü).
+JS yığını küçüktü (5-15 MB), bellek *yerel* taraftaydı. Ayıklama: alan açmayı ayrı süreçte taklit et → veritabanına yazmak
++8 MB, örnek geçmiş üretmek +268 MB → üreticinin çağırdığı `istanbulGunu()` her çağrıda `new Intl.DateTimeFormat(…, {timeZone})`
+kuruyordu. ICU nesnesi yerel bellektedir; çöp toplayıcı sonunda serbest bırakır ama parçalanan bellek işletim sistemine dönmez.
+Türkiye 2016'dan beri sabit UTC+3: `new Date(t + 3h).toISOString().slice(0, 10)`; 2020-2030 arası her 97 dakikada Intl ile aynı.
+151 MB. `tests/zaman.test.js` sunucu/çekirdek kodunda çağrı başına `Intl` kurulmasını yasaklar (modül düzeyinde bir kez serbest).
+Aynı kod Arıza Defteri'nde de vardı.
+
+**Ders:** Birim, API ve tarayıcı duman testleri yeşildi; bu hataları ancak *aynı anda çok kullanıcı* buldu. Hatalar
+"yavaşlık" olarak değil, *nadir* 500 ve *yavaş büyüyen* bellek olarak göründü: tek kullanıcıyla hiç tekrar etmezler.
+
+**Burada bir test daha yapalım:** yük testi **demo kipinde** yapıldı (her sanal kullanıcı ayrı deneme alanı = en kötü bellek durumu).
+Kurum kipinde (tek veritabanı, girişli oturumlar, eşzamanlı yazma) ölçülmedi: SQLite'ın tek yazar kilidi orada belirleyici olur.
+Pilot verisiyle `DEMO_MODE=false` + oturum açan senaryoyla bir tur önerilir.
+**Şöyle daha iyi olur:** web kancası kuyruğu bellekte; sunucu yeniden başlarsa bekleyen olay kaybolur. Kurum kayıp kabul etmiyorsa
+veritabanında "giden kutusu" (outbox) tablosu + yeniden deneme. OIDC şu an sahte ve sertifikalı sağlayıcıyla denendi; gerçek Entra/Keycloak
+ile CI testi (Docker'da Keycloak) bir sonraki adım.
+
+**Mülakatta sorulabilir:**
+- Bellek sızıntısı JS yığınında değilse nerede aranır? (yerel: ICU, SQLite, Buffer; `process.memoryUsage()` rss vs heapUsed, ikiye bölerek ayıklama)
+- Neden Intl yerine sabit +3 saat? Riskleri? (Türkiye yaz saati uygulamıyor; uygularsa tek fonksiyon değişir, test Intl ile karşılaştırır)
+- OIDC neden Nabız'da yok? (kullanıcı kitlesi: kurumsal hesabı olmayan operatörler)
+
 ## 9. Mülakat soruları
 
 1. **Neden kontrol listesi bu kadar kısa?** Personel işten çekilemiyor. 2 dakikayı geçen form doldurulmaz ya da ezbere "tamam" basılır. Az ama gözle görülebilen maddeler seçtim.
@@ -335,6 +370,7 @@ Cevaplar (önce kendin dene): Hayır, benzetim olarak saklanır · Hayır, 403; 
 
 | Tarih | Değişiklik |
 | --- | --- |
+| 2026-12-02 | 0.3.0 · Kuruma hazır paket: Excel'e aktarma, web kancası, yedek, sürüm geçişi testi, /healthz sürüm; yük testi ve Intl bellek birikmesi (§8b) |
 | 2026-12-02 | 0.1.1 · Pilot çıkışı denetimi (§7d): istek sınırı girişli kullanıcıda oturum başına (şirket NAT'ı); turuncu rozet kontrastı; pilot bitiş ölçütleri (§7e) |
 | 25.11.2026 | Ortak ölçüm ve geri bildirim (olcum.ysfdurak.com), yalnız nabiz.ysfdurak.com'da. Ekran = adresin ilk parçası (`#/e/F-03` → `e`), işlem = POST yolunun sabit parçaları (`/v1/etiket/12/kapat` → `islem:etiket_kapat`); kimlik, ekipman kodu, not ve fotoğraf gitmez. Kurum kurulumunda betik yüklenmez. Ders: ölçüme ham adres verilseydi her ekipman ayrı bir "ekran" sayılırdı; yönetim sayfası okunmaz hâle gelirdi. |
 | 26.11.2026 | Gerçek sıklık (Arıza Defteri surum 6): test verisi yenilendi (bulgular ve RT-HID kayıtları 180 gün). A3 varsayılan dönemi 180 gün; A3 ve Bakım ekranı öneri yönüne göre cümle kuruyor (kısalt / uygun / uzatılabilir + emniyet notu). 30 test. |
