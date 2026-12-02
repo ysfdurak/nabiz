@@ -8,3 +8,5 @@ data/
 !.env.example
 *.log
 __pycache__/
+# Sürüm geçişi testinin fikstürleri (canlıdaki sürümün ürettiği veritabanı) depoda durur
+!tests/veri/surum-*.db
