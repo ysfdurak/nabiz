@@ -8,6 +8,7 @@ import { gercekIp } from './gercek-ip.js';
 import { FOTO_SINIRI, KuralHatasi, servisOlustur } from './servis.js';
 import { createMcpHandler } from './mcp.js';
 import { csv, csvGonder } from './csv.js';
+import { kancaOlustur } from './kanca.js';
 import { istanbulGunu } from '../src/cekirdek/zaman.js';
 
 const TURLER = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
@@ -40,6 +41,8 @@ const SURUM = JSON.parse(readFileSync(new URL('../package.json', import.meta.url
 
 export function createApp({ config, store, ana, ariza, analiz, log = () => {}, simdi = Date.now }) {
   const BASLANGIC = simdi();
+  // Web kancası (KANCA_URL): yalnız kurum verisindeki (demo alanı değil) etiketler kurumun sistemine gider.
+  const kanca = kancaOlustur({ ...config.kanca, proje: 'nabiz', surum: SURUM, gunluk: log });
   const servis = servisOlustur({ store, ana, ariza, analiz, appUrl: config.appUrl, simdi });
   const ozet = (v) => createHash('sha256').update(String(v)).digest();
   const mcpAnahtarlari = config.mcpAnahtarlari.map(ozet);
@@ -263,7 +266,11 @@ export function createApp({ config, store, ana, ariza, analiz, log = () => {}, s
     let m = /^\/v1\/ekipman\/([A-Z]{2}-\d{2})$/.exec(path);
     if (m && !yazma) return json(res, 200, await servis.ekipmanKarti(kum, m[1]));
     if (path === '/v1/kontrol' && yazma) return json(res, 201, servis.kontrolKaydet(kum, await govde()));
-    if (path === '/v1/etiket' && yazma) return json(res, 201, servis.etiketAc(kum, await govde()));
+    if (path === '/v1/etiket' && yazma) {
+      const e = servis.etiketAc(kum, await govde());
+      if (kum === 'ana') kanca.gonder('etiket_acildi', { id: e.id, ekipman: e.ekipman, renk: e.renk, durus: e.durus, emniyet: e.emniyet, sorumlu: e.sorumlu, hedef: e.hedef });
+      return json(res, 201, e);
+    }
     if (path === '/v1/etiket' && !yazma) return json(res, 200, servis.etiketler(kum, q));
     if (path === '/v1/ozet' && !yazma) return json(res, 200, servis.ozet(kum, q));
     if (path === '/v1/sabah-ozeti' && !yazma) return json(res, 200, await servis.sabahOzeti(kum));

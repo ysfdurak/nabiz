@@ -1,5 +1,6 @@
 // Ayarlar: hepsi ortam değişkeninden (.env.example). Hatalar toplu döner; sunucu eksik ayarla başlamaz.
 import { dirname, join, resolve } from 'node:path';
+import { kancaAyari } from './kanca.js';
 import { fileURLToPath } from 'node:url';
 
 export const kok = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -43,6 +44,9 @@ export function loadConfig(env = process.env) {
 
   const yukTestiAnahtari = String(env.YUK_TESTI_ANAHTARI || '').trim() || null;
   if (yukTestiAnahtari && !/^[A-Za-z0-9_-]{32,128}$/.test(yukTestiAnahtari)) errors.push('YUK_TESTI_ANAHTARI: en az 32 harf/rakam/tire olmalı (üretmek için: openssl rand -hex 32).');
+  // Web kancası: olaylar kurumun kendi sistemine (Teams/Power Automate, ERP ara katmanı) imzalı JSON olarak gider. Boşsa kapalı.
+  const kanca = kancaAyari(env);
+  errors.push(...kanca.hatalar);
   return {
     errors,
     appUrl,
@@ -60,6 +64,7 @@ export function loadConfig(env = process.env) {
     demoAzamiAlan: sayi(env.DEMO_AZAMI_ALAN, 300, 1, 10000),
     // Geçici yük testi anahtarı: X-Yuk-Testi başlığıyla gelen istekler hız ve alan sınırlarına girmez. Test bitince silinmeli.
     yukTestiAnahtari,
+    kanca: { url: kanca.url, sir: kanca.sir },
     ipGunlukAlan: sayi(env.IP_GUNLUK_ALAN, 10, 1, 1000),
     dakikalikIstek: sayi(env.DAKIKALIK_ISTEK, 90, 5, 1000),
     arizaUrl: adres(env.ARIZA_DEFTERI_URL, 'ARIZA_DEFTERI_URL', errors),
