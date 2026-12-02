@@ -48,10 +48,46 @@ function svg(etiket, ozellik = {}, ...cocuklar) {
 }
 
 // --- yardımcılar --------------------------------------------------------------------------------
+const istemciKimligi = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`);
 const depo = {
   oku(a) { try { return localStorage.getItem(a); } catch { return null; } },
   yaz(a, d) { try { localStorage.setItem(a, d); } catch { /* özel pencere: yalnız bu oturum */ } },
 };
+/**
+ * Bağlantısız kontrol kuyruğu. Kontrol gönderilirken ağ yoksa (raf arası kapsama boşluğu) telefonda saklanır; bağlantı
+ * gelince, uygulama açılınca ve dakikada bir yeniden gönderilir. Her kontrolün istemciId'si vardır: sunucu aynı kontrolü
+ * ikinci kez yazmaz. Kural hatası (ör. 12 saatten eski) gelen kayıt kuyruktan düşer ve kullanıcıya söylenir.
+ */
+const KUYRUK = 'nabiz_bekleyen_kontrol';
+const kuyruk = {
+  oku() { try { return JSON.parse(depo.oku(KUYRUK) || '[]'); } catch { return []; } },
+  yaz(l) { depo.yaz(KUYRUK, JSON.stringify(l.slice(-50))); bekleyenSerit(); },
+  ekle(k) { this.yaz([...this.oku(), k]); },
+};
+const agHatasi = (err) => err instanceof TypeError || err?.durum === 0;
+function bekleyenSerit() {
+  const n = kuyruk.oku().length, s = $('bekleyen-serit');
+  if (!s) return;
+  s.classList.toggle('gizli', !n);
+  s.textContent = n ? `${n} kontrol telefonda bekliyor: bağlantı gelince kendiliğinden gönderilecek.` : '';
+}
+async function kuyruguGonder() {
+  if (kuyruguGonder.calisiyor) return;
+  kuyruguGonder.calisiyor = true;
+  try {
+    for (const k of kuyruk.oku()) {
+      try {
+        await api('/v1/kontrol', { method: 'POST', govde: k });
+        kuyruk.yaz(kuyruk.oku().filter((x) => x.istemciId !== k.istemciId));
+        bildir(`${k.ekipman} kontrolü gönderildi.`);
+      } catch (err) {
+        if (agHatasi(err) || err.durum >= 500 || err.durum === 429) break;   // ağ yok ya da sunucu meşgul: sonra
+        kuyruk.yaz(kuyruk.oku().filter((x) => x.istemciId !== k.istemciId));
+        bildir(`${k.ekipman} kontrolü gönderilemedi: ${err.message}`, 'hata');
+      }
+    }
+  } finally { kuyruguGonder.calisiyor = false; }
+}
 const saat = (iso) => (iso ? iso.slice(11, 16) : '');
 const gunSaat = (iso) => (iso ? `${iso.slice(8, 10)}.${iso.slice(5, 7)} ${iso.slice(11, 16)}` : '');
 /** Hedef gün (YYYY-AA-GG) → "28.11"; gecikmişse kırmızı rozet. */
@@ -332,6 +368,8 @@ async function kayipSayfasi(q) {
     el('div', { class: 'baslik-satir' }, el('h1', {}, 'Kayıp ve OEE'),
       el('span', { class: 'filtreler' }, ...['7', '30', '90'].map((g) => el('a', { class: 'filtre' + (g === gun ? ' secili' : ''), href: `#/kayip?gun=${g}` }, `${g} gün`)))),
     el('p', { class: 'sonuc' }, kayipCumlesi(d, v.pareto[0], gun)),
+    ...[d, ...v.oee.ekipman].filter((x) => x.uyari === 'performans_100_ustu').slice(0, 1).map(() => el('p', { class: 'uyari-kutu', role: 'alert' },
+      `Performans %100'ü geçiyor (${v.oee.ekipman.filter((x) => x.uyari).map((x) => x.kod).join(', ') || 'depo'}): ideal hız düşük tanımlanmış ya da iş adedi yanlış sayılmış. Önce tipin ideal hızını kontrol edin; bu düzelmeden OEE yanıltıcıdır.`)),
     el('div', { class: 'kpiler' },
       kpi('Depo OEE', yuzde1(d.oee), `dünya sınıfı %${v.dunyaSinifi.oee * 100}`, d.oee),
       kpi('Kullanılabilirlik', yuzde1(d.kullanilabilirlik), `${saatDk(d.durusDk)} duruş`, d.kullanilabilirlik),
@@ -359,7 +397,7 @@ async function kayipSayfasi(q) {
       el('div', { class: 'tablo-kap' }, el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, 'Ekipman'), el('th', { class: 'sag' }, 'OEE'), el('th', { class: 'sag' }, 'K'), el('th', { class: 'sag' }, 'P'), el('th', { class: 'sag' }, 'Ka'))),
         el('tbody', {}, ...v.oee.ekipman.map((x) => el('tr', {}, el('td', {}, el('a', { href: `#/e/${x.kod}` }, x.kod)),
           el('td', { class: 'sag' }, x.oee != null && x.oee < 0.6 ? rozet('turuncu', yuzde1(x.oee)) : yuzde1(x.oee)),
-          el('td', { class: 'sag' }, yuzde(x.kullanilabilirlik)), el('td', { class: 'sag' }, yuzde(x.performans)), el('td', { class: 'sag' }, yuzde1(x.kalite))))))),
+          el('td', { class: 'sag' }, yuzde(x.kullanilabilirlik)), el('td', { class: 'sag' }, x.uyari ? rozet('turuncu', yuzde(x.performans)) : yuzde(x.performans)), el('td', { class: 'sag' }, yuzde1(x.kalite))))))),
       el('p', { class: 'soluk kucuk-yazi' }, 'K: kullanılabilirlik · P: performans · Ka: kalite')),
   );
 }
@@ -505,10 +543,20 @@ async function kontrolSayfasi(kod) {
     const k = kisiZorunlu();
     if (!k) return;
     kaydet.disabled = true;
+    const govde = { ekipman: kod, kisi: k.kod, baslangicMs: baslangic, bitisMs: Date.now(), istemciId: istemciKimligi(), sonuc: Object.entries(secim).map(([madde, durum]) => ({ madde, durum })) };
     try {
-      const s = await api('/v1/kontrol', { method: 'POST', govde: { ekipman: kod, kisi: k.kod, baslangicMs: baslangic, sonuc: Object.entries(secim).map(([madde, durum]) => ({ madde, durum })) } });
+      const s = await api('/v1/kontrol', { method: 'POST', govde });
       kontrolSonucu(kod, s);
     } catch (err) {
+      if (agHatasi(err)) {
+        kuyruk.ekle(govde);
+        const sorunlu = liste.filter((m) => secim[m.kod] === 'nok');
+        return sayfa(
+          el('h1', {}, 'Bağlantı yok: kontrol telefonda saklandı'),
+          el('p', { class: 'durum sari' }, 'Bağlantı gelince kendiliğinden gönderilecek; kontrolün saati telefonda bitirdiğin an olarak yazılır. Bu sayfayı kapatabilirsin.'),
+          sorunlu.length ? el('p', { class: 'uyari-kutu' }, `${sorunlu.length} maddede sorun işaretledin (${sorunlu.map((m) => m.metin).join(', ')}). Etiketi bağlantı gelince aç${sorunlu.some((m) => m.emniyet) ? '; emniyet maddesi sorunluysa ekipmanı kullanma' : ''}.`) : null,
+          el('a', { class: 'dugme', href: `#/e/${kod}` }, 'Ekipmana dön'));
+      }
       bildir(err.message, 'hata');
       kaydet.disabled = false;
     }
@@ -887,4 +935,7 @@ async function basla() {
 
 $('kisi-dugme').addEventListener('click', () => S && kisiSec());
 window.addEventListener('hashchange', yonlendir);
-basla();
+window.addEventListener('online', kuyruguGonder);
+setInterval(() => { if (kuyruk.oku().length) kuyruguGonder(); }, 60_000);
+bekleyenSerit();
+basla().then(kuyruguGonder);

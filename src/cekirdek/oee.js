@@ -24,7 +24,11 @@ export function oeeTopla(satirlar, tipler) {
     hatali += s.hatali;
   }
   const calisma = P - D;
+  // Performans %100'ü geçemez: geçiyorsa ideal hız düşük tanımlanmıştır ya da adet yanlış sayılmıştır (Vorne/oee.com:
+  // "ideal cycle time is set incorrectly"). Sayı kırpılmaz, gizlenirse hata da gizlenir; uyarı döner.
+  const perf = calisma > 0 ? idealDk / calisma : null;
   return {
+    uyari: perf != null && perf > 1.001 ? 'performans_100_ustu' : null,
     planliDk: P, durusDk: D, uretilen, hatali,
     kullanilabilirlik: oran(calisma, P),
     performans: oran(idealDk, calisma),

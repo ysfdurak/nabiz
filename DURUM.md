@@ -5,8 +5,8 @@ Her sürümde ya da doğrulamada güncellenir; `tools/durum-kontrol.mjs` CI'da t
 
 | Alan | Değer |
 |---|---|
-| **Sürüm** | 0.1.1 |
-| **Son doğrulama** | 2026-12-02 · pilot çıkışı denetimi: üç parça birlikte, operatör/teknisyen/şef görevleri telefonda ve masaüstünde; kapasite (şirket NAT'ında 429) ve kontrast düzeltildi; axe 30 görünümde 0 ihlal; 37 test + tarayıcı duman testi |
+| **Sürüm** | 0.2.0 |
+| **Son doğrulama** | 2026-12-02 · kıyas: OEE yayımlanmış örnekle aynı; bağlantısız kontrol (tarayıcıda ağ kapatılıp denendi); axe 0 ihlal; 41 test + duman testi (docs/KIYAS.md) |
 | **Test** | `npm test` (kişi PIN, vekalet izi, gönderim kuyruğu) |
 | **Demo** | https://nabiz.ysfdurak.com |
 | **Yayın** | VPS, Docker Compose + Caddy (ters vekil); elle `docker compose up -d` |
