@@ -212,3 +212,13 @@ test('dışa aktarma: etiketler ve OEE Excel CSV olarak iner', async () => {
     assert.ok(etiket.includes(`"'=HYPERLINK(""x"") akü kablosu"`), 'formülle başlayan açıklama önlemli');
   } finally { await kapat(); }
 });
+
+test('sağlık denetimi: sürüm ve çalışma süresi (izleme aracı için)', async () => {
+  const { ham, kapat } = await kur();
+  try {
+    const v = await (await ham('/healthz')).json();
+    assert.equal(v.ok, true);
+    assert.match(v.surum, /^\d+\.\d+\.\d+$/);
+    assert.ok(Number.isInteger(v.calismaSn));
+  } finally { await kapat(); }
+});

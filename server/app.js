@@ -36,7 +36,10 @@ export function pinTanimla(store, kisi, pin = pinUret(), zaman = Date.now()) {
  * @param {ReturnType<import('./config.js').loadConfig>} o.config
  * @param {ReturnType<import('./store.js').openStore>} o.store
  */
+const SURUM = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+
 export function createApp({ config, store, ana, ariza, analiz, log = () => {}, simdi = Date.now }) {
+  const BASLANGIC = simdi();
   const servis = servisOlustur({ store, ana, ariza, analiz, appUrl: config.appUrl, simdi });
   const ozet = (v) => createHash('sha256').update(String(v)).digest();
   const mcpAnahtarlari = config.mcpAnahtarlari.map(ozet);
@@ -316,7 +319,8 @@ export function createApp({ config, store, ana, ariza, analiz, log = () => {}, s
     }
     const path = url.pathname;
     try {
-      if (path === '/healthz') return json(res, 200, { ok: true });
+      // İzleme (Uptime Kuma vb.): sürüm ve çalışma süresi; süre küçülürse sunucu yeniden başlamıştır. Sürüm GitHub'da zaten açık.
+      if (path === '/healthz') return json(res, 200, { ok: true, surum: SURUM, calismaSn: Math.round((simdi() - BASLANGIC) / 1000) });
       if (yukTestiMi(req)) testIstekleri.add(req);
       // Denetim 2026-12-02: girişli kullanıcı kendi oturumuyla sınırlanır. Vardiya başında aynı şirket ağından (tek dış IP)
       // gelen 15 telefon, IP başına sınırı paylaşınca 429 alıyordu. Girişsiz istek (demo, saldırgan) IP başına kalır.
