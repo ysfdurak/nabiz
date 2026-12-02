@@ -227,6 +227,26 @@ flowchart LR
 - **Örnek veri gerçekçileşti:** Örnek kırmızı etiketler artık onları bulan kontrole bağlı. Kontrol dışında, çalışırken fark edilen kırmızı etiketler de var: forkliftte az (otonom bakım oturdu), diğerlerinde daha çok. Bu yüzden demoda forklift 3. adımda, diğerleri 1. adımda.
 - **Türkçe ek:** "%76'i" yanlış ("%76'sı" olmalı; ek, sayının okunuşuna bağlı). Yüzdenin arkasına ek gelen bütün cümleler eksiz yazıldı ("Vardiya kontrolünde bulunan kırmızı etiket: %76").
 
+## 7d. Pilot çıkışı denetimi (2 Aralık 2026)
+
+Üç parça (Arıza Defteri, Nabız Analiz, Nabız) yerelde birlikte çalıştırıldı. Operatör, teknisyen ve şef olarak bütün sekmeler telefonda ve masaüstünde gezildi; asıl akış baştan sona yapıldı: RT-03 vardiya kontrolü → "yağ izi" sorunlu → kırmızı etiket ("çalışamıyor") → Arıza Defteri'ne gidecek içerik → teknisyen kapatır.
+
+| Bulgu | Düzeltme | Test |
+| --- | --- | --- |
+| **Kapasite:** istek sınırı IP başına dakikada 90'dı. Vardiya başında aynı şirket Wi-Fi'sından (tek dış IP) gelen 15 telefon bu sınırı paylaşınca 429 alıyordu. Zimmet ve Kalkan bunu düşünüp 300'e çıkarmıştı, Nabız kalmıştı | Girişli kullanıcı kendi oturumuyla sınırlanır; girişsiz istek IP başına kalır | `api.test.js` "kapasite" (önce 70 kez 429) |
+| Turuncu rozet ("Kontrol yok", "gecikti") kontrastı 4,36 | Renk koyulaştırıldı (5,11) | `tests/erisilebilirlik.test.js` |
+
+**Açık soru (değiştirilmedi):** Kurallar "sorumlu atama ve hedef tarih: teknisyen ve şef" diyor; ama etiket *açılırken* operatör de sorumlu ve hedef seçebiliyor (`api.test.js`'te bilerek izin verilmiş). Sahada operatörün "Murat'ı çağırdım" demesi olağan olabilir; ya da iş dağıtımı yalnız şefte olmalı. Karar kullanıcının.
+
+## 7e. Pilot bitiş ölçütleri (TPM: Arıza Defteri + Nabız + Nabız Analiz)
+
+| # | Ölçüt | Nasıl bakılır | Durum (2 Aralık 2026) |
+| --- | --- | --- | --- |
+| 1 | Canlıda 14 gün kararlı (üç konteyner) | VPS'te `docker inspect ariza-defteri nabiz nabiz-analiz --format '{{.Name}} {{.RestartCount}} {{.State.StartedAt}}'` | Kullanıcıda (25 Kasım'dan beri canlı; yeniden başlama 0) |
+| 2 | Telefonda gerçek akış | Android'de QR okut, kontrol yap, kırmızı etiket aç, fotoğraf ekle | Tamam (26 Kasım, kullanıcı) |
+| 3 | Kurum girişiyle uçtan uca | `GIRIS=kisi` açıkken bir kırmızı etiketin Arıza Defteri'ne gerçek kayıt olarak düşmesi | Kullanıcıda |
+| 4 | İlk kez gelen biri yardımsız kullanır | Operatör, teknisyen ve şef görevleri temiz tarayıcıyla | Tamam (bu denetim) |
+
 ## 8. Bilinen sınırlar ve sonraki adımlar
 
 - **iPhone'da denenmedi (26.11.2026).** Android'de QR, kontrol, etiket ve fotoğraf geçti. iPhone'da birine `#/e/FL-01` QR'ını okutup fotoğraflı bir kırmızı etiket açtırmak 2 dakika sürer; yapılana kadar "iOS desteklenir" denmemeli.
@@ -292,6 +312,7 @@ Cevaplar (önce kendin dene): Hayır, benzetim olarak saklanır · Hayır, 403; 
 
 | Tarih | Değişiklik |
 | --- | --- |
+| 2026-12-02 | 0.1.1 · Pilot çıkışı denetimi (§7d): istek sınırı girişli kullanıcıda oturum başına (şirket NAT'ı); turuncu rozet kontrastı; pilot bitiş ölçütleri (§7e) |
 | 25.11.2026 | Ortak ölçüm ve geri bildirim (olcum.ysfdurak.com), yalnız nabiz.ysfdurak.com'da. Ekran = adresin ilk parçası (`#/e/F-03` → `e`), işlem = POST yolunun sabit parçaları (`/v1/etiket/12/kapat` → `islem:etiket_kapat`); kimlik, ekipman kodu, not ve fotoğraf gitmez. Kurum kurulumunda betik yüklenmez. Ders: ölçüme ham adres verilseydi her ekipman ayrı bir "ekran" sayılırdı; yönetim sayfası okunmaz hâle gelirdi. |
 | 26.11.2026 | Gerçek sıklık (Arıza Defteri surum 6): test verisi yenilendi (bulgular ve RT-HID kayıtları 180 gün). A3 varsayılan dönemi 180 gün; A3 ve Bakım ekranı öneri yönüne göre cümle kuruyor (kısalt / uygun / uzatılabilir + emniyet notu). 30 test. |
 | 26.11.2026 | Akü şarjının bitmesi arıza sayılmıyor (Arıza Defteri surum 5): kontrol maddesi "akü soketi, kablosu ve pabuçları sağlam", renk kırmızı; örnek etiket ve A3 metninden "şarj" kaldırıldı; test verisi yenilendi. 30 test. |

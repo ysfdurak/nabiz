@@ -300,7 +300,12 @@ export function createApp({ config, store, ana, ariza, analiz, log = () => {}, s
     const path = url.pathname;
     try {
       if (path === '/healthz') return json(res, 200, { ok: true });
-      if (!sinirla(`istek:${ipOzeti(req)}`, config.dakikalikIstek, 60_000)) {
+      // Denetim 2026-12-02: girişli kullanıcı kendi oturumuyla sınırlanır. Vardiya başında aynı şirket ağından (tek dış IP)
+      // gelen 15 telefon, IP başına sınırı paylaşınca 429 alıyordu. Girişsiz istek (demo, saldırgan) IP başına kalır.
+      const oturumCerezi = cerezler(req)[OTURUM_CEREZI];
+      const oturumAcik = !!oturumCerezi && /^[A-Za-z0-9_-]{43}$/.test(oturumCerezi) && !!oturum(req);
+      const sinirAnahtari = oturumAcik ? `istek:oturum:${ozet(oturumCerezi).toString('base64url').slice(0, 22)}` : `istek:${ipOzeti(req)}`;
+      if (!sinirla(sinirAnahtari, config.dakikalikIstek, 60_000)) {
         res.setHeader('Retry-After', '60');
         return json(res, 429, { hata: 'Çok hızlı istek gönderiyorsun. Bir dakika sonra tekrar dene.' });
       }
