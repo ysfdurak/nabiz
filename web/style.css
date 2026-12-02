@@ -237,3 +237,5 @@ details.grup > summary { cursor: pointer; font-weight: 700; padding: 6px 0; }
 .adimlar .adim.gecti { border-left-color: var(--yesil); }
 .adimlar .adim.devam { border-left-color: var(--turuncu); }
 .adimlar .adim.bekliyor, .adimlar .adim.olculmuyor { opacity: 0.75; }
+.uyari-kutu { border-left: 4px solid var(--turuncu); background: #fdf3ec; padding: .6rem .8rem; border-radius: 6px; }
+.bekleyen-serit { margin: 0; padding: .5rem 1rem; background: #fdf3ec; border-bottom: 1px solid var(--turuncu); font-size: .9rem; }

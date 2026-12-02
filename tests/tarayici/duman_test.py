@@ -27,7 +27,8 @@ with sync_playwright() as p:
     for tema in ["light", "dark"]:
         b = t.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2, color_scheme=tema, is_mobile=True, has_touch=True)
         s = b.new_page()
-        s.on("console", lambda m: hatalar.append(f"{tema}: {m.text}") if m.type in ("error", "warning") else None)
+        # Bağlantısız adımda tarayıcının kendi "ERR_INTERNET_DISCONNECTED" kaydı beklenen sonuçtur, hata sayılmaz
+        s.on("console", lambda m: hatalar.append(f"{tema}: {m.text}") if m.type in ("error", "warning") and "ERR_INTERNET_DISCONNECTED" not in m.text else None)
         s.on("pageerror", lambda e: hatalar.append(f"{tema}: {e}"))
         ek = "" if tema == "light" else "-koyu"
         s.goto(adres)
@@ -142,6 +143,22 @@ with sync_playwright() as p:
         s.wait_for_selector(".adimlar")
         assert s.locator(".adimlar").count() == 5 and s.locator(".adim").count() == 35
         s.screenshot(path=str(cikti / "olgunluk.png"), full_page=True)
+        # Bağlantısız kontrol (kıyas, Aralık 2026): ağ yokken kaydet → telefonda saklanır; ağ gelince bir kez gönderilir
+        s.goto(adres + "#/kontrol/FL-02")
+        s.wait_for_selector(".madde")
+        for i in range(s.locator(".madde").count()):
+            s.locator(".madde").nth(i).get_by_role("button", name="Tamam").click()
+        b.set_offline(True)
+        s.get_by_role("button", name="Kaydet").click()
+        s.wait_for_selector("text=Bağlantı yok: kontrol telefonda saklandı")
+        assert s.is_visible("#bekleyen-serit") and "1 kontrol" in s.inner_text("#bekleyen-serit")
+        s.screenshot(path=str(cikti / "kontrol-baglantisiz.png"))
+        b.set_offline(False)
+        s.evaluate("window.dispatchEvent(new Event('online'))")
+        s.wait_for_selector("text=FL-02 kontrolü gönderildi.")
+        s.wait_for_selector("#bekleyen-serit.gizli", state="attached")
+        kart = s.evaluate("fetch('/v1/ekipman/FL-02').then(r => r.json())")
+        assert kart["buVardiya"] and kart["buVardiya"]["sureSn"] >= 0, "kuyruktaki kontrol bu vardiyaya kaydedilmiş olmalı"
         s.goto(adres + "#/qr")
         s.wait_for_selector(".qr img")
         for _ in range(50):  # wait_for_function CSP'li sayfada çalışmaz (dizeyi eval eder); evaluate ile yokla

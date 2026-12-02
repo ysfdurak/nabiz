@@ -82,6 +82,32 @@ test('kontrol: eksik madde 400, bilinmeyen kişi 400; sorunlu madde etiket öner
   } finally { await kapat(); }
 });
 
+test('bağlantısız kontrol: aynı istemciId bir kez yazılır; saat telefonda bitirilen andır; 12 saatten eskisi şimdiye yazılır', async () => {
+  const { tarayici, kapat } = await kur();
+  try {
+    const a = tarayici();
+    await a('/v1/baslangic');
+    const liste = (await a('/v1/ekipman/FL-02')).govde.kontrolListesi;
+    const sonuc = liste.map((m) => ({ madde: m.kod, durum: 'ok' }));
+    const bitis = SIMDI - 2 * 3_600_000;                       // 2 saat önce, raf arasında bağlantısız bitirildi
+    const govde = { ekipman: 'FL-02', kisi: 'K-O01', sonuc, istemciId: 'a1b2c3d4-0001', baslangicMs: bitis - 90_000, bitisMs: bitis };
+    const ilk = await a('/v1/kontrol', { json: govde });
+    assert.equal(ilk.durum, 201);
+    assert.equal(ilk.govde.tekrar, false);
+    assert.equal(ilk.govde.kontrol.sureSn, 90);
+    assert.equal(ilk.govde.kontrol.bitis.slice(11, 16), '08:30');   // sunucuya ulaştığı 10:30 değil
+    const ikinci = await a('/v1/kontrol', { json: govde });     // bağlantı gelince kuyruk yeniden gönderdi
+    assert.equal(ikinci.govde.tekrar, true);
+    assert.equal(ikinci.govde.kontrol.id, ilk.govde.kontrol.id);
+    const eski = await a('/v1/kontrol', { json: { ...govde, istemciId: 'a1b2c3d4-0002', baslangicMs: SIMDI - 13 * 3_600_000, bitisMs: SIMDI - 13 * 3_600_000 } });
+    assert.equal(eski.govde.kontrol.bitis.slice(11, 16), '10:30');  // 12 saatten eski saat kabul edilmez
+    const istemcisiz = await a('/v1/kontrol', { json: { ekipman: 'FL-02', kisi: 'K-O01', sonuc, bitisMs: bitis } });
+    assert.equal(istemcisiz.govde.kontrol.bitis.slice(11, 16), '10:30'); // istemciId yoksa eski kural: sunucu saati
+    assert.equal((await a('/v1/kontrol', { json: { ...govde, istemciId: 'kisa' } })).durum, 400);
+    assert.equal((await a('/v1/kontrol', { json: { ...govde, istemciId: "x'; DROP TABLE kontrol;--" } })).durum, 400);
+  } finally { await kapat(); }
+});
+
 test('kırmızı etiket: benzetim gönderimleri; operatör kapatamaz, teknisyen kapatır; ikinci kapatma 409', async () => {
   const { tarayici, kapat } = await kur();
   try {

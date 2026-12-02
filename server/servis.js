@@ -199,26 +199,48 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
       };
     },
 
-    /** Vardiya başı kontrolü kaydeder. Her madde bir kez ve "ok"/"nok" olmalı. */
+    /**
+     * Vardiya başı kontrolü kaydeder. Her madde bir kez ve "ok"/"nok" olmalı.
+     * Bağlantısız kontrol: telefon kontrolü kaydedemezse saklar ve sonra gönderir (rakip bakım uygulamalarının çevrimdışı
+     * modu; depoda yüksek raf arası kapsama boşluğu). O durumda istemciId (tekrar gönderimde aynı kontrolü bir kez yazmak
+     * için) ve bitisMs gelir; kontrol, sunucuya ulaştığı saate değil telefonda bitirildiği saate (ve vardiyasına) yazılır.
+     * Geriye en çok 12 saat kabul edilir: bir vardiyadan uzun bekleyen kontrol o vardiyanın kanıtı olmaktan çıkar.
+     */
     kontrolKaydet(kum, g = {}) {
       const e = ekipmanZorunlu(g.ekipman);
       const kisi = kisiZorunlu(g.kisi, 'kontrol');
       const liste = listeBul(e.tip);
+      const istemciId = g.istemciId == null ? null : String(g.istemciId);
+      if (istemciId != null && !/^[A-Za-z0-9-]{8,64}$/.test(istemciId)) throw new KuralHatasi('İstemci kimliği geçersiz.');
       if (!Array.isArray(g.sonuc) || g.sonuc.length !== liste.length) throw new KuralHatasi('Listedeki her madde bir kez işaretlenmeli.');
       const sonuc = liste.map((m) => {
         const s = g.sonuc.find((x) => x && x.madde === m.kod);
         if (!s || !['ok', 'nok'].includes(s.durum)) throw new KuralHatasi(`"${m.metin}" maddesi işaretlenmedi.`);
         return { madde: m.kod, durum: s.durum };
       });
-      const an = simdi();
-      const bas = Number.isInteger(g.baslangicMs) && g.baslangicMs <= an && g.baslangicMs >= an - 30 * 60_000 ? g.baslangicMs : an;
       hak(kum, 'kontrol');
-      const v = vardiyaBul(bas);
-      const id = store.kontrolEkle(kum, { ekipman: e.kod, kisi: kisi.kod, gun: v.gun, vardiya: v.no, baslangic: bas, bitis: an, sonuc });
-      return {
-        kontrol: kontrolGorunumu(store.kontrolBul(kum, id)),
+      const yanit = (id, tekrar = false) => ({
+        kontrol: kontrolGorunumu(store.kontrolBul(kum, id)), tekrar,
         sorunlu: sonuc.filter((s) => s.durum === 'nok').map((s) => liste.find((m) => m.kod === s.madde)),
-      };
+      });
+      if (istemciId) {
+        const onceki = store.kontrolIstemcidenBul(kum, istemciId);
+        if (onceki) return yanit(onceki.id, true);
+      }
+      const an = simdi();
+      const geri = istemciId ? 12 * 3_600_000 : 30 * 60_000;
+      const bit = istemciId && Number.isInteger(g.bitisMs) && g.bitisMs <= an && g.bitisMs >= an - geri ? g.bitisMs : an;
+      const bas = Number.isInteger(g.baslangicMs) && g.baslangicMs <= bit && g.baslangicMs >= bit - 30 * 60_000 ? g.baslangicMs : bit;
+      const v = vardiyaBul(bas);
+      let id;
+      try {
+        id = store.kontrolEkle(kum, { ekipman: e.kod, kisi: kisi.kod, gun: v.gun, vardiya: v.no, baslangic: bas, bitis: bit, sonuc, istemciId });
+      } catch (err) {
+        const onceki = istemciId && /UNIQUE/.test(err.message) ? store.kontrolIstemcidenBul(kum, istemciId) : null;
+        if (!onceki) throw err;
+        return yanit(onceki.id, true);   // aynı anda iki gönderim: ikincisi ilkinin kaydını döner
+      }
+      return yanit(id);
     },
 
     /**

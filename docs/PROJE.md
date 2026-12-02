@@ -247,6 +247,25 @@ flowchart LR
 | 3 | Kurum girişiyle uçtan uca | `GIRIS=kisi` açıkken bir kırmızı etiketin Arıza Defteri'ne gerçek kayıt olarak düşmesi | Kullanıcıda |
 | 4 | İlk kez gelen biri yardımsız kullanır | Operatör, teknisyen ve şef görevleri temiz tarayıcıyla | Tamam (bu denetim) |
 
+## 7f. Kıyas: OEE referans örnekle, çevrimdışı kontrol (2 Aralık 2026)
+
+Ayrıntı: [KIYAS.md](KIYAS.md).
+
+- OEE, Vorne'un yayımlanmış örneğiyle (%74,79) aynı çıkıyor (`tests/oee-referans.test.js`). Performans %100'ü geçerse
+  uyarı: ideal hız yanlış tanımlanmış.
+- **Bağlantısız kontrol:** rakip bakım uygulamalarının hepsinde çevrimdışı mod var; depoda yüksek raf arası kapsama
+  boşluğu gerçek. Kontrol kaydedilemezse telefonda saklanır, bağlantı gelince bir kez gönderilir (istemciId), saati
+  telefonda bitirilen andır (en çok 12 saat geriye).
+
+```
+Telefon  ──Kaydet──▶ ağ yok ──▶ localStorage kuyruğu ──(online / açılış / 60 sn)──▶ POST /v1/kontrol {istemciId}
+Sunucu   istemciId daha önce yazıldı mı? ─ evet → aynı kaydı dön (tekrar: true) │ hayır → yaz (saat: bitisMs)
+```
+
+**Neden idempotency?** "Gönderildi mi?" sorusunun cevabını telefon her zaman bilemez: istek sunucuya ulaşıp cevap
+yolda kaybolabilir. Telefonun "emin değilsem yeniden gönderirim" demesi ancak sunucu "bunu zaten yazdım" diyebiliyorsa
+güvenlidir.
+
 ## 8. Bilinen sınırlar ve sonraki adımlar
 
 - **iPhone'da denenmedi (26.11.2026).** Android'de QR, kontrol, etiket ve fotoğraf geçti. iPhone'da birine `#/e/FL-01` QR'ını okutup fotoğraflı bir kırmızı etiket açtırmak 2 dakika sürer; yapılana kadar "iOS desteklenir" denmemeli.
@@ -278,6 +297,10 @@ flowchart LR
 15. **Sabah özeti neden sorun yokken gitmiyor?** Her sabah "sorun yok" gelen bildirim kısa sürede okunmaz olur; asıl sorun olduğunda da bakılmaz. Bildirim yalnız müdahale gerektiğinde gider. Durumu merak eden Özet ekranındaki önizlemeye bakar.
 16. **Bakımı sayaca bağlamayı neden önermedin?** Hesapladım: bu depoda kullanım ±%20 oynuyor, sayacın kazancı %2'den az. Asıl kazanç aralığı kısaltmak. Sayaç, kullanımı çok oynayan ekipmanda (yedek, sezonluk) değer; ekranda sayaç yine görünüyor çünkü planlamacı için bilgi.
 17. **7 adımı neden yüzdeyle değil adımla gösterdin?** TPM'de adım sıralıdır; 2. adımı geçmeden 4. adımın yüzdesi anlamsız. Her adımın ölçütü kayıttan, beyandan değil. 5-7'yi ölçemediğimi açıkça yazdım.
+
+Ek soru (kıyas): **Bağlantı koparsa ne olur?** Kontrol telefonda saklanır ve bağlantı gelince gönderilir. Aynı
+kontrolün iki kez yazılmasını istemci kimliği engeller; saat, sunucuya ulaştığı an değil telefonda bitirildiği andır.
+Uygulamanın kendisi çevrimdışı açılmaz; bu bilinçli bir sınır (service worker önbelleği sürüm karmaşası getirir).
 
 ## 10. Kendini test et
 
@@ -321,3 +344,4 @@ Cevaplar (önce kendin dene): Hayır, benzetim olarak saklanır · Hayır, 403; 
 | 25.11.2026 | V2.1: Pusula bağlantısı çıkarıldı (çift kayıt). Etikete sorumlu ve hedef tarih: varsayılan hedef kuralı, atama (teknisyen/şef), geciken ve "bana atanan" filtreleri, Özet'te geciken, sorumlusuz kırmızı ve sorumlu başına iş, ekipman listesinde gecikme rozeti; MCP'de `sorumlu` ve `geciken` filtreleri. Örnek veride atama. Kurulum artık soru sormuyor. CI duman testi üç servisle. Aynı gün: şefin sabah özeti (ntfy, 07:30, sorun yoksa gitmez, Özet'te önizleme; kurulum konu üretir). 26 test. |
 | 24.11.2026 | V2: duruş kaydı (süreli ya da devam eden, giden kutusuyla Arıza Defteri'ne), OEE çekirdeği ve Kayıp ekranı (KPI, kayıp şelalesi, günlük OEE çizgisi, 6 büyük kayıp, Pareto, ekipman OEE), Analiz ekranı (Nabız Analiz'den β ve bakım aralığı), Pareto → A3 taslağı (yazdır, metni kopyala), 3 yeni MCP aracı, 6 test + tarayıcı testine V2 adımları, sayfaya meta CSP. Sekmeler: Ekipman · Etiket · Kayıp · Analiz · Özet (QR, Özet'e taşındı). |
 | 24.11.2026 | V1: tip başına kontrol listeleri, QR (SVG), vardiya kontrolü, kırmızı/beyaz etiket ve fotoğraf, rol kuralları, giden kutusu (Pusula MCP, Arıza Defteri API), demo alanları ve sınırları, kurum girişi, özet, 5 araçlı salt okuma MCP, 16 test + tarayıcı testi, Docker sertleştirmesi, kurulum betiği ve Caddy bloğu, güvenlik taraması temiz. Uçtan uca yerel deneme: Pusula işi ve Arıza Defteri kaydı açıldı ve kapandı. |
+| 02.12.2026 | 0.2.0 · Kıyas: OEE Vorne örneğiyle aynı, performans > %100 uyarısı; bağlantısız vardiya kontrolü (istemciId ile tekrar güvenli, telefon saati, 12 saat sınırı); docs/KIYAS.md |

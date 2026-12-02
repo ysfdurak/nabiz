@@ -65,6 +65,9 @@ export function openStore(dosya) {
   `);
   // Eski kurulumlar: oturuma kişi sütunu (kişiye özel giriş, GH-011).
   if (!db.prepare('PRAGMA table_info(oturum)').all().some((c) => c.name === 'kisi')) db.exec('ALTER TABLE oturum ADD COLUMN kisi TEXT');
+  // Bağlantısız kontrol (kıyas, Aralık 2026): telefonda bekleyen kontrol tekrar gönderilirse iki kez yazılmasın.
+  if (!db.prepare('PRAGMA table_info(kontrol)').all().some((c) => c.name === 'istemci_id')) db.exec('ALTER TABLE kontrol ADD COLUMN istemci_id TEXT');
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS kontrol_istemci ON kontrol (kum, istemci_id) WHERE istemci_id IS NOT NULL');
   db.prepare("INSERT OR IGNORE INTO kum (id, olusturma, son) VALUES ('ana', 0, 0)").run();
 
   function islem(fn) {
@@ -79,12 +82,12 @@ export function openStore(dosya) {
     }
   }
 
-  const kontrolYaz = db.prepare('INSERT INTO kontrol (id, kum, ekipman, kisi, gun, vardiya, baslangic, bitis, sonuc, nok_sayisi) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+  const kontrolYaz = db.prepare('INSERT INTO kontrol (id, kum, ekipman, kisi, gun, vardiya, baslangic, bitis, sonuc, nok_sayisi, istemci_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
   const etiketYaz = db.prepare(`INSERT INTO etiket (id, kum, ekipman, renk, madde, tur, aciklama, kisi, olusturma, durus, durum, kapatan, kapanis, kapatma_notu, kontrol, sorumlu, hedef)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
   const kontrolEkle = (kum, k) => {
     const id = kimlik('K');
-    kontrolYaz.run(id, kum, k.ekipman, k.kisi, k.gun, k.vardiya, k.baslangic, k.bitis, JSON.stringify(k.sonuc), k.sonuc.filter((s) => s.durum === 'nok').length);
+    kontrolYaz.run(id, kum, k.ekipman, k.kisi, k.gun, k.vardiya, k.baslangic, k.bitis, JSON.stringify(k.sonuc), k.sonuc.filter((s) => s.durum === 'nok').length, k.istemciId ?? null);
     return id;
   };
   const etiketEkle = (kum, e) => {
@@ -129,6 +132,7 @@ export function openStore(dosya) {
       return db.prepare(`SELECT * FROM kontrol WHERE ${k.join(' AND ')} ORDER BY baslangic DESC LIMIT ${Math.min(5000, Math.max(1, limit))}`).all(...d).map(kontrolNesnesi);
     },
     kontrolBul: (kum, id) => kontrolNesnesi(db.prepare('SELECT * FROM kontrol WHERE kum = ? AND id = ?').get(kum, id)),
+    kontrolIstemcidenBul: (kum, istemciId) => kontrolNesnesi(db.prepare('SELECT * FROM kontrol WHERE kum = ? AND istemci_id = ?').get(kum, istemciId)),
 
     // --- etiketler -----------------------------------------------------------------------------
     etiketEkle,
