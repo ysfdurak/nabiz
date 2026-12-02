@@ -1,0 +1,86 @@
+"""Nabız yük senaryosu: vardiya başında telefonlardan kontrol, gün içinde etiket ve duruş.
+
+Ağırlıklar (alan uzmanı gözüyle, bir vardiya): operatörler ekipmanın vardiya kontrolünü yapar, sorun görünce etiket
+açar, hat duruşunu yazar; teknisyenler açık etiketlere bakar; şef kayıp ve özet ekranına arada bir bakar.
+Not: demoda her sanal kullanıcı kendi deneme alanındadır; aynı ekipmanı başka biri kontrol etmiş olabilir, bu da
+gerçek bir durumdur (ekran "kontrol yapıldı" der, kullanıcı yine kaydedebilir).
+Çalıştırma: python ../ysfdurak.com/sablonlar/kurum-paketi/yuk/tarayici.py --senaryo tests/yuk/senaryo.py ...
+"""
+import random
+
+ROLLER = {"operator": 8, "teknisyen": 2, "sef": 1}
+ROL_EKRAN = {"operator": 390, "teknisyen": 390, "sef": 1280}
+KISI = {"operator": ["Ali Yılmaz", "Mehmet Kurt", "Fatma Doğan", "Kemal Aksoy"], "teknisyen": ["Serkan Aydın", "Murat Kaya"], "sef": ["Ayşe Koç"]}
+EKIPMAN = ["FL-01", "FL-02", "FL-03", "RT-01", "RT-02", "RT-03", "KV-01", "KV-02", "SR-01", "ST-01"]
+ADRES = {}
+
+
+def basla(sayfa, adres, rol):
+    ADRES[id(sayfa)] = adres
+    sayfa.goto(adres)
+    sayfa.wait_for_selector("#kisi-penceresi[open]")
+    sayfa.get_by_role("button", name=random.choice(KISI[rol])).click()
+    sayfa.wait_for_selector(".liste .satir")
+
+
+def git(sayfa, yol, bekle):
+    hedef = ADRES[id(sayfa)] + yol
+    if sayfa.url == hedef:  # aynı #/adrese goto hashchange doğurmaz
+        sayfa.reload()
+    else:
+        sayfa.goto(hedef)
+    sayfa.wait_for_selector(bekle)
+
+
+def ekipman_karti(sayfa):
+    git(sayfa, f"#/e/{random.choice(EKIPMAN)}", ".kart-baslik h1")
+
+
+def vardiya_kontrolu(sayfa):
+    git(sayfa, f"#/kontrol/{random.choice(EKIPMAN)}", ".madde")
+    maddeler = sayfa.locator(".madde")
+    for i in range(maddeler.count()):
+        maddeler.nth(i).get_by_role("button", name="Tamam").click()
+    sorunlu = random.random() < 0.2  # beşte bir kontrolde bir madde sorunlu
+    if sorunlu:
+        maddeler.nth(random.randrange(maddeler.count())).get_by_role("button", name="Sorun var").click()
+    sayfa.get_by_role("button", name="Kaydet").click()
+    sayfa.wait_for_selector("text=Kontrol kaydedildi")
+
+
+def etiket_ac(sayfa):
+    git(sayfa, f"#/etiket-ac/{random.choice(EKIPMAN)}", "#aciklama")
+    if random.random() < 0.3:  # kırmızı: teknisyen işi (Arıza Defteri'ne gider)
+        sayfa.check("input[name=renk][value=kirmizi]")
+    sayfa.fill("#aciklama", "Sağ ön tekerde aşınma, titreşim var")
+    sayfa.get_by_role("button", name="Etiketi aç").click()
+    sayfa.wait_for_url("**#/etiket/*")
+    sayfa.wait_for_selector("main h1")
+
+
+def durus(sayfa):
+    git(sayfa, "#/durus/KV-02", "#tur")
+    sayfa.select_option("#tur", "KV-HIZ")
+    sayfa.fill("#sure", str(random.randint(5, 40)))
+    sayfa.fill("#aciklama", "Hat yavaşladı")
+    sayfa.get_by_role("button", name="Kaydet").click()
+    sayfa.wait_for_selector(".durus")
+
+
+def etiketler(sayfa):
+    git(sayfa, "#/etiketler?durum=acik&renk=kirmizi", "h1:has-text('Etiketler')")
+
+
+def kayip(sayfa):
+    git(sayfa, "#/kayip", ".selale")
+
+
+def ozet(sayfa):
+    git(sayfa, "#/ozet", "main h1")
+
+
+ADIMLAR = {
+    "operator": [("vardiya_kontrolu", vardiya_kontrolu), ("vardiya_kontrolu", vardiya_kontrolu), ("ekipman_karti", ekipman_karti), ("etiket_ac", etiket_ac), ("durus", durus)],
+    "teknisyen": [("etiketler", etiketler), ("ekipman_karti", ekipman_karti)],
+    "sef": [("kayip", kayip), ("ozet", ozet), ("etiketler", etiketler)],
+}

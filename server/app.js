@@ -7,6 +7,8 @@ import QRCode from 'qrcode';
 import { gercekIp } from './gercek-ip.js';
 import { FOTO_SINIRI, KuralHatasi, servisOlustur } from './servis.js';
 import { createMcpHandler } from './mcp.js';
+import { csv, csvGonder } from './csv.js';
+import { kancaOlustur } from './kanca.js';
 import { istanbulGunu } from '../src/cekirdek/zaman.js';
 
 const TURLER = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
@@ -35,7 +37,12 @@ export function pinTanimla(store, kisi, pin = pinUret(), zaman = Date.now()) {
  * @param {ReturnType<import('./config.js').loadConfig>} o.config
  * @param {ReturnType<import('./store.js').openStore>} o.store
  */
+const SURUM = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+
 export function createApp({ config, store, ana, ariza, analiz, log = () => {}, simdi = Date.now }) {
+  const BASLANGIC = simdi();
+  // Web kancası (KANCA_URL): yalnız kurum verisindeki (demo alanı değil) etiketler kurumun sistemine gider.
+  const kanca = kancaOlustur({ ...config.kanca, proje: 'nabiz', surum: SURUM, gunluk: log });
   const servis = servisOlustur({ store, ana, ariza, analiz, appUrl: config.appUrl, simdi });
   const ozet = (v) => createHash('sha256').update(String(v)).digest();
   const mcpAnahtarlari = config.mcpAnahtarlari.map(ozet);
@@ -50,9 +57,18 @@ export function createApp({ config, store, ana, ariza, analiz, log = () => {}, s
   }
 
   const ipOzeti = (req) => ozet(tuz + gercekIp(req)).toString('base64url').slice(0, 22);
+  // Geçici yük testi anahtarı (YUK_TESTI_ANAHTARI): yalnız tanımlıyken ve X-Yuk-Testi başlığı tutuyorsa istek
+  // sınırlara girmez. Tek IP'den çok kullanıcıyı taklit eden test, korumayı değil kapasiteyi ölçebilsin diye.
+  const yukOzet = config.yukTestiAnahtari ? ozet(config.yukTestiAnahtari) : null;
+  const yukTestiMi = (req) => {
+    const v = req.headers['x-yuk-testi'];
+    return !!yukOzet && typeof v === 'string' && v.length > 0 && timingSafeEqual(ozet(v), yukOzet);
+  };
+  const testIstekleri = new WeakSet();
   const pencere = new Map();
-  /** Bellekte kayan pencere sınırı: anahtar başına `sinir` istek / `sureMs`. */
-  function sinirla(anahtar, sinir, sureMs) {
+  /** Bellekte kayan pencere sınırı: anahtar başına `sinir` istek / `sureMs`. Yük testi isteği sayılmaz. */
+  function sinirla(anahtar, sinir, sureMs, req) {
+    if (req && testIstekleri.has(req)) return true;
     const an = simdi();
     const k = pencere.get(anahtar);
     if (!k || an - k.bas > sureMs) { pencere.set(anahtar, { bas: an, sayi: 1, sure: sureMs }); return true; }
@@ -136,7 +152,8 @@ export function createApp({ config, store, ana, ariza, analiz, log = () => {}, s
     if (!olustur) throw new KuralHatasi('Deneme alanın bulunamadı; sayfayı yenile.', { durum: 401, kod: 'alan_yok' });
     if (store.kumSayisi() >= config.demoAzamiAlan) throw new KuralHatasi('Şu an çok sayıda deneme alanı açık. Biraz sonra yeniden dene.', { durum: 503, kod: 'dolu' });
     const ip = ipOzeti(req);
-    if (!store.hakDus(istanbulGunu(simdi()), `ip:${ip}`, config.ipGunlukAlan)) throw new KuralHatasi('Bugün bu bağlantıdan çok sayıda deneme alanı açıldı. Yarın yeniden dene.', { durum: 429, kod: 'sinir' });
+    // Yük testinde her alan ayrı sayılır (IP başına günlük alan sınırı ölçümü bozmasın); toplam alan sınırı yine geçerli.
+    if (!testIstekleri.has(req) && !store.hakDus(istanbulGunu(simdi()), `ip:${ip}`, config.ipGunlukAlan)) throw new KuralHatasi('Bugün bu bağlantıdan çok sayıda deneme alanı açıldı. Yarın yeniden dene.', { durum: 429, kod: 'sinir' });
     const id = store.kumOlustur(ip, simdi());
     store.ornekYukle(id, ornekUret());
     cerezYaz(res, ALAN_CEREZI, id, config.demoSaat * 3600);
@@ -249,7 +266,11 @@ export function createApp({ config, store, ana, ariza, analiz, log = () => {}, s
     let m = /^\/v1\/ekipman\/([A-Z]{2}-\d{2})$/.exec(path);
     if (m && !yazma) return json(res, 200, await servis.ekipmanKarti(kum, m[1]));
     if (path === '/v1/kontrol' && yazma) return json(res, 201, servis.kontrolKaydet(kum, await govde()));
-    if (path === '/v1/etiket' && yazma) return json(res, 201, servis.etiketAc(kum, await govde()));
+    if (path === '/v1/etiket' && yazma) {
+      const e = servis.etiketAc(kum, await govde());
+      if (kum === 'ana') kanca.gonder('etiket_acildi', { id: e.id, ekipman: e.ekipman, renk: e.renk, durus: e.durus, emniyet: e.emniyet, sorumlu: e.sorumlu, hedef: e.hedef });
+      return json(res, 201, e);
+    }
     if (path === '/v1/etiket' && !yazma) return json(res, 200, servis.etiketler(kum, q));
     if (path === '/v1/ozet' && !yazma) return json(res, 200, servis.ozet(kum, q));
     if (path === '/v1/sabah-ozeti' && !yazma) return json(res, 200, await servis.sabahOzeti(kum));
@@ -261,6 +282,12 @@ export function createApp({ config, store, ana, ariza, analiz, log = () => {}, s
     if (m && m[2] && yazma) return json(res, 200, servis.durusBitir(kum, m[1], await govde()));
     if (m && !m[2] && !yazma) return json(res, 200, servis.durusDetay(kum, m[1]));
     if (path === '/v1/kayip' && !yazma) return json(res, 200, await servis.kayipAnalizi(q));
+    // Excel'de açılan dışa aktarma (formül önlemli CSV; sablonlar/kurum-paketi/node/csv.js)
+    if ((path === '/v1/disa/etiketler.csv' || path === '/v1/disa/oee.csv') && !yazma) {
+      const etiketMi = path.endsWith('etiketler.csv');
+      const { basliklar, satirlar } = etiketMi ? servis.disaEtiketler(kum, q) : await servis.disaOee(q);
+      return csvGonder(res, `nabiz-${etiketMi ? 'etiketler' : 'oee'}-${istanbulGunu(simdi())}.csv`, csv(basliklar, satirlar));
+    }
     if (path === '/v1/guvenilirlik' && !yazma) return json(res, 200, await servis.guvenilirlik());
     m = /^\/v1\/a3\/([A-Z]{2}-[A-Z]{3})$/.exec(path);
     if (m && !yazma) return json(res, 200, await servis.a3(m[1], q));
@@ -299,13 +326,15 @@ export function createApp({ config, store, ana, ariza, analiz, log = () => {}, s
     }
     const path = url.pathname;
     try {
-      if (path === '/healthz') return json(res, 200, { ok: true });
+      // İzleme (Uptime Kuma vb.): sürüm ve çalışma süresi; süre küçülürse sunucu yeniden başlamıştır. Sürüm GitHub'da zaten açık.
+      if (path === '/healthz') return json(res, 200, { ok: true, surum: SURUM, calismaSn: Math.round((simdi() - BASLANGIC) / 1000) });
+      if (yukTestiMi(req)) testIstekleri.add(req);
       // Denetim 2026-12-02: girişli kullanıcı kendi oturumuyla sınırlanır. Vardiya başında aynı şirket ağından (tek dış IP)
       // gelen 15 telefon, IP başına sınırı paylaşınca 429 alıyordu. Girişsiz istek (demo, saldırgan) IP başına kalır.
       const oturumCerezi = cerezler(req)[OTURUM_CEREZI];
       const oturumAcik = !!oturumCerezi && /^[A-Za-z0-9_-]{43}$/.test(oturumCerezi) && !!oturum(req);
       const sinirAnahtari = oturumAcik ? `istek:oturum:${ozet(oturumCerezi).toString('base64url').slice(0, 22)}` : `istek:${ipOzeti(req)}`;
-      if (!sinirla(sinirAnahtari, config.dakikalikIstek, 60_000)) {
+      if (!sinirla(sinirAnahtari, config.dakikalikIstek, 60_000, req)) {
         res.setHeader('Retry-After', '60');
         return json(res, 429, { hata: 'Çok hızlı istek gönderiyorsun. Bir dakika sonra tekrar dene.' });
       }

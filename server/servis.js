@@ -422,6 +422,24 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
       }));
     },
 
+    /** Dışa aktarma (Excel'de açılan CSV): etiketler (en çok 200, ekrandaki süzgeçle) ve OEE (ekipman başına). */
+    disaEtiketler(kum, q = {}) {
+      return {
+        basliklar: ['Etiket no', 'Ekipman kodu', 'Ekipman', 'Renk', 'Durum', 'Açıklama', 'Kontrol maddesi', 'Açan', 'Açılış', 'Sorumlu', 'Hedef', 'Gecikti', 'Gecikme (gün)', 'Duruş', 'Kapatan', 'Kapanış', 'Kapatma notu', 'Arıza Defteri kaydı'],
+        satirlar: this.etiketler(kum, q).etiketler.map((e) => [e.id, e.ekipman, e.ekipmanAd, e.renkAd, e.durum === 'acik' ? 'Açık' : 'Kapalı', e.aciklama, e.maddeMetni, e.kisiAd,
+          e.olusturma?.slice(0, 16).replace('T', ' '), e.sorumluAd, e.hedef, e.gecikti, e.gecikmeGun, e.durus, e.kapatanAd, e.kapanis?.slice(0, 16).replace('T', ' '), e.kapatmaNotu, e.arizaId]),
+      };
+    },
+    async disaOee(q = {}) {
+      const k = await this.kayipAnalizi(q);
+      const yuzde = (x) => (x == null ? null : Math.round(x * 1000) / 10);
+      const satir = (ad, kod, o) => [kod, ad, k.donemGun, o.planliDk, o.durusDk, o.uretilen, o.hatali, yuzde(o.kullanilabilirlik), yuzde(o.performans), yuzde(o.kalite), yuzde(o.oee), o.uyari === 'performans_100_ustu' ? 'Performans %100 üstü: ideal çevrim süresini denetleyin' : ''];
+      return {
+        basliklar: ['Kod', 'Ekipman', 'Dönem (gün)', 'Planlı süre (dk)', 'Duruş (dk)', 'Üretilen', 'Hatalı', 'Kullanılabilirlik (%)', 'Performans (%)', 'Kalite (%)', 'OEE (%)', 'Uyarı'],
+        satirlar: [...k.oee.ekipman.map((e) => satir(e.ad, e.kod, e)), satir('Depo toplamı', '', k.oee.depo)],
+      };
+    },
+
     /** Nabız Analiz (Python) raporu: tür başına β ve sınıf, tip başına bakım aralığı önerisi. 10 dakikalık önbellek. */
     async guvenilirlik() {
       disZorunlu(analiz, 'Nabız Analiz');

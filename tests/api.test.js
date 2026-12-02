@@ -357,3 +357,62 @@ test('Denetim 2026-12-02 kapasite: vardiya başında aynı şirket ağından (te
     assert.ok(sinir, 'girişsiz istek sınırsız kalmamalı');
   } finally { await kapat(); }
 });
+
+test('yük testi anahtarı: yalnız doğru anahtar sınırları atlar, anahtar tanımlı değilse başlık etkisiz', async () => {
+  const ANAHTAR = 'y'.repeat(40);
+  const yuk = { headers: { 'x-yuk-testi': ANAHTAR } };
+  const { tarayici, kapat } = await kur({ DAKIKALIK_ISTEK: '10', IP_GUNLUK_ALAN: '1', YUK_TESTI_ANAHTARI: ANAHTAR });
+  try {
+    for (let i = 0; i < 3; i++) assert.equal((await tarayici()('/v1/baslangic', yuk)).durum, 200, 'IP başına günlük alan sınırı atlanır');
+    const a = tarayici();
+    for (let i = 0; i < 15; i++) assert.equal((await a('/v1/baslangic', yuk)).durum, 200, 'dakikalık sınır atlanır');
+    const yanlis = [];
+    for (let i = 0; i < 12; i++) yanlis.push((await a('/v1/baslangic', { headers: { 'x-yuk-testi': 'z'.repeat(40) } })).durum);
+    assert.ok(yanlis.includes(429), 'yanlış anahtar sınıra girer');
+  } finally { await kapat(); }
+  const k = await kur({ DAKIKALIK_ISTEK: '10' });
+  try {
+    const a = k.tarayici(), sonuc = [];
+    for (let i = 0; i < 12; i++) sonuc.push((await a('/v1/baslangic', yuk)).durum);
+    assert.ok(sonuc.includes(429), 'anahtar tanımlı değilken başlık işe yaramaz');
+  } finally { await k.kapat(); }
+  assert.ok(loadConfig({ DATA_DIR: tmpdir(), YUK_TESTI_ANAHTARI: 'kisa' }).errors.some((e) => e.startsWith('YUK_TESTI_ANAHTARI')));
+});
+
+/** Web kancası alıcısı: imzayı doğrular, olayları toplar (kurumun sistemi yerine). */
+async function kancaAlicisi(sir) {
+  const { createServer: sunucuKur } = await import("node:http");
+  const { createHmac } = await import("node:crypto");
+  const olaylar = [];
+  const srv = sunucuKur(async (req, res) => {
+    let govde = "";
+    for await (const p of req) govde += p;
+    const beklenen = "sha256=" + createHmac("sha256", sir).update(govde).digest("hex");
+    olaylar.push({ imzaDogru: req.headers["x-imza"] === beklenen, tur: req.headers["x-olay"], kimlik: req.headers["x-olay-kimligi"], ...JSON.parse(govde) });
+    res.writeHead(204); res.end();
+  });
+  await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+  const bekle = async (n) => { for (let i = 0; i < 100 && olaylar.length < n; i++) await new Promise((r) => setTimeout(r, 20)); return olaylar; };
+  return { url: `http://127.0.0.1:${srv.address().port}/kanca`, olaylar, bekle, kapat: () => srv.close() };
+}
+
+test('web kancası: kurum verisinde açılan etiket imzalı gider; demo alanındaki gitmez', async () => {
+  const SIR = 'k'.repeat(40);
+  const alici = await kancaAlicisi(SIR);
+  const { tarayici, kapat } = await kur({ KANCA_URL: alici.url, KANCA_SIRRI: SIR });
+  try {
+    const demo = tarayici();
+    await demo('/v1/baslangic'); // demo alanı ilk sayfa açılışında oluşur
+    assert.equal((await demo('/v1/etiket', { json: { ekipman: 'FL-01', renk: 'beyaz', aciklama: 'demo etiketi', kisi: 'K-O01' } })).durum, 201);
+    const kurum = tarayici();
+    assert.equal((await kurum('/v1/giris', { json: { sifre: SIFRE } })).durum, 200);
+    const e = await kurum('/v1/etiket', { json: { ekipman: 'RT-03', renk: 'kirmizi', aciklama: 'Direkte yağ izi var', kisi: 'K-O01' } });
+    assert.equal(e.durum, 201);
+    const olaylar = await alici.bekle(1);
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal(olaylar.length, 1, 'yalnız kurum verisindeki etiket');
+    assert.equal(olaylar[0].tur, 'etiket_acildi');
+    assert.deepEqual([olaylar[0].veri.id, olaylar[0].veri.ekipman, olaylar[0].veri.renk], [e.govde.id, 'RT-03', 'kirmizi']);
+    assert.ok(olaylar[0].imzaDogru && olaylar[0].proje === 'nabiz');
+  } finally { await kapat(); alici.kapat(); }
+});

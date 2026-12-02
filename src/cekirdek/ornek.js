@@ -38,7 +38,7 @@ const ACIKLAMALAR = {
 export function ornekGecmis(ana, simdi, gunSayisi = 7) {
   const kontroller = [];
   const etiketler = [];
-  const bugun = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' }).format(new Date(simdi));
+  const bugun = istanbulGunu(simdi);
   const operator = (v) => ana.kisiler.filter((k) => k.rol === 'operator' && k.vardiya === v);
   const teknisyen = ana.kisiler.filter((k) => k.rol === 'teknisyen');
   for (let i = gunSayisi - 1; i >= 0; i--) {

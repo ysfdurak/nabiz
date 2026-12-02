@@ -366,7 +366,8 @@ async function kayipSayfasi(q) {
   const paretoEnBuyuk = v.pareto[0]?.durusDk || 1;
   sayfa(
     el('div', { class: 'baslik-satir' }, el('h1', {}, 'Kayıp ve OEE'),
-      el('span', { class: 'filtreler' }, ...['7', '30', '90'].map((g) => el('a', { class: 'filtre' + (g === gun ? ' secili' : ''), href: `#/kayip?gun=${g}` }, `${g} gün`)))),
+      el('span', { class: 'filtreler' }, ...['7', '30', '90'].map((g) => el('a', { class: 'filtre' + (g === gun ? ' secili' : ''), href: `#/kayip?gun=${g}` }, `${g} gün`)),
+        el('a', { class: 'dugme kucuk', href: `/v1/disa/oee.csv?gun=${encodeURIComponent(gun)}`, download: '' }, 'Excel\'e aktar'))),
     el('p', { class: 'sonuc' }, kayipCumlesi(d, v.pareto[0], gun)),
     ...[d, ...v.oee.ekipman].filter((x) => x.uyari === 'performans_100_ustu').slice(0, 1).map(() => el('p', { class: 'uyari-kutu', role: 'alert' },
       `Performans %100'ü geçiyor (${v.oee.ekipman.filter((x) => x.uyari).map((x) => x.kod).join(', ') || 'depo'}): ideal hız düşük tanımlanmış ya da iş adedi yanlış sayılmış. Önce tipin ideal hızını kontrol edin; bu düzelmeden OEE yanıltıcıdır.`)),
@@ -774,7 +775,8 @@ async function etiketlerSayfasi(q) {
   const gorunum = (g, metin) => el('a', { class: 'filtre' + (secili === g ? ' secili' : ''),
     href: `#/etiketler?${new URLSearchParams({ renk, durum: g === 'kapali' ? 'kapali' : 'acik', ek: ['geciken', 'benim'].includes(g) ? g : '' })}` }, metin);
   sayfa(
-    el('h1', {}, 'Etiketler'),
+    el('div', { class: 'baslik-satir' }, el('h1', {}, 'Etiketler'),
+      el('a', { class: 'dugme kucuk', href: `/v1/disa/etiketler.csv?${p}`, download: '' }, 'Excel\'e aktar')),
     // İki satır, adlı: "hangi etiketler" (asıl soru) ve "hangi renk". Eskiden 9 düğme etiketsiz 3 gruptaydı (Hepsi ile Herkes yan yana).
     el('div', { class: 'filtre-satir' }, el('span', { class: 'filtre-ad' }, 'Göster'),
       el('span', { class: 'filtreler' }, gorunum('acik', 'Açık'), gorunum('geciken', 'Geciken'), ben ? gorunum('benim', 'Bana atanan') : null, gorunum('kapali', 'Kapalı'))),
