@@ -42,7 +42,7 @@ const SURUM = JSON.parse(readFileSync(new URL('../package.json', import.meta.url
 export function createApp({ config, store, ana, ariza, analiz, log = () => {}, simdi = Date.now }) {
   const BASLANGIC = simdi();
   // Web kancası (KANCA_URL): yalnız kurum verisindeki (demo alanı değil) etiketler kurumun sistemine gider.
-  const kanca = kancaOlustur({ ...config.kanca, proje: 'nabiz', surum: SURUM, gunluk: log });
+  const kanca = kancaOlustur({ ...config.kanca, proje: 'nabiz', surum: SURUM, depo: config.mod === 'kurum' ? store.db : null, gunluk: log }); // kalıcı kuyruk: kurum veritabanında
   const servis = servisOlustur({ store, ana, ariza, analiz, appUrl: config.appUrl, simdi });
   const ozet = (v) => createHash('sha256').update(String(v)).digest();
   const mcpAnahtarlari = config.mcpAnahtarlari.map(ozet);
