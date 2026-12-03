@@ -416,3 +416,14 @@ test('web kancası: kurum verisinde açılan etiket imzalı gider; demo alanınd
     assert.ok(olaylar[0].imzaDogru && olaylar[0].proje === 'nabiz');
   } finally { await kapat(); alici.kapat(); }
 });
+
+test('MCP varsayılan kapalı: MCP_ENABLED yazılmamışsa /mcp 404 (kurum kurulumu yapay zekâ bağlantısını kendisi açar)', async () => {
+  for (const ek of [{ MCP_ENABLED: undefined, MCP_ANAHTARLARI: undefined }, { MOD: 'kurum', MCP_ENABLED: undefined, MCP_ANAHTARLARI: undefined }]) {
+    const { tarayici, kapat } = await kur(ek);
+    try {
+      const iste = tarayici();
+      assert.equal((await iste('/mcp', { json: {} })).durum, 404);
+      assert.equal((await iste('/mcp/' + MCP, { json: {} })).durum, 404);
+    } finally { await kapat(); }
+  }
+});
