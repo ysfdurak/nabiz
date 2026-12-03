@@ -15,12 +15,12 @@ import { DatabaseSync } from 'node:sqlite';
 import { randomBytes } from 'node:crypto';
 
 const kimlik = (onek) => `${onek}-${randomBytes(6).toString('hex')}`;
-const ETIKET_SUTUNLARI = 'id, kum, ekipman, renk, madde, tur, aciklama, kisi, olusturma, durus, durum, kapatan, kapanis, kapatma_notu, foto, sorumlu, hedef, ariza_id, kontrol';
+const ETIKET_SUTUNLARI = 'id, kum, ekipman, renk, madde, tur, aciklama, kisi, olusturma, durus, durum, kapatan, kapanis, kapatma_notu, foto, sorumlu, hedef, ariza_id, kontrol, cagrilan';
 
 const etiketNesnesi = (s) => s && ({
   id: s.id, ekipman: s.ekipman, renk: s.renk, madde: s.madde, tur: s.tur, aciklama: s.aciklama, kisi: s.kisi,
   olusturma: s.olusturma, durus: !!s.durus, durum: s.durum, kapatan: s.kapatan, kapanis: s.kapanis, kapatmaNotu: s.kapatma_notu,
-  foto: !!s.foto, sorumlu: s.sorumlu, hedef: s.hedef, arizaId: s.ariza_id, kontrol: s.kontrol,
+  foto: !!s.foto, sorumlu: s.sorumlu, hedef: s.hedef, arizaId: s.ariza_id, kontrol: s.kontrol, cagrilan: s.cagrilan ?? null,
 });
 const kontrolNesnesi = (s) => s && ({
   id: s.id, ekipman: s.ekipman, kisi: s.kisi, gun: s.gun, vardiya: s.vardiya, baslangic: s.baslangic, bitis: s.bitis,
@@ -67,6 +67,8 @@ export function openStore(dosya) {
   if (!db.prepare('PRAGMA table_info(oturum)').all().some((c) => c.name === 'kisi')) db.exec('ALTER TABLE oturum ADD COLUMN kisi TEXT');
   // Bağlantısız kontrol (kıyas, Aralık 2026): telefonda bekleyen kontrol tekrar gönderilirse iki kez yazılmasın.
   if (!db.prepare('PRAGMA table_info(kontrol)').all().some((c) => c.name === 'istemci_id')) db.exec('ALTER TABLE kontrol ADD COLUMN istemci_id TEXT');
+  // Operatörün "kimi çağırdım" notu (Aralık 2026): sorumlu ve hedef bakımda kalır, çağrılan kişi kayda geçer.
+  if (!db.prepare('PRAGMA table_info(etiket)').all().some((c) => c.name === 'cagrilan')) db.exec('ALTER TABLE etiket ADD COLUMN cagrilan TEXT');
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS kontrol_istemci ON kontrol (kum, istemci_id) WHERE istemci_id IS NOT NULL');
   db.prepare("INSERT OR IGNORE INTO kum (id, olusturma, son) VALUES ('ana', 0, 0)").run();
 
@@ -83,8 +85,8 @@ export function openStore(dosya) {
   }
 
   const kontrolYaz = db.prepare('INSERT INTO kontrol (id, kum, ekipman, kisi, gun, vardiya, baslangic, bitis, sonuc, nok_sayisi, istemci_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
-  const etiketYaz = db.prepare(`INSERT INTO etiket (id, kum, ekipman, renk, madde, tur, aciklama, kisi, olusturma, durus, durum, kapatan, kapanis, kapatma_notu, kontrol, sorumlu, hedef)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+  const etiketYaz = db.prepare(`INSERT INTO etiket (id, kum, ekipman, renk, madde, tur, aciklama, kisi, olusturma, durus, durum, kapatan, kapanis, kapatma_notu, kontrol, sorumlu, hedef, cagrilan)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
   const kontrolEkle = (kum, k) => {
     const id = kimlik('K');
     kontrolYaz.run(id, kum, k.ekipman, k.kisi, k.gun, k.vardiya, k.baslangic, k.bitis, JSON.stringify(k.sonuc), k.sonuc.filter((s) => s.durum === 'nok').length, k.istemciId ?? null);
@@ -93,7 +95,7 @@ export function openStore(dosya) {
   const etiketEkle = (kum, e) => {
     const id = kimlik('E');
     etiketYaz.run(id, kum, e.ekipman, e.renk, e.madde ?? null, e.tur ?? null, e.aciklama, e.kisi, e.olusturma, e.durus ? 1 : 0, e.durum ?? 'acik',
-      e.kapatan ?? null, e.kapanis ?? null, e.kapatmaNotu ?? null, e.kontrol ?? null, e.sorumlu ?? null, e.hedef ?? null);
+      e.kapatan ?? null, e.kapanis ?? null, e.kapatmaNotu ?? null, e.kontrol ?? null, e.sorumlu ?? null, e.hedef ?? null, e.cagrilan ?? null);
     return id;
   };
 

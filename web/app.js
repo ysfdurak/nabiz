@@ -626,6 +626,12 @@ function etiketAcSayfasi(kod, q) {
       ...sorumlular(renk()).map((x) => el('option', { value: x.kod }, `${x.ad} (${ROL[x.rol]})`)));
     if ([...sorumluSec.options].some((o) => o.value === onceki)) sorumluSec.value = onceki;
   };
+  // Kırmızı etikette sorumluyu ve hedefi bakım belirler; operatör yalnız "kimi çağırdım" notu düşer (sunucu da uygular).
+  const cagrilanSec = el('select', { id: 'cagrilan' }, el('option', { value: '' }, 'Kimseyi çağırmadım'),
+    ...S.kisiler.filter((x) => ['teknisyen', 'sef'].includes(x.rol)).map((x) => el('option', { value: x.kod }, `${x.ad} (${ROL[x.rol]})`)));
+  const cagrilanAlani = el('div', { class: 'alan gizli' }, el('label', { for: 'cagrilan' }, 'Kimi çağırdın? (isteğe bağlı)'), cagrilanSec,
+    el('small', { class: 'soluk' }, 'Sorumluyu ve hedef tarihi bakım ekibi belirler; çağırdığın kişi etikette görünür.'));
+  const operatorKirmizi = () => kisi()?.rol === 'operator' && renk() === 'kirmizi';
   const emniyetUyari = el('p', { class: 'durum kirmizi gizli' }, 'Emniyet maddesi: ekipmanı kullanma, şefe haber ver. Etiket kırmızı açılır, ekipman duruyor sayılır, hedef bugün.');
   const gonder = el('button', { type: 'submit', class: 'dugme birincil genis' }, 'Etiketi aç');
   let fotoBlob = null;
@@ -642,6 +648,10 @@ function etiketAcSayfasi(kod, q) {
     if (renk() !== 'kirmizi') durus.checked = false;
     turAlani.classList.toggle('gizli', !(durus.checked && !maddeSec.value));
     sorumluDoldur();
+    const ok = operatorKirmizi();
+    sorumluAlani.classList.toggle('gizli', ok);
+    hedefAlani.classList.toggle('gizli', ok);
+    cagrilanAlani.classList.toggle('gizli', !ok);
   };
   renkSecimi.forEach((r) => r.querySelector('input').addEventListener('change', alanlariGuncelle));
   durus.addEventListener('change', alanlariGuncelle);
@@ -673,7 +683,8 @@ function etiketAcSayfasi(kod, q) {
       const t = await api('/v1/etiket', { method: 'POST', govde: {
         ekipman: kod, renk: renk(), madde: maddeSec.value || null, aciklama: aciklama.value, kisi: k.kod,
         durus: durus.checked, tur: durus.checked && !maddeSec.value ? turSec.value || null : null, kontrol: q.get('kontrol') || null,
-        ...(sorumluSec.value ? { sorumlu: sorumluSec.value } : {}), ...(hedefTarih.value ? { hedefTarih: hedefTarih.value } : {}),
+        ...(operatorKirmizi() ? (cagrilanSec.value ? { cagrilan: cagrilanSec.value } : {})
+          : { ...(sorumluSec.value ? { sorumlu: sorumluSec.value } : {}), ...(hedefTarih.value ? { hedefTarih: hedefTarih.value } : {}) }),
       } });
       if (fotoBlob) {
         try { await api(`/v1/etiket/${t.id}/foto`, { method: 'POST', ham: fotoBlob, tur: 'image/jpeg' }); } catch (err) { bildir(`Etiket açıldı ama fotoğraf yüklenemedi: ${err.message}`, 'uyari'); }
@@ -690,9 +701,9 @@ function etiketAcSayfasi(kod, q) {
   el('div', { class: 'alan' }, el('label', { for: 'madde' }, 'Kontrol maddesi'), maddeSec),
   el('div', { class: 'alan' }, el('label', { for: 'aciklama' }, 'Açıklama'), aciklama),
   el('div', { class: 'alan' }, el('label', { for: 'foto' }, 'Fotoğraf (isteğe bağlı)'), foto, onizleme),
-  durusAlani, turAlani, sorumluAlani, hedefAlani, gonder);
+  durusAlani, turAlani, sorumluAlani, hedefAlani, cagrilanAlani, gonder);
 
-  sayfa(geri(`#/e/${kod}`, e.kod), el('h1', {}, `${e.kod} için etiket`), el('p', { class: 'ipucu' }, 'Beyaz etiketi kendin giderip kapatırsın; kırmızı etiket bakım ekibinin iş listesine düşer. Her etiketin bir sorumlusu ve hedef tarihi olur.'), form);
+  sayfa(geri(`#/e/${kod}`, e.kod), el('h1', {}, `${e.kod} için etiket`), el('p', { class: 'ipucu' }, 'Beyaz etiketi kendin giderip kapatırsın; kırmızı etiket bakım ekibinin iş listesine düşer, sorumlusunu ve hedef tarihini bakım belirler.'), form);
   alanlariGuncelle();
 }
 
@@ -730,6 +741,7 @@ async function etiketSayfasi(id) {
     } catch (err) { bildir(err.message, 'hata'); }
   } },
   el('h2', {}, 'Sorumlu ve hedef'),
+  t.cagrilanAd ? el('p', {}, `Açan kişi sahada ${t.cagrilanAd} adlı kişiyi çağırdı.`) : null,
   atayabilir ? [el('div', { class: 'satir-alanlar' }, ataSorumlu, ataHedef), el('button', { type: 'submit', class: 'dugme' }, 'Kaydet')]
     : el('p', { class: 'soluk' }, 'Sorumluyu ve hedef tarihi teknisyen ya da şef değiştirir.')) : null;
 
