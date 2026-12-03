@@ -154,7 +154,16 @@ test('sorumlu ve hedef tarih: kurallar, atama yetkisi, gecikme, filtreler ve öz
     assert.equal(em.durum, 201);
     assert.deepEqual([em.govde.emniyet, em.govde.durus, em.govde.hedef], [true, true, '2026-11-24']);
     assert.equal(em.govde.gonderimler[0]?.hedef, 'ariza_bildir', 'emniyet arızası Arıza Defteri\'ne de düşer');
-    const e = await ac({ sorumlu: 'K-MKAYA', hedefTarih: '2026-11-24' });
+    // Operatör kırmızıda sorumlu/hedef seçemez (bakım belirler); "kimi çağırdım" notu düşer
+    const opSorumlu = await ac({ sorumlu: 'K-MKAYA' });
+    assert.equal(opSorumlu.durum, 400);
+    assert.match(opSorumlu.govde.hata, /bakım ekibi/);
+    assert.equal((await ac({ hedefTarih: '2026-11-25' })).durum, 400, 'operatör kırmızıda hedef seçemez');
+    assert.equal((await ac({ cagrilan: 'K-O02' })).durum, 400, 'çağrılan teknisyen ya da şef olmalı');
+    const cag = await ac({ cagrilan: 'K-MKAYA' });
+    assert.equal(cag.durum, 201);
+    assert.deepEqual([cag.govde.cagrilan, cag.govde.cagrilanAd, cag.govde.sorumlu], ['K-MKAYA', 'Murat Kaya', null], 'çağırmak atama değildir');
+    const e = await ac({ kisi: 'K-AKOC', sorumlu: 'K-MKAYA', hedefTarih: '2026-11-24' });
     assert.equal(e.durum, 201);
     assert.equal(e.govde.sorumluAd, 'Murat Kaya');
     assert.equal(e.govde.gecikti, false, 'hedef günü içinde gecikmiş sayılmaz');

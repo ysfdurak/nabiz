@@ -124,6 +124,7 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
     kisiAd: kisiBul(e.kisi)?.ad ?? e.kisi,
     kapatanAd: e.kapatan ? kisiBul(e.kapatan)?.ad ?? e.kapatan : null,
     sorumluAd: e.sorumlu ? kisiBul(e.sorumlu)?.ad ?? e.sorumlu : null,
+    cagrilanAd: e.cagrilan ? kisiBul(e.cagrilan)?.ad ?? e.cagrilan : null,
     emniyet: !!e.madde && listeBul(ekipmanBul(e.ekipman)?.tip).find((m) => m.kod === e.madde)?.emniyet === true,
     gecikti: geciktiMi(e, istanbulGunu(simdi())),
     gecikmeGun: geciktiMi(e, istanbulGunu(simdi())) ? gunFarki(e.hedef, istanbulGunu(simdi())) : 0,
@@ -275,11 +276,23 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
         kontrol = g.kontrol;
       }
       const bugun = istanbulGunu(simdi());
+      // Kırmızı etiket bakım ekibine giden bir taleptir: sorumluyu ve hedef tarihi teknisyen ya da şef belirler (iş yükünü
+      // ve önceliği onlar görür; MaintainX, UpKeep ve Limble'da da talep eden atama yapmaz). Operatör sahada birini
+      // çağırdıysa bunu "cagrilan" olarak kayda geçirir; atama değildir.
+      if (kisi.rol === 'operator' && g.renk === 'kirmizi' && (g.sorumlu != null || g.hedefTarih != null)) {
+        throw new KuralHatasi('Kırmızı etiketin sorumlusunu ve hedef tarihini bakım ekibi (teknisyen ya da şef) belirler. Birini çağırdıysan "Kimi çağırdın?" alanına yaz.');
+      }
+      let cagrilan = null;
+      if (g.cagrilan != null) {
+        const c = kisiBul(g.cagrilan);
+        if (!c || !['teknisyen', 'sef'].includes(c.rol)) throw new KuralHatasi('Çağrılan kişi bir teknisyen ya da şef olmalı.');
+        cagrilan = c.kod;
+      }
       const sorumlu = g.sorumlu != null ? sorumluDogrula(g.sorumlu, g.renk).kod : g.renk === 'beyaz' && sorumluOlabilirMi(kisi, 'beyaz') ? kisi.kod : null;
       const hedef = g.hedefTarih != null ? hedefDogrula(g.hedefTarih, bugun) : varsayilanHedef(g.renk, durus, bugun, emniyet);
       hak(kum, 'etiket');
       const an = simdi();
-      const id = store.etiketEkle(kum, { ekipman: e.kod, renk: g.renk, madde: madde?.kod, tur, aciklama, kisi: kisi.kod, olusturma: an, durus, kontrol, sorumlu, hedef });
+      const id = store.etiketEkle(kum, { ekipman: e.kod, renk: g.renk, madde: madde?.kod, tur, aciklama, kisi: kisi.kod, olusturma: an, durus, kontrol, sorumlu, hedef, cagrilan });
       if (durus) kuyruk(kum, id, 'ariza_bildir', { ekipman: e.kod, tur, bildiren: kisi.kod, aciklama: `Nabız etiketi ${id}: ${aciklama}`.slice(0, 300), baslangic: isoTr(an) });
       return this.etiketDetay(kum, id);
     },

@@ -32,7 +32,7 @@ Duruşun tanımı Arıza Defteri'yle aynıdır: arıza, ayar, küçük duruş, b
 |---|---|---|---|
 | **Çevrimdışı kontrol** | MaintainX, UpKeep, SafetyCulture: çevrimdışı mod | Yoktu: raf arasında bağlantı koparsa kontrol kaybolurdu | **Eklendi (0.2.0)** |
 | QR ile ekipman | Hepsinde | Var | — |
-| Talep → onay → atama | MaintainX: talep eden iş emri açamaz, yönetici onaylar ve atar | Operatör kırmızı etikette sorumlu ve hedef seçebiliyor | Kullanıcının kararı (aşağıda) |
+| Talep → onay → atama | MaintainX: talep eden iş emri açamaz, yönetici onaylar ve atar | Operatör kırmızı etiket açar, "kimi çağırdım" notu düşer; sorumlu ve hedefi teknisyen ya da şef belirler | Uygulandı (Aralık 2026) |
 | Bildirim | Hepsinde | Şefe sabah özeti (ntfy) | Var |
 | Sayaç tabanlı bakım | Hepsinde | Var (V3) | — |
 
@@ -65,11 +65,13 @@ Kurallar ve nedenleri:
 Kanıt: `tests/api.test.js` → "bağlantısız kontrol …" (aynı istemciId bir kez, saat, 12 saat sınırı, geçersiz kimlik
 400); `tests/tarayici/duman_test.py` → ağ kapatılıp kaydedilir, ağ açılınca gönderilir.
 
-### Kararını bekleyen konu: operatör sorumlu ve tarih seçebilmeli mi?
+### Karar: operatör atama yapmaz, "kimi çağırdım" notu düşer (Aralık 2026)
 
 Rakiplerin ortak deseni: sahadaki kişi talep açar, atamayı ve önceliği bakım tarafı yapar (MaintainX'te talep eden
-yalnız bir ekibe yönlendirebilir). Önerim: operatör "kimi çağırdım" notu düşebilsin; sorumlu ve hedef tarih teknisyen
-ya da şefte kalsın. Kod değiştirilmedi.
+yalnız bir ekibe yönlendirebilir). Uygulandı: operatör kırmızı etikette sorumlu ve hedef tarih gönderirse 400 döner;
+bunun yerine "Kimi çağırdın?" alanına bir teknisyen ya da şef seçebilir (`cagrilan`). Bu bir atama değildir; etikette
+"Açan kişi sahada X adlı kişiyi çağırdı" diye görünür, sorumluyu teknisyen ya da şef atar. Beyaz etikette operatör
+yine kendisi sorumlu olabilir (otonom bakım). Testler: `tests/api.test.js` (kurallar), `tests/tarayici/duman_test.py` (ekran).
 
 ## 3. Ders
 

@@ -59,7 +59,10 @@ with sync_playwright() as p:
         s.set_input_files("#foto", str(foto))
         s.wait_for_selector(".onizleme:not(.gizli)")
         s.check("#durus")
-        assert s.locator("#sorumlu option").count() == 7, "kırmızı: 'sonra atanacak' + 6 teknisyen"
+        # Operatör kırmızıda sorumlu/hedef seçmez (bakım belirler); "kimi çağırdın" notu düşer
+        assert s.locator("#sorumlu").is_hidden() and s.locator("#hedef").is_hidden()
+        assert s.locator("#cagrilan option").count() >= 7, "kimseyi + 6 teknisyen + şef"
+        s.select_option("#cagrilan", "K-MKAYA")
         s.screenshot(path=str(cikti / "etiket-ac.png"), full_page=True)
         s.get_by_role("button", name="Etiketi aç").click()
         s.wait_for_selector("text=Bağlı sistemler")
@@ -67,6 +70,7 @@ with sync_playwright() as p:
         assert s.locator("text=Benzetim").count() == 1, "yalnız Arıza Defteri gönderimi (benzetim)"
         assert s.locator("text=Pusula").count() == 0, "Pusula bağlantısı kaldırıldı"
         assert s.locator("text=Sorumluyu ve hedef tarihi teknisyen ya da şef değiştirir").count() == 1
+        assert s.locator("text=Murat Kaya adlı kişiyi çağırdı").count() == 1
         s.screenshot(path=str(cikti / "etiket.png"), full_page=True)
         # Görsel yavaş makinede (CI) geç yüklenir; yüklenene kadar bekle (wait_for_function CSP'ye takılır)
         genislik = 0
