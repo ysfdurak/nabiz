@@ -6,6 +6,7 @@ Not: demoda her sanal kullanıcı kendi deneme alanındadır; aynı ekipmanı ba
 gerçek bir durumdur (ekran "kontrol yapıldı" der, kullanıcı yine kaydedebilir).
 Çalıştırma: python ../ysfdurak.com/sablonlar/kurum-paketi/yuk/tarayici.py --senaryo tests/yuk/senaryo.py ...
 """
+import os
 import random
 
 ROLLER = {"operator": 8, "teknisyen": 2, "sef": 1}
@@ -18,6 +19,12 @@ ADRES = {}
 def basla(sayfa, adres, rol):
     ADRES[id(sayfa)] = adres
     sayfa.goto(adres)
+    # Kurum kipi (MOD=kurum, GIRIS=site): önce site şifresi. Yük testi ortamı şifreyi YUK_SITE_SIFRESI ile verir.
+    sifre = os.environ.get("YUK_SITE_SIFRESI")
+    if sifre:
+        sayfa.wait_for_selector("#sifre")
+        sayfa.fill("#sifre", sifre)
+        sayfa.get_by_role("button", name="Giriş").click()
     sayfa.wait_for_selector("#kisi-penceresi[open]")
     sayfa.get_by_role("button", name=random.choice(KISI[rol])).click()
     sayfa.wait_for_selector(".liste .satir")
