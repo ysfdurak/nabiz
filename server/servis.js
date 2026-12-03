@@ -46,12 +46,22 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
   const S = { kontrol: 60, etiket: 30, foto: 10, demoFoto: 200, durus: 40, ...sinirlar };
   // Paylaşılan analiz verisi (her ziyaretçi için aynı): kısa süreli önbellek, dış servisleri yormamak için.
   const onbellek = new Map();
+  // Aynı anahtar için süren istek paylaşılır (yük testi, Aralık 2026): önbellek boşken aynı anda gelen yüz istek
+  // Arıza Defteri'ne yüz kez gitmesin. Hata önbelleğe alınmaz.
+  const suren = new Map();
   async function onbellekli(anahtar, sureMs, fn) {
     const k = onbellek.get(anahtar);
     if (k && simdi() - k.zaman < sureMs) return k.veri;
-    const veri = await fn();
-    onbellek.set(anahtar, { zaman: simdi(), veri });
-    return veri;
+    if (suren.has(anahtar)) return suren.get(anahtar);
+    const p = (async () => {
+      try {
+        const veri = await fn();
+        onbellek.set(anahtar, { zaman: simdi(), veri });
+        return veri;
+      } finally { suren.delete(anahtar); }
+    })();
+    suren.set(anahtar, p);
+    return p;
   }
   const disZorunlu = (istemci, ad) => {
     if (!istemci.acik) throw new KuralHatasi(`${ad} bağlantısı bu kurulumda tanımlı değil.`, { durum: 503, kod: 'baglanti' });
@@ -185,7 +195,10 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
       let arizalar = null;
       if (ariza.acik) {
         try {
-          arizalar = (await ariza.arizalar(kod)).kayitlar;
+          // Ekipman kartı en sık açılan ekran: Arıza Defteri geçmişi 30 sn önbellekte (komşu yükü altında her kart
+          // açılışında servisler arası istek p95'i yüzlerce ms'ye çıkarıyordu). Yeni arıza en geç 30 sn'de görünür;
+          // Nabız'ın kendi etiketleri her zaman anlık.
+          arizalar = (await onbellekli(`arizalar:${kod}`, 30_000, () => ariza.arizalar(kod))).kayitlar;
         } catch { /* Arıza Defteri cevap vermedi: kart yine açılır */ }
       }
       return {
