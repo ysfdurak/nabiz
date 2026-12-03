@@ -165,8 +165,10 @@ export function createApp({ config, store, ana, ariza, analiz, log = () => {}, s
   const girisVar = kisiGirisi || !!sifreOzeti;
 
   async function giris(req, res) {
+    // IP sınırı yük testi isteğini saymaz (tek IP'den 1000 giriş; gerçekte her kullanıcı kendi cihazından gelir).
+    // Kişi başına PIN sınırı yük testinde de geçerli.
     if (!girisVar) throw new KuralHatasi('Bu kurulumda giriş tanımlı değil.', { durum: 404, kod: 'yok' });
-    if (!sinirla(`giris:${ipOzeti(req)}`, 5, 15 * 60_000)) throw new KuralHatasi('Çok fazla deneme. 15 dakika sonra yeniden dene.', { durum: 429, kod: 'sinir' });
+    if (!sinirla(`giris:${ipOzeti(req)}`, 5, 15 * 60_000, req)) throw new KuralHatasi('Çok fazla deneme. 15 dakika sonra yeniden dene.', { durum: 429, kod: 'sinir' });
     const g = await jsonOku(req);
     if (kisiGirisi) {
       // Kişi kodu + PIN. Kişi başına da sınır: aynı kişiye farklı cihazlardan tahmin yapılamasın.
