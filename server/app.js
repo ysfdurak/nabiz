@@ -75,6 +75,23 @@ export function createApp({ config, store, ana, ariza, analiz, log = () => {}, s
     return ++k.sayi <= sinir;
   }
 
+  /**
+   * Yalnız BAŞARISIZ girişi sayan sınır. Vardiya başında bütün operatörler aynı şirket ağından (tek dış IP, NAT) ve
+   * çoğu zaman ortak tabletten girer; başarılı girişleri de saymak 6. kişiyi 15 dakika kilitliyordu. Kaba kuvvet
+   * koruması yanlış tahmin sayısıdır. Yük testi isteği de sayılır: tek IP'den 1000 sanal kullanıcı NAT'ı taklit eder.
+   */
+  const hatalar = new Map();
+  const hataDolu = (anahtar, sinir, sureMs) => {
+    const k = hatalar.get(anahtar);
+    return !!k && simdi() - k.bas <= sureMs && k.sayi >= sinir;
+  };
+  const hataSay = (anahtar, sureMs) => {
+    const an = simdi(), k = hatalar.get(anahtar);
+    if (!k || an - k.bas > sureMs) hatalar.set(anahtar, { bas: an, sayi: 1, sure: sureMs });
+    else k.sayi++;
+  };
+  const GIRIS_IP_HATA = 20, GIRIS_KISI_HATA = 5, GIRIS_PENCERE = 15 * 60_000;
+
   function cerezler(req) {
     const c = {};
     for (const p of String(req.headers.cookie || '').split(';')) {
@@ -165,19 +182,20 @@ export function createApp({ config, store, ana, ariza, analiz, log = () => {}, s
   const girisVar = kisiGirisi || !!sifreOzeti;
 
   async function giris(req, res) {
-    // IP sınırı yük testi isteğini saymaz (tek IP'den 1000 giriş; gerçekte her kullanıcı kendi cihazından gelir).
-    // Kişi başına PIN sınırı yük testinde de geçerli.
+    // IP başına ve kişi başına yalnız yanlış denemeler sayılır (yukarıdaki hataDolu/hataSay); yük testinde de geçerli.
     if (!girisVar) throw new KuralHatasi('Bu kurulumda giriş tanımlı değil.', { durum: 404, kod: 'yok' });
-    if (!sinirla(`giris:${ipOzeti(req)}`, 5, 15 * 60_000, req)) throw new KuralHatasi('Çok fazla deneme. 15 dakika sonra yeniden dene.', { durum: 429, kod: 'sinir' });
+    const ipAnahtar = `giris:${ipOzeti(req)}`;
+    if (hataDolu(ipAnahtar, GIRIS_IP_HATA, GIRIS_PENCERE)) throw new KuralHatasi('Bu ağdan çok fazla yanlış deneme yapıldı. 15 dakika sonra yeniden dene.', { durum: 429, kod: 'sinir' });
     const g = await jsonOku(req);
     if (kisiGirisi) {
       // Kişi kodu + PIN. Kişi başına da sınır: aynı kişiye farklı cihazlardan tahmin yapılamasın.
       const kod = typeof g.kisi === 'string' ? g.kisi : '';
-      if (!sinirla(`giris-kisi:${kod}`, 5, 15 * 60_000)) throw new KuralHatasi('Bu kişi için çok fazla deneme. 15 dakika sonra yeniden dene ya da şefinden PIN’ini yenilemesini iste.', { durum: 429, kod: 'sinir' });
+      if (hataDolu(`giris-kisi:${kod}`, GIRIS_KISI_HATA, GIRIS_PENCERE)) throw new KuralHatasi('Bu kişi için çok fazla deneme. 15 dakika sonra yeniden dene ya da şefinden PIN’ini yenilemesini iste.', { durum: 429, kod: 'sinir' });
       const kisi = ana().kisiler.find((k) => k.kod === kod);
       const kayit = kisi ? store.pinOku(kisi.kod) : null;
       const dogru = !!kayit && typeof g.pin === 'string' && PIN_BICIMI.test(g.pin)
         && timingSafeEqual(Buffer.from(pinOzeti(kisi.kod, g.pin, kayit.tuz), 'hex'), Buffer.from(kayit.ozet, 'hex'));
+      if (!dogru) { hataSay(ipAnahtar, GIRIS_PENCERE); hataSay(`giris-kisi:${kod}`, GIRIS_PENCERE); }
       if (!dogru) throw new KuralHatasi(kisi && !kayit ? 'Bu kişiye henüz PIN tanımlanmamış; şefine başvur.' : 'Kişi ya da PIN yanlış.', { durum: 401, kod: 'sifre' });
       const anahtar = randomBytes(32).toString('base64url');
       store.oturumEkle(ozet(anahtar).toString('hex'), simdi() + config.oturumSaat * 3600e3, kisi.kod);
@@ -187,7 +205,7 @@ export function createApp({ config, store, ana, ariza, analiz, log = () => {}, s
       return { tamam: true, kisi: kisi.kod };
     }
     const dogru = typeof g.sifre === 'string' && timingSafeEqual(ozet(g.sifre), sifreOzeti);
-    if (!dogru) throw new KuralHatasi('Şifre yanlış.', { durum: 401, kod: 'sifre' });
+    if (!dogru) { hataSay(ipAnahtar, GIRIS_PENCERE); throw new KuralHatasi('Şifre yanlış.', { durum: 401, kod: 'sifre' }); }
     const anahtar = randomBytes(32).toString('base64url');
     store.oturumEkle(ozet(anahtar).toString('hex'), simdi() + config.oturumSaat * 3600e3);
     cerezYaz(res, OTURUM_CEREZI, anahtar, config.oturumSaat * 3600);
@@ -370,6 +388,7 @@ export function createApp({ config, store, ana, ariza, analiz, log = () => {}, s
     store.oturumTemizle(an);
     store.sayacTemizle(istanbulGunu(an - 2 * 86400e3));
     for (const [k, v] of pencere) if (an - v.bas > v.sure) pencere.delete(k);
+    for (const [k, v] of hatalar) if (an - v.bas > v.sure) hatalar.delete(k);
   }
 
   return { handle, bakim, servis, ornekKaynagi: (fn) => { ornekUret = fn; } };

@@ -238,7 +238,7 @@ test('sınırlar: IP başına günlük alan, alan başına günlük etiket', asy
   } finally { await kapat(); }
 });
 
-test('kurum girişi: yanlış şifre 401, 5 denemeden sonra 429; doğru şifre kurum alanını açar (sınırsız, gerçek gönderim kuyruğu)', async () => {
+test('kurum girişi: yanlış şifre 401, ağ başına 20 yanlıştan sonra 429; doğru girişler sayılmaz (NAT); doğru şifre kurum alanını açar', async () => {
   const { tarayici, kapat } = await kur();
   try {
     const a = tarayici();
@@ -246,7 +246,10 @@ test('kurum girişi: yanlış şifre 401, 5 denemeden sonra 429; doğru şifre k
     const g = await a('/v1/giris', { json: { sifre: SIFRE } });
     assert.equal(g.durum, 200);
     assert.match(g.basliklar.getSetCookie()[0], /nabiz_oturum=[A-Za-z0-9_-]{43}; Path=\/; HttpOnly; SameSite=Lax; Max-Age=43200; Secure/);
-    assert.equal((await a('/v1/giris', { json: { sifre: SIFRE } })).durum, 429, '6. deneme sınırda');
+    // Vardiya başı: aynı ağdan 30 doğru giriş (önceden 6. girişte 429 dönüyordu).
+    for (let i = 0; i < 30; i++) assert.equal((await a('/v1/giris', { json: { sifre: SIFRE } })).durum, 200, `${i + 2}. doğru giriş`);
+    for (let i = 4; i < 20; i++) assert.equal((await a('/v1/giris', { json: { sifre: 'yanlis' } })).durum, 401);
+    assert.equal((await a('/v1/giris', { json: { sifre: SIFRE } })).durum, 429, '20 yanlıştan sonra ağ kapanır');
     const s = await a('/v1/baslangic');
     assert.equal(s.govde.demo, false);
     assert.equal(s.govde.sinirlar, null);
