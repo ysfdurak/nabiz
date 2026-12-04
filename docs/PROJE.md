@@ -313,6 +313,24 @@ ile CI testi (Docker'da Keycloak) bir sonraki adım.
 - Neden Intl yerine sabit +3 saat? Riskleri? (Türkiye yaz saati uygulamıyor; uygularsa tek fonksiyon değişir, test Intl ile karşılaştırır)
 - OIDC neden Nabız'da yok? (kullanıcı kitlesi: kurumsal hesabı olmayan operatörler)
 
+### Yük altında kullanıcı gibi deneyen ajanın bulguları (4 Aralık 2026)
+
+Ortak gece yük testine eklenen ajan (`ysfdurak.com/sablonlar/kurum-paketi/yuk/ajan.py`) 1000 kullanıcı yükteyken projeyi rollerle gezdi.
+
+**Bağlantı kopunca ham "Failed to fetch" (orta).** `fetch` yalnız ağ düzeyinde düşer ve tarayıcının İngilizce iletisini taşır
+(Chrome "Failed to fetch", Safari "Load failed"); kod bunu `e.message` ile olduğu gibi gösteriyordu. *Çözüm:* `api()` ağ hatasını yakalar,
+okuma için "Sunucuya ulaşılamıyor…", kayıt için "Bağlantı yok, kaydedilmedi. Bağlantı gelince tekrar dene; yazdıkların silinmedi." iletisiyle düşer.
+Bağlantısız kontrol kuyruğu `agHatasi` ile `durum === 0`'ı zaten tanıyordu; yeni hata `durum=0` taşıdığı için kuyruk aynen çalışıyor (yerelde denendi: "1 kontrol telefonda bekliyor").
+
+**Kalıcı hata bildirimi.** Duruş ve etiket ekranında bağlantı yokken "Kaydet" düşünce Türkçe ileti çıkıyordu ama 4 sn'de kayboluyor, form
+hiçbir şey olmamış gibi duruyordu; raf arasında telefonu cebine koyan operatör bunu kaçırır ve kaydettiğini sanar. Artık `bildir(…, 'hata')`
+kullanıcı dokunana (✕) ya da ekran değişene kadar kalır (`role="alert"`); bilgi ve uyarı yine 4 sn.
+
+> **Öğretici not:** Bağlantısız kuyruğu olan bir uygulamada hata iletisini değiştirirken hatanın *türünü* koru. Kuyruk "bu ağ hatası mı?" diye
+> `instanceof TypeError` ya da `durum === 0` ile bakıyorsa ve yeni hata bu işareti taşımıyorsa kayıt telefonda saklanmak yerine kaybolur.
+
+Doğrulama: ajan (5 persona) yerelde 0 bulgu; `npm test` geçti.
+
 ## 9. Mülakat soruları
 
 1. **Neden kontrol listesi bu kadar kısa?** Personel işten çekilemiyor. 2 dakikayı geçen form doldurulmaz ya da ezbere "tamam" basılır. Az ama gözle görülebilen maddeler seçtim.
@@ -381,3 +399,4 @@ Cevaplar (önce kendin dene): Hayır, benzetim olarak saklanır · Hayır, 403; 
 | 24.11.2026 | V2: duruş kaydı (süreli ya da devam eden, giden kutusuyla Arıza Defteri'ne), OEE çekirdeği ve Kayıp ekranı (KPI, kayıp şelalesi, günlük OEE çizgisi, 6 büyük kayıp, Pareto, ekipman OEE), Analiz ekranı (Nabız Analiz'den β ve bakım aralığı), Pareto → A3 taslağı (yazdır, metni kopyala), 3 yeni MCP aracı, 6 test + tarayıcı testine V2 adımları, sayfaya meta CSP. Sekmeler: Ekipman · Etiket · Kayıp · Analiz · Özet (QR, Özet'e taşındı). |
 | 24.11.2026 | V1: tip başına kontrol listeleri, QR (SVG), vardiya kontrolü, kırmızı/beyaz etiket ve fotoğraf, rol kuralları, giden kutusu (Pusula MCP, Arıza Defteri API), demo alanları ve sınırları, kurum girişi, özet, 5 araçlı salt okuma MCP, 16 test + tarayıcı testi, Docker sertleştirmesi, kurulum betiği ve Caddy bloğu, güvenlik taraması temiz. Uçtan uca yerel deneme: Pusula işi ve Arıza Defteri kaydı açıldı ve kapandı. |
 | 02.12.2026 | 0.2.0 · Kıyas: OEE Vorne örneğiyle aynı, performans > %100 uyarısı; bağlantısız vardiya kontrolü (istemciId ile tekrar güvenli, telefon saati, 12 saat sınırı); docs/KIYAS.md |
+| 04.12.2026 | Ajan bulguları: Türkçe bağlantı iletisi (kuyruk tanımaya devam eder), kalıcı hata bildirimi |
