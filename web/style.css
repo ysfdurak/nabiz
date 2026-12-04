@@ -145,7 +145,8 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.45); }
 
 .bildirim { position: fixed; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 20; padding: 12px 18px; border-radius: 12px;
   background: var(--yazi); color: var(--zemin); font-size: 0.92rem; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2); max-width: 92vw; }
-.bildirim.hata { background: var(--kirmizi); color: #fff; }
+.bildirim.hata { background: var(--kirmizi); color: #fff; cursor: pointer; }
+.bildirim.hata::after { content: ' ✕'; font-weight: 700; } /* kalıcı hata: dokununca kapanır */
 .bildirim.uyari { background: var(--sari); color: #fff; }
 .hata { background: var(--kirmizi-acik); color: var(--kirmizi); padding: 10px 14px; border-radius: 10px; }
 

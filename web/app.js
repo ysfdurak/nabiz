@@ -122,19 +122,37 @@ const kisi = () => {
   return secili;
 };
 
+/**
+ * Alt bildirim. Bilgi ve uyarı 4 sn'de kaybolur. Hata (ör. bağlantı yokken "Etiketi aç") kullanıcı dokunana ya da ekran
+ * değişene kadar kalır: raf arasında telefonu cebine koyan operatör 4 sn'lik iletiyi kaçırır ve formu kaydedildi sanar.
+ * (Kullanıcı gibi deneyen ajan, Aralık 2026: duruş ve etiket ekranında "bağlantı kopunca ekranda uyarı yok".)
+ */
 function bildir(metin, tur = 'bilgi') {
   const b = $('bildirim');
   b.textContent = metin;
   b.className = `bildirim ${tur}`;
+  b.setAttribute('role', tur === 'hata' ? 'alert' : 'status');
   clearTimeout(bildir.z);
+  if (tur === 'hata') { b.title = 'Kapatmak için dokun'; return; }
+  b.title = '';
   bildir.z = setTimeout(() => b.classList.add('gizli'), 4000);
 }
+const bildirimKapat = () => { clearTimeout(bildir.z); $('bildirim').classList.add('gizli'); };
 
+// fetch yalnız ağ düzeyinde (bağlantı yok, DNS, sunucu kapalı) düşer ve tarayıcının ham İngilizce iletisini taşır ("Failed to
+// fetch" Chrome'da, "Load failed" Safari'de). Kullanıcı ne olduğunu ve ne yapacağını Türkçe görsün. Hata durum 0 ve ag=true ile
+// işaretlenir: bağlantısız kuyruk ve ekranlar onu ağ hatası olarak tanımaya devam eder.
+// (Kullanıcı gibi deneyen ajan, ortak gece yük testi, Aralık 2026.)
+const BAGLANTI_OKU = 'Sunucuya ulaşılamıyor. İnternet bağlantını kontrol et; bağlantı gelince sayfayı yenile.';
+const BAGLANTI_YAZ = 'Bağlantı yok, kaydedilmedi. Bağlantı gelince tekrar dene; yazdıkların silinmedi.';
 async function api(yol, { method = 'GET', govde, ham, tur } = {}) {
   const ayar = { method, headers: { Accept: 'application/json' } };
   if (govde) { ayar.headers['Content-Type'] = 'application/json'; ayar.body = JSON.stringify(govde); }
   if (ham) { ayar.headers['Content-Type'] = tur; ayar.body = ham; }
-  const y = await fetch(yol, ayar);
+  let y;
+  try { y = await fetch(yol, ayar); } catch (e) {
+    const h = new Error(method === 'GET' ? BAGLANTI_OKU : BAGLANTI_YAZ); h.durum = 0; h.ag = true; h.cause = e; throw h;
+  }
   const v = await y.json().catch(() => ({}));
   if (y.status === 401 && v.kod === 'alan_yok') { location.reload(); throw new Error(v.hata); }
   if (!y.ok) { const h = new Error(v.hata || 'İstek başarısız.'); h.kod = v.kod; h.durum = y.status; h.girisModu = v.girisModu; throw h; }
@@ -948,7 +966,8 @@ async function basla() {
 }
 
 $('kisi-dugme').addEventListener('click', () => S && kisiSec());
-window.addEventListener('hashchange', yonlendir);
+window.addEventListener('hashchange', () => { if ($('bildirim').classList.contains('hata')) bildirimKapat(); yonlendir(); });
+$('bildirim').addEventListener('click', bildirimKapat);
 window.addEventListener('online', kuyruguGonder);
 setInterval(() => { if (kuyruk.oku().length) kuyruguGonder(); }, 60_000);
 bekleyenSerit();
