@@ -163,6 +163,24 @@ with sync_playwright() as p:
         s.wait_for_selector("#bekleyen-serit.gizli", state="attached")
         kart = s.evaluate("fetch('/v1/ekipman/FL-02').then(r => r.json())")
         assert kart["buVardiya"] and kart["buVardiya"]["sureSn"] >= 0, "kuyruktaki kontrol bu vardiyaya kaydedilmiş olmalı"
+        # Kalıcı hata bildirimi düğmeyi örtmemeli (ajan, ortak gece yük testi 4–5 Aralık 2026): bağlantı yokken
+        # "Etiketi aç" → kalıcı hata; kullanıcı aynı düğmeye yeniden dokunabilmeli (Playwright tıklaması örtülüyse düşer).
+        s.goto(adres + "#/etiket-ac/FL-03")
+        s.wait_for_selector("#aciklama")
+        s.fill("#aciklama", "Çatal ucunda çatlak")
+        b.set_offline(True)
+        s.evaluate("[...document.querySelectorAll('button')].find(x => x.textContent === 'Etiketi aç').scrollIntoView({block: 'end'})")
+        s.get_by_role("button", name="Etiketi aç").click()  # telefonda sayfanın sonundaki düğme
+        s.wait_for_selector(".bildirim.hata:not(.gizli)")
+        assert "Bağlantı yok" in s.inner_text("#bildirim")
+        # Düğme bildirimin üstüne kaydırılabilmeli: sayfa sonunda düğmenin altında en az bildirim yüksekliği kadar yer olmalı
+        bosluk, yukseklik = s.evaluate("""() => { const d = [...document.querySelectorAll('button')].find(x => x.textContent === 'Etiketi aç');
+          const alt = d.getBoundingClientRect().bottom + scrollY, b = document.getElementById('bildirim').getBoundingClientRect();
+          return [document.documentElement.scrollHeight - alt, innerHeight - b.top]; }""")
+        assert bosluk >= yukseklik, f"kalıcı hata bildirimi 'Etiketi aç' düğmesini örtüyor ({bosluk} < {yukseklik} px)"
+        b.set_offline(False)
+        s.get_by_role("button", name="Etiketi aç").click(timeout=5000)
+        s.wait_for_url("**#/etiket/*")
         s.goto(adres + "#/qr")
         s.wait_for_selector(".qr img")
         for _ in range(50):  # wait_for_function CSP'li sayfada çalışmaz (dizeyi eval eder); evaluate ile yokla

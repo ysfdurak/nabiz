@@ -133,7 +133,15 @@ function bildir(metin, tur = 'bilgi') {
   b.className = `bildirim ${tur}`;
   b.setAttribute('role', tur === 'hata' ? 'alert' : 'status');
   clearTimeout(bildir.z);
-  if (tur === 'hata') { b.title = 'Kapatmak için dokun'; return; }
+  if (tur === 'hata') {
+    b.title = 'Kapatmak için dokun';
+    // Kalıcı hata ekranın altındaki tam genişlik düğmenin (Kaydet, Etiketi aç) üstüne biniyordu: "tekrar dene" için
+    // düğmeye dokunulamıyordu (ajan, ortak gece yük testi 4–5 Aralık 2026). main altta boşluk bırakır (style.css);
+    // az önce dokunulan düğme bildirimin üstüne kaydırılır.
+    const odak = document.activeElement;
+    if (odak && odak !== document.body && odak.getBoundingClientRect().bottom > b.getBoundingClientRect().top - 8) odak.scrollIntoView({ block: 'center' });
+    return;
+  }
   b.title = '';
   bildir.z = setTimeout(() => b.classList.add('gizli'), 4000);
 }
