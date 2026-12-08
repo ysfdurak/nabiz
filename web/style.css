@@ -242,3 +242,4 @@ details.grup > summary { cursor: pointer; font-weight: 700; padding: 6px 0; }
 .adimlar .adim.bekliyor, .adimlar .adim.olculmuyor { opacity: 0.75; }
 .uyari-kutu { border-left: 4px solid var(--turuncu); background: #fdf3ec; padding: .6rem .8rem; border-radius: 6px; }
 .bekleyen-serit { margin: 0; padding: .5rem 1rem; background: #fdf3ec; border-bottom: 1px solid var(--turuncu); font-size: .9rem; }
+.metin-dugme { background: none; border: 0; color: var(--mavi); font: inherit; padding: 12px 4px; min-height: 44px; cursor: pointer; text-align: left; }

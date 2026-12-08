@@ -189,17 +189,28 @@ function kisiDugmesi() {
   const o = oturumKisisi();
   $('kisi-dugme').textContent = k ? `${k.ad} · ${ROL[k.rol]}${o && k.kod !== o.kod ? ' (vekaleten)' : ''}` : 'Kişi seç';
 }
-function kisiSec() {
+function kisiSec(rolSecili, rolListesi) {
   const o = oturumKisisi();
   if (o && o.rol !== 'sef') { bildir(`${o.ad} olarak giriş yaptın. Başka kişiyle çalışmak için çıkış yapıp o kişinin PIN'iyle gir.`); return; }
-  const gruplar = ['operator', 'teknisyen', 'sef'].map((rol) => el('fieldset', {},
-    el('legend', {}, ROL[rol]),
-    ...S.kisiler.filter((k) => k.rol === rol).map((k) => el('button', {
-      type: 'button', class: 'kisi-secenek' + (k.kod === kisi()?.kod ? ' secili' : ''),
-      onclick: () => { depo.yaz('nabiz_kisi', k.kod); kisiDugmesi(); $('kisi-penceresi').close(); bildir(`${k.ad} olarak çalışıyorsun.`); yonlendir(); },
-    }, k.ad, el('small', {}, `${k.vardiya}. vardiya`)))));
-  $('kisi-listesi').replaceChildren(...gruplar);
-  $('kisi-penceresi').showModal();
+  // Önce rol, sonra kişi: 26 kişilik tek liste ilk kez gelen için ilk ekranda 41 seçenek demekti (Aralık 2026 taraması).
+  // Seçili bir kişi varsa onun rolüyle açılır; "Rol değiştir" ile geri dönülür.
+  const rol = rolListesi ? null : (rolSecili || kisi()?.rol);
+  const ROL_ACIKLAMA = { operator: 'Vardiya kontrolü yapar, sorun görünce etiket açar.', teknisyen: 'Etiketleri üstlenir, onarır, bakımı kaydeder.', sef: 'Geciken işleri görür, sorumlu atar, kaybı izler.' };
+  if (!rol) {
+    $('kisi-listesi').replaceChildren(el('fieldset', {}, el('legend', {}, 'Rolün ne?'),
+      ...['operator', 'teknisyen', 'sef'].map((r) => el('button', {
+        type: 'button', class: 'kisi-secenek', onclick: () => kisiSec(r),
+      }, ROL[r], el('small', {}, `${ROL_ACIKLAMA[r]} · ${S.kisiler.filter((k) => k.rol === r).length} kişi`)))));
+  } else {
+    $('kisi-listesi').replaceChildren(el('fieldset', {},
+      el('legend', {}, ROL[rol]),
+      ...S.kisiler.filter((k) => k.rol === rol).map((k) => el('button', {
+        type: 'button', class: 'kisi-secenek' + (k.kod === kisi()?.kod ? ' secili' : ''),
+        onclick: () => { depo.yaz('nabiz_kisi', k.kod); kisiDugmesi(); $('kisi-penceresi').close(); bildir(`${k.ad} olarak çalışıyorsun.`); yonlendir(); },
+      }, k.ad, el('small', {}, `${k.vardiya}. vardiya`)))),
+      el('button', { type: 'button', class: 'metin-dugme', onclick: () => kisiSec(undefined, true) }, '← Rol değiştir'));
+  }
+  if (!$('kisi-penceresi').open) $('kisi-penceresi').showModal();
 }
 
 // --- sayfalar ------------------------------------------------------------------------------------
@@ -475,6 +486,9 @@ async function analizSayfasi() {
     Math.abs(t.sayac.kazanc) < 0.02 ? 'Takvimden sayaca geçmenin kazancı %2\'den az: takvim yeterli.' : `Sayaca geçmenin kazancı %${Math.round(t.sayac.kazanc * 100)}.`) : null);
   sayfa(
     el('h1', {}, 'Bakım'),
+    // Servislerden biri düştüyse kullanıcı eksik bölümün nedenini görsün (Aralık 2026 taraması: bölüm sessizce kayboluyordu)
+    !b ? el('p', { class: 'durum sari', role: 'status' }, 'Bakım takvimi şu an alınamıyor (Arıza Defteri\'ne ulaşılamadı). Birkaç dakika sonra sayfayı yenile.') : null,
+    !r ? el('p', { class: 'durum sari', role: 'status' }, 'Bakım aralığı önerisi şu an alınamıyor (Nabız Analiz servisine ulaşılamadı). Bakım takvimi aşağıda.') : null,
     el('p', { class: 'sonuc' }, bakimOzet),
     r ? el('p', { class: 'sonuc' }, sonuc) : null,
     r?.uyari ? el('p', { class: 'durum sari' }, r.uyari) : null,
