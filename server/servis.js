@@ -170,7 +170,8 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
     ekipmanlar(kum) {
       const an = simdi();
       const v = vardiyaBul(an);
-      const kontroller = store.kontroller(kum, { bas: anMs(v.gun) });
+      // Yalnız bu vardiyanın kontrolü yapıldı mı bakılır: sonuç maddeleri gerekmez (her istekte yüzlerce JSON ayrıştırması)
+      const kontroller = store.kontrolOzetleri(kum, anMs(v.gun));
       const acik = store.etiketler(kum, { durum: 'acik' });
       return {
         vardiya: v,
