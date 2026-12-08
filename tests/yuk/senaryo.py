@@ -11,6 +11,7 @@ import random
 
 ROLLER = {"operator": 8, "teknisyen": 2, "sef": 1}
 ROL_EKRAN = {"operator": 390, "teknisyen": 390, "sef": 1280}
+ROL_ADI = {"operator": "Operatör", "teknisyen": "Teknisyen", "sef": "Vardiya şefi"}
 KISI = {"operator": ["Ali Yılmaz", "Mehmet Kurt", "Fatma Doğan", "Kemal Aksoy"], "teknisyen": ["Serkan Aydın", "Murat Kaya"], "sef": ["Ayşe Koç"]}
 EKIPMAN = ["FL-01", "FL-02", "FL-03", "RT-01", "RT-02", "RT-03", "KV-01", "KV-02", "SR-01", "ST-01"]
 ADRES = {}
@@ -26,6 +27,8 @@ def basla(sayfa, adres, rol):
         sayfa.fill("#sifre", sifre)
         sayfa.get_by_role("button", name="Giriş").click()
     sayfa.wait_for_selector("#kisi-penceresi[open]")
+    # Kişi seçici önce rolü sorar (Aralık 2026), sonra o rolün kişilerini listeler
+    sayfa.locator("#kisi-listesi button").filter(has_text=ROL_ADI[rol]).first.click()
     sayfa.get_by_role("button", name=random.choice(KISI[rol])).click()
     sayfa.wait_for_selector(".liste .satir")
 

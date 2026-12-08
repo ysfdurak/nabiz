@@ -34,6 +34,7 @@ with sync_playwright() as p:
         s.goto(adres)
         s.wait_for_selector("#kisi-penceresi[open]")
         s.screenshot(path=str(cikti / f"kisi-secimi{ek}.png"))
+        s.locator("#kisi-listesi button").filter(has_text="Operatör").first.click()  # önce rol (Aralık 2026)
         s.get_by_role("button", name="Ali Yılmaz").click()
         s.wait_for_selector(".liste .satir")
         s.screenshot(path=str(cikti / f"ekipman{ek}.png"), full_page=False)
@@ -82,7 +83,8 @@ with sync_playwright() as p:
         assert genislik == beklenen_genislik, f"fotoğraf genişliği {beklenen_genislik} olmalı, gelen: {genislik}"
         # Operatör kırmızıyı kapatamaz; teknisyene geç ve kapat
         assert s.locator("text=Kırmızı etiketi teknisyen ya da şef kapatır").count() == 1
-        s.click("#kisi-dugme"); s.get_by_role("button", name="Serkan Aydın").click()
+        s.click("#kisi-dugme"); s.get_by_role("button", name="← Rol değiştir").click()
+        s.locator("#kisi-listesi button").filter(has_text="Teknisyen").first.click(); s.get_by_role("button", name="Serkan Aydın").click()
         s.wait_for_selector("form.ata select")
         # Teknisyen sorumlu atar ve hedefi değiştirir
         s.select_option("form.ata select", "K-SAYDIN")
