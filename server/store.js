@@ -39,6 +39,10 @@ export function openStore(dosya) {
       id TEXT PRIMARY KEY, kum TEXT NOT NULL REFERENCES kum(id) ON DELETE CASCADE, ekipman TEXT NOT NULL, kisi TEXT NOT NULL,
       gun TEXT NOT NULL, vardiya INTEGER NOT NULL, baslangic INTEGER NOT NULL, bitis INTEGER NOT NULL, sonuc TEXT NOT NULL, nok_sayisi INTEGER NOT NULL);
     CREATE INDEX IF NOT EXISTS kontrol_kum ON kontrol (kum, gun, ekipman);
+    -- Kurum alanı ('ana') aylar boyunca büyür: tarih aralıklı sorgular (ekipman listesi, özet, kart) dizinsiz bütün
+    -- tabloyu tarıyordu (1 yılda 44 bin kontrol: ekipman listesi 10 ms ve büyüyerek; yük testi, Aralık 2026).
+    CREATE INDEX IF NOT EXISTS kontrol_zaman ON kontrol (kum, baslangic);
+    CREATE INDEX IF NOT EXISTS kontrol_ekipman_zaman ON kontrol (kum, ekipman, baslangic);
     CREATE TABLE IF NOT EXISTS etiket (
       id TEXT PRIMARY KEY, kum TEXT NOT NULL REFERENCES kum(id) ON DELETE CASCADE, ekipman TEXT NOT NULL,
       renk TEXT NOT NULL CHECK (renk IN ('kirmizi', 'beyaz')), madde TEXT, tur TEXT, aciklama TEXT NOT NULL, kisi TEXT NOT NULL,
@@ -46,6 +50,8 @@ export function openStore(dosya) {
       kapatan TEXT, kapanis INTEGER, kapatma_notu TEXT, foto INTEGER NOT NULL DEFAULT 0,
       sorumlu TEXT, hedef TEXT, ariza_id TEXT, kontrol TEXT);
     CREATE INDEX IF NOT EXISTS etiket_kum ON etiket (kum, durum, olusturma);
+    CREATE INDEX IF NOT EXISTS etiket_zaman ON etiket (kum, olusturma);
+    CREATE INDEX IF NOT EXISTS etiket_ekipman ON etiket (kum, ekipman, durum, olusturma);
     CREATE TABLE IF NOT EXISTS foto (etiket TEXT PRIMARY KEY REFERENCES etiket(id) ON DELETE CASCADE, kum TEXT NOT NULL, veri BLOB NOT NULL, boyut INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS durus (
       id TEXT PRIMARY KEY, kum TEXT NOT NULL REFERENCES kum(id) ON DELETE CASCADE, ekipman TEXT NOT NULL, tur TEXT NOT NULL, kayip TEXT NOT NULL,
@@ -133,6 +139,9 @@ export function openStore(dosya) {
       if (ekipman) { k.push('ekipman = ?'); d.push(ekipman); }
       return db.prepare(`SELECT * FROM kontrol WHERE ${k.join(' AND ')} ORDER BY baslangic DESC LIMIT ${Math.min(5000, Math.max(1, limit))}`).all(...d).map(kontrolNesnesi);
     },
+    /** Ekipman listesi için hafif sürüm: sonuç maddeleri (JSON) okunmaz, ayrıştırılmaz. */
+    kontrolOzetleri: (kum, bas) => db.prepare('SELECT id, ekipman, kisi, gun, vardiya, baslangic, bitis, nok_sayisi FROM kontrol WHERE kum = ? AND baslangic >= ? ORDER BY baslangic DESC LIMIT 5000')
+      .all(kum, bas).map((s) => ({ id: s.id, ekipman: s.ekipman, kisi: s.kisi, gun: s.gun, vardiya: s.vardiya, baslangic: s.baslangic, bitis: s.bitis, nokSayisi: s.nok_sayisi })),
     kontrolBul: (kum, id) => kontrolNesnesi(db.prepare('SELECT * FROM kontrol WHERE kum = ? AND id = ?').get(kum, id)),
     kontrolIstemcidenBul: (kum, istemciId) => kontrolNesnesi(db.prepare('SELECT * FROM kontrol WHERE kum = ? AND istemci_id = ?').get(kum, istemciId)),
 
