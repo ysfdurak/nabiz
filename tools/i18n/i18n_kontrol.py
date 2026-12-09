@@ -176,8 +176,8 @@ METIN_DEGIL = [
     re.compile(DIZE + r'(\s*)(===?|!==?)'),
     re.compile(r'(\bcase\s+)' + DIZE),
     re.compile(r'(\.value\s*=\s*)' + DIZE),
-    re.compile(r'(\b(?:log|console\.\w+)\(\s*)' + DIZE),                          # günlük: log('…') sunucu konsoluna
-    re.compile(r'(\b(?:log|console\.\w+)\(\s*)(`(?:[^`\\]|\\.)*`)'),                                         # form değeri veridir: sel.value = 'Sevkiyat'
+    re.compile(r"(\b(?:log|console\.\w+|\.gonder)\((?:\s*'[\w-]*',)?\s*)(`(?:[^`\\]|\\.)*`)"),
+    re.compile(r"(\b(?:log|console\.\w+|\.gonder)\((?:\s*'[\w-]*',)?\s*)" + DIZE),   # günlük ve yönetici bildirimi: log('…'), bildirim.gonder('tür', '…')
     re.compile(r'''(\b(?:class|className|id|href|src|type|role|for|name|style|rel|target|lang|value)['"]?\s*:\s*)''' + DIZE),   # { class: 'rozet' }
     re.compile(r'(\.(?:indexOf|includes|startsWith|endsWith|split|replace|replaceAll|getAttribute|setItem|getItem|querySelector(?:All)?|closest|matches|getElementById|toggle|contains|add|remove)\(\s*)' + DIZE),
 ]
@@ -323,15 +323,18 @@ def tara(kok='.'):
                     sorun['veri'].setdefault(msg, os.path.relpath(yol, kok))
     # Başka servisten gelen veri (i18n.json "harici_json": ör. Arıza Defteri ana verisinin gömülü kopyası) ve başka
     # servisin ürettiği sabit cümleler ("harici_metin"): ekranda __d() ile çevrilir; katalogda karşılığı olmalı
-    def json_dizeleri(x):
+    alanlar = set(ayar.get('harici_json_alanlar', []))   # verilirse yalnız bu anahtarların değerleri (ör. senaryonun alan, sektör adı)
+
+    def json_dizeleri(x, anahtar=None):
         if isinstance(x, str):
-            yield x
+            if not alanlar or anahtar in alanlar:
+                yield x
         elif isinstance(x, dict):
-            for v in x.values():
-                yield from json_dizeleri(v)
+            for k, v in x.items():
+                yield from json_dizeleri(v, k)
         elif isinstance(x, list):
             for v in x:
-                yield from json_dizeleri(v)
+                yield from json_dizeleri(v, anahtar)
     harici = list(ayar.get('harici_metin', []))
     for desen in ayar.get('harici_json', []):
         for yol in glob.glob(os.path.join(kok, desen)):
