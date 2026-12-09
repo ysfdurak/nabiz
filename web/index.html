@@ -10,11 +10,14 @@
   <meta name="description" content="Depo ekipmanı için TPM: QR ile vardiya başı kontrol, kırmızı/beyaz etiket, bakım ekibine iş. Demo veri sentetiktir.">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
+  <script src="ceviri-en.js"></script>
+  <script src="ceviri.js"></script>
   <script src="app.js" defer></script>
 </head>
 <body>
   <header class="ust">
     <a class="marka" href="#/"><img src="favicon.svg" alt="" width="26" height="26"><span>Nabız</span></a>
+    <button type="button" class="dil-dugmesi" id="dil" lang="en" translate="no">English</button>
     <button type="button" class="kisi-dugme" id="kisi-dugme" aria-haspopup="dialog">Kişi seç</button>
   </header>
   <nav class="sekmeler" aria-label="Bölümler">
@@ -39,7 +42,7 @@
   </dialog>
 
   <footer class="alt">
-    <p>Nabız, <a href="https://ysfdurak.com" rel="noopener">ysfdurak.com</a> portföy projesidir · Ekipman ve kişiler <a href="https://ariza.ysfdurak.com" rel="noopener">Arıza Defteri</a>'nden · PolyForm Shield 1.0.0 · <a href="https://github.com/ysfdurak/nabiz" rel="noopener">kaynak</a></p>
+    <p>Portföy projesi: <a href="https://ysfdurak.com" rel="noopener">ysfdurak.com</a> · Ekipman ve kişi kaynağı: <a href="https://ariza.ysfdurak.com" rel="noopener">Arıza Defteri</a> · PolyForm Shield 1.0.0 · <a href="https://github.com/ysfdurak/nabiz" rel="noopener">kaynak</a></p>
     <p><a id="gizlilik-baglanti" href="https://ysfdurak.com/tr/gizlilik/" rel="noopener" hidden>Gizlilik</a></p>
     <p id="giris-baglanti" class="gizli"><a href="#/giris">Kurum girişi</a></p>
   </footer>

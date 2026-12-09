@@ -1,0 +1,30 @@
+{
+ "sozluk": "web/ceviri-en.js",
+ "kaynaklar": [
+  "web/app.js",
+  "web/index.html",
+  "server/app.js",
+  "server/servis.js",
+  "server/ana-veri.js",
+  "server/pin.js",
+  "server/bildirim.js",
+  "src/cekirdek/a3.js",
+  "src/cekirdek/bakim.js",
+  "src/cekirdek/kontrol-listeleri.js",
+  "src/cekirdek/kurallar.js",
+  "src/cekirdek/oee.js",
+  "src/cekirdek/olgunluk.js",
+  "src/cekirdek/ornek.js",
+  "src/cekirdek/sabah-ozeti.js"
+ ],
+ "dokunma": [
+  "Allow",
+  "Nabız",
+  "form ata",
+  "input[name=renk][value={0}]",
+  "{0} deneme alanı silindi."
+ ],
+ "dokunma_desen": [
+  "^[A-ZÇĞİÖŞÜ][a-zçğıöşü]+ [A-ZÇĞİÖŞÜ][a-zçğıöşü]+$"
+ ]
+}
