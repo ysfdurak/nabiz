@@ -331,6 +331,24 @@ kullanıcı dokunana (✕) ya da ekran değişene kadar kalır (`role="alert"`);
 
 Doğrulama: ajan (5 persona) yerelde 0 bulgu; `npm test` geçti.
 
+## 8c. İngilizce sürüm: anahtar tabanlı çeviri (Aralık 2026)
+
+Her arayüz metni `__('Türkçe metin', [değer])`; İngilizcesi `web/i18n-en.js`. Önceki DOM çevirmeni çoğulu ve cümle
+bütünlüğünü çözemiyordu; gerekçe ve araçlar ysfdurak.com `araclar/i18n/README.md`.
+
+| Metin | Nasıl |
+|---|---|
+| Arayüz, sunucu okuma yanıtı | `__()`; sunucuda istek dili `AsyncLocalStorage` (`server/i18n.js`) |
+| Kontrol, etiket (yazma) | Türkçe saklanır; hata ve sonuç iletisi ekranda `__d()` |
+| Arıza Defteri ana verisi, Nabız Analiz cümleleri | başka servisin metni: `i18n.json` `harici_json`/`harici_metin`; katalogda karşılığı zorunlu (denetleyici), ekranda `__d()` |
+| Ad listesi ("forklift, konveyör hattı ve sorter") | `Intl.ListFormat`: bağlaç dile göre ("and") |
+| Yüzde | Türkçede `%36`, İngilizcede `36%` |
+
+**Tuzak:** Küçük harfe çevrilmiş ad (`ad.toLocaleLowerCase('tr-TR')`) katalogdaki büyük harfli anahtarla eşleşmez:
+önce `__d()`, sonra küçült. **Mülakat:** "Başka bir servisin ürettiği Türkçe cümleyi nasıl çevirdiniz?" → Kataloğa
+`harici_metin` olarak girer; denetleyici karşılığını zorunlu tutar, gösterimde katalog deseni ("{0} Öneri üst sınırda…")
+değişkenli kısmı da çevirir. Daha iyisi: Nabız Analiz de `X-Dil` başlığını okuyup kendi cümlesini İngilizce üretsin.
+
 ## 9. Mülakat soruları
 
 1. **Neden kontrol listesi bu kadar kısa?** Personel işten çekilemiyor. 2 dakikayı geçen form doldurulmaz ya da ezbere "tamam" basılır. Az ama gözle görülebilen maddeler seçtim.
@@ -400,3 +418,4 @@ Cevaplar (önce kendin dene): Hayır, benzetim olarak saklanır · Hayır, 403; 
 | 24.11.2026 | V1: tip başına kontrol listeleri, QR (SVG), vardiya kontrolü, kırmızı/beyaz etiket ve fotoğraf, rol kuralları, giden kutusu (Pusula MCP, Arıza Defteri API), demo alanları ve sınırları, kurum girişi, özet, 5 araçlı salt okuma MCP, 16 test + tarayıcı testi, Docker sertleştirmesi, kurulum betiği ve Caddy bloğu, güvenlik taraması temiz. Uçtan uca yerel deneme: Pusula işi ve Arıza Defteri kaydı açıldı ve kapandı. |
 | 02.12.2026 | 0.2.0 · Kıyas: OEE Vorne örneğiyle aynı, performans > %100 uyarısı; bağlantısız vardiya kontrolü (istemciId ile tekrar güvenli, telefon saati, 12 saat sınırı); docs/KIYAS.md |
 | 04.12.2026 | Ajan bulguları: Türkçe bağlantı iletisi (kuyruk tanımaya devam eder), kalıcı hata bildirimi |
+| 9 Aralık 2026 | İngilizce sürüm anahtar tabanlı çeviriye geçti (`__()` + katalog, sunucuda istek dili, harici veri katalogda); bkz. 8c |

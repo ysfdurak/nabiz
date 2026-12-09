@@ -1,9 +1,23 @@
 """Tarayıcı duman testi (telefon boyutu): kişi seç → ekipman kartı → vardiya kontrolü (1 sorun) → etiket + fotoğraf →
 etiket sayfası (benzetim gönderimi) → etiketler → özet → QR. Konsol hatası ve CSP ihlali olmamalı. Ekran görüntüleri docs/ekranlar/.
 Kullanım: python3 tests/tarayici/duman_test.py [chrome-yolu] [adres]   (sunucu çalışıyor olmalı: npm run start:dev)"""
-import sys, io, tempfile
+import sys, io, tempfile, json, re
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+
+KOK = Path(__file__).resolve().parents[2]
+_KAT = (KOK / "web" / "i18n-en.js").read_text(encoding="utf-8")
+_KAT = json.loads(_KAT[_KAT.index("{"):_KAT.rindex("}") + 1])
+_AD = r"[A-ZÇĞİÖŞÜ][a-zçğıöşü]+"
+# İzinli: i18n.json turkce_izin ve örnek verideki "Ad Soyad" değerlerinden katalogda karşılığı olmayanlar (kişi adları)
+IZINLI = sorted(set(json.loads((KOK / "i18n.json").read_text(encoding="utf-8")).get("turkce_izin", []))
+                | {x for f in (KOK / "src" / "cekirdek").glob("*.js")
+                   for tam in re.findall(rf"'({_AD} {_AD})'", f.read_text(encoding="utf-8")) if tam not in _KAT
+                   for x in (tam, *tam.split())}, key=len, reverse=True)
+GORUNEN_JS = """(izin) => { const out = []; const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let n; (n = w.nextNode());) { if (n.parentElement.closest('[translate=no], script, style, textarea, .gizli')) continue;
+    let t = n.textContent; for (const k of izin) t = t.split(k).join(''); if (/[çğıöşüÇĞİÖŞÜ]/.test(t)) out.push(n.textContent.trim().slice(0, 120)); }
+  return out; }"""
 
 chrome = sys.argv[1] if len(sys.argv) > 1 else None
 adres = sys.argv[2] if len(sys.argv) > 2 else "http://localhost:8081/"
@@ -191,7 +205,7 @@ with sync_playwright() as p:
         s.screenshot(path=str(cikti / "qr.png"))
         b.close()
     # İngilizce sürüm (Aralık 2026): bütün sekmeler, kontrol → etiket akışı, A3; ekranda çevrilmemiş metin kalmamalı
-    # (kaynak denetimi tools/ceviri/ceviri_kontrol.py; burada sunucudan, Arıza Defteri'nden ve Nabız Analiz'den gelen metin)
+    # (kaynak denetimi tools/i18n/i18n_kontrol.py; burada sunucudan, Arıza Defteri'nden ve Nabız Analiz'den gelen metin)
     b = t.new_context(viewport={"width": 390, "height": 844}); s = b.new_page()
     s.on("pageerror", lambda e: hatalar.append(f"en: {e}"))
     s.goto(adres + "?lang=en")
@@ -213,14 +227,18 @@ with sync_playwright() as p:
     s.get_by_role("button", name="Open the tag").click()
     s.wait_for_url("**#/etiket/*")
     s.wait_for_selector("text=Owner and target")
+    # Kişi adları Arıza Defteri'nden gelir: izin listesine sunucudaki ana veriden eklenir
+    IZINLI_T = sorted(set(IZINLI) | {x for ad in s.evaluate("fetch('v1/baslangic').then(r => r.json()).then(v => v.kisiler.map(k => k.ad))") for x in (ad, *ad.split())}, key=len, reverse=True)
+    gorunen = s.evaluate(GORUNEN_JS, IZINLI_T)
     for yol, bekle in [("#/etiketler?durum=acik&renk=&ek=geciken", "h1"), ("#/durus/KV-02", "#tur"), ("#/kayip", ".selale"), ("#/bakim", "svg.beta"),
                        ("#/a3/RT-MAS", ".a3-bolum"), ("#/ozet", ".kpi"), ("#/olgunluk", ".adimlar"), ("#/qr", ".qr img")]:
         s.goto(adres + "?lang=en" + yol)
         s.wait_for_selector(bekle)
         s.wait_for_timeout(400)
+        gorunen += s.evaluate(GORUNEN_JS, IZINLI_T)
         if yol == "#/bakim":
             s.screenshot(path=str(cikti / "analiz-en.png"), full_page=True)
-    eksik = [x for x in s.evaluate("ceviriEksik()") if "Yağ izi" not in x]  # kullanıcının yazdığı metin çevrilmez
+    eksik = sorted({x for x in s.evaluate("i18nEksik()") + gorunen if "Yağ izi" not in x})  # kullanıcının yazdığı metin çevrilmez
     assert not eksik, f"İngilizce ekranda çevrilmemiş metin: {eksik[:15]}"
     assert s.locator("#dil").inner_text() == "Türkçe"
     b.close()

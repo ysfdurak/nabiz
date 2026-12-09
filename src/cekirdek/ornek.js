@@ -1,33 +1,34 @@
 // Demo için sentetik geçmiş: son 7 günün kontrolleri ve etiketleri. Tohum = tarih; aynı gün hep aynı veri.
 // Hikâye Arıza Defteri'yle uyumlu: RT-03'te hidrolik sorunu sık (cuma), forkliftlerde otonom bakım oturmuş (uyum yüksek),
 // gece vardiyasında kontrol daha sık atlanıyor, sorter'ın kırmızı etiketleri Murat Kaya'yı bekliyor (sorumlu o, gecikenler onda birikir).
+import '../../server/i18n.js';
 import { listeBul } from './kontrol-listeleri.js';
 import { uretec } from './rastgele.js';
 import { gunEkle, haftaGunu, istanbulGunu } from './zaman.js';
 import { vardiyaBasi, varsayilanHedef } from './kurallar.js';
 
 const ACIKLAMALAR = {
-  hidrolik: ['Sol silindirin altında yağ damlası var', 'Zeminde avuç kadar yağ lekesi', 'Kaldırırken hortumdan sızıntı'],
-  aku: ['Soket gevşek, ısınma izi var', 'Akü kablosu ezilmiş görünüyor'],
-  lastik: ['Ön sağ lastikte kesik var'],
-  fren: ['Park freni rampada tutmuyor'],
-  ikaz: ['Ekranda E-14 hata kodu', 'Sağ far yanmıyor'],
-  catal: ['Sol çatalın ucunda eğilme'],
-  direk: ['Direk zinciri bir tarafta gevşek'],
-  sensor: ['Yükseklik göstergesi 20 cm sapıyor'],
-  bant: ['Bant sağa kaçıyor'],
-  fotosel: ['Giriş fotoseli tozlu'],
-  acil: ['Acil stop basınca hat 2 saniye geç duruyor'],
-  ses: ['Redüktörden tıkırtı sesi'],
-  temiz: ['Hat altında ezik koli parçaları'],
-  okuyucu: ['Okuyucu camı tozlu, test barkodu iki kez okutuldu'],
-  klape: ['12 numaralı klape geç açılıyor'],
-  acilis: ['Açılış testi 1 kez hata verdi, ikinci denemede geçti'],
-  oluk: ['7 numaralı olukta koli kalmış'],
-  film: ['Film rulosu yarım vardiyaya yeter'],
-  gerdirme: ['Makarada film artığı birikmiş'],
-  tabla: ['Döner tablada gıcırtı'],
-  bariyer: ['Fotosel bir kez tepki vermedi'],
+  hidrolik: [__n('Sol silindirin altında yağ damlası var'), __n('Zeminde avuç kadar yağ lekesi'), __n('Kaldırırken hortumdan sızıntı')],
+  aku: [__n('Soket gevşek, ısınma izi var'), __n('Akü kablosu ezilmiş görünüyor')],
+  lastik: [__n('Ön sağ lastikte kesik var')],
+  fren: [__n('Park freni rampada tutmuyor')],
+  ikaz: [__n('Ekranda E-14 hata kodu'), __n('Sağ far yanmıyor')],
+  catal: [__n('Sol çatalın ucunda eğilme')],
+  direk: [__n('Direk zinciri bir tarafta gevşek')],
+  sensor: [__n('Yükseklik göstergesi 20 cm sapıyor')],
+  bant: [__n('Bant sağa kaçıyor')],
+  fotosel: [__n('Giriş fotoseli tozlu')],
+  acil: [__n('Acil stop basınca hat 2 saniye geç duruyor')],
+  ses: [__n('Redüktörden tıkırtı sesi')],
+  temiz: [__n('Hat altında ezik koli parçaları')],
+  okuyucu: [__n('Okuyucu camı tozlu, test barkodu iki kez okutuldu')],
+  klape: [__n('12 numaralı klape geç açılıyor')],
+  acilis: [__n('Açılış testi 1 kez hata verdi, ikinci denemede geçti')],
+  oluk: [__n('7 numaralı olukta koli kalmış')],
+  film: [__n('Film rulosu yarım vardiyaya yeter')],
+  gerdirme: [__n('Makarada film artığı birikmiş')],
+  tabla: [__n('Döner tablada gıcırtı')],
+  bariyer: [__n('Fotosel bir kez tepki vermedi')],
 };
 
 /**
@@ -77,10 +78,10 @@ export function ornekGecmis(ana, simdi, gunSayisi = 7) {
           // Sorumlu: beyazda açan operatör; kırmızıda sorter → Murat Kaya, diğerleri çoğunlukla bir teknisyen (bazısı atanmamış).
           const sorumlu = m.renk === 'beyaz' ? kisi.kod : e.tip === 'sorter' ? 'K-MKAYA' : ra.sayi() < 0.8 ? ra.sec(teknisyen).kod : null;
           etiketler.push({
-            ekipman: e.kod, renk: m.renk, madde: m.kod, tur: m.tur, aciklama: r.sec(ACIKLAMALAR[m.kod] || ['Kontrolde sorun görüldü']),
+            ekipman: e.kod, renk: m.renk, madde: m.kod, tur: m.tur, aciklama: r.sec(ACIKLAMALAR[m.kod] || [__('Kontrolde sorun görüldü')]),
             kisi: kisi.kod, olusturma: acilis, durus, sorumlu, hedef: varsayilanHedef(m.renk, durus, istanbulGunu(acilis), m.emniyet === true), kontrolSira,
             durum: kapali ? 'kapali' : 'acik', kapatan: kapali ? kapatan.kod : null, kapanis: kapali ? kapanis : null,
-            kapatmaNotu: kapali ? (m.renk === 'beyaz' ? 'Temizlendi / düzeltildi' : 'Parça değiştirildi, test edildi') : null,
+            kapatmaNotu: kapali ? (m.renk === 'beyaz' ? __('Temizlendi / düzeltildi') : __('Parça değiştirildi, test edildi')) : null,
           });
         }
         // Kontrol dışında, çalışırken fark edilen kırmızı etiket (bozulma ya da operatörün sonradan gördüğü sorun).
@@ -91,11 +92,11 @@ export function ornekGecmis(ana, simdi, gunSayisi = 7) {
           if (acilis <= simdi) {
             const kapali = ra.sayi() < 0.85 && acilis + 4 * 3600e3 <= simdi;
             etiketler.push({
-              ekipman: e.kod, renk: 'kirmizi', madde: null, tur: m.tur, aciklama: `Çalışırken fark edildi: ${ra.sec(ACIKLAMALAR[m.kod] || ['anormal ses'])}`.slice(0, 300),
+              ekipman: e.kod, renk: 'kirmizi', madde: null, tur: m.tur, aciklama: __('Çalışırken fark edildi: {0}', [ra.sec(ACIKLAMALAR[m.kod] || [__('anormal ses')])]).slice(0, 300),
               kisi: kisi.kod, olusturma: acilis, durus: ra.sayi() < 0.3, sorumlu: e.tip === 'sorter' ? 'K-MKAYA' : ra.sec(teknisyen).kod,
               hedef: varsayilanHedef('kirmizi', false, istanbulGunu(acilis)),
               durum: kapali ? 'kapali' : 'acik', kapatan: kapali ? (e.tip === 'sorter' ? 'K-MKAYA' : ra.sec(teknisyen).kod) : null, kapanis: kapali ? acilis + ra.tam(60, 600) * 60_000 : null,
-              kapatmaNotu: kapali ? 'Onarıldı, test edildi' : null,
+              kapatmaNotu: kapali ? __('Onarıldı, test edildi') : null,
             });
           }
         }

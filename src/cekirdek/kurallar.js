@@ -1,7 +1,8 @@
 // İş kuralları: vardiya, yetki, kontrol uyumu. Saf fonksiyonlar; web, MCP ve testler aynı kodu kullanır.
+import '../../server/i18n.js';
 import { anMs, gunEkle, istanbulGunu } from './zaman.js';
 
-export const RENKLER = { kirmizi: 'Kırmızı etiket (bakım ekibi)', beyaz: 'Beyaz etiket (operatör)' };
+export const RENKLER = { kirmizi: __n('Kırmızı etiket (bakım ekibi)'), beyaz: __n('Beyaz etiket (operatör)') };
 
 /** Bir an hangi vardiyaya düşer? 3. vardiya (00-08) aynı takvim gününün sabahıdır. */
 export function vardiyaBul(ms) {

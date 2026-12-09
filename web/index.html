@@ -10,41 +10,41 @@
   <meta name="description" content="Depo ekipmanı için TPM: QR ile vardiya başı kontrol, kırmızı/beyaz etiket, bakım ekibine iş. Demo veri sentetiktir.">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
-  <script src="ceviri-en.js"></script>
-  <script src="ceviri.js"></script>
+  <script src="i18n-en.js"></script>
+  <script src="i18n.js"></script>
   <script src="app.js" defer></script>
 </head>
 <body>
   <header class="ust">
     <a class="marka" href="#/"><img src="favicon.svg" alt="" width="26" height="26"><span>Nabız</span></a>
     <button type="button" class="dil-dugmesi" id="dil" lang="en" translate="no">English</button>
-    <button type="button" class="kisi-dugme" id="kisi-dugme" aria-haspopup="dialog">Kişi seç</button>
+    <button data-i18n type="button" class="kisi-dugme" id="kisi-dugme" aria-haspopup="dialog">Kişi seç</button>
   </header>
-  <nav class="sekmeler" aria-label="Bölümler">
-    <a href="#/" data-sekme="ekipman">Ekipman</a>
-    <a href="#/etiketler" data-sekme="etiketler">Etiket</a>
-    <a href="#/kayip" data-sekme="kayip">Kayıp</a>
-    <a href="#/bakim" data-sekme="bakim">Bakım</a>
-    <a href="#/ozet" data-sekme="ozet">Özet</a>
+  <nav data-i18n-attr="aria-label" class="sekmeler" aria-label="Bölümler">
+    <a data-i18n href="#/" data-sekme="ekipman">Ekipman</a>
+    <a data-i18n href="#/etiketler" data-sekme="etiketler">Etiket</a>
+    <a data-i18n href="#/kayip" data-sekme="kayip">Kayıp</a>
+    <a data-i18n href="#/bakim" data-sekme="bakim">Bakım</a>
+    <a data-i18n href="#/ozet" data-sekme="ozet">Özet</a>
   </nav>
   <p class="demo-serit gizli" id="demo-serit"></p>
   <p class="bekleyen-serit gizli" id="bekleyen-serit" role="status"></p>
-  <main id="icerik" tabindex="-1"><p class="yukleniyor">Yükleniyor…</p></main>
+  <main id="icerik" tabindex="-1"><p data-i18n class="yukleniyor">Yükleniyor…</p></main>
   <div class="bildirim gizli" id="bildirim" role="status" aria-live="polite"></div>
 
   <dialog id="kisi-penceresi" aria-labelledby="kisi-baslik">
     <form method="dialog" class="pencere">
-      <h2 id="kisi-baslik">Kim olarak çalışıyorsun?</h2>
-      <p class="soluk">Kontrol ve etiket kayıtlarına bu ad yazılır. Kırmızı etiketi yalnız teknisyen ve şef kapatabilir.</p>
+      <h2 data-i18n id="kisi-baslik">Kim olarak çalışıyorsun?</h2>
+      <p data-i18n class="soluk">Kontrol ve etiket kayıtlarına bu ad yazılır. Kırmızı etiketi yalnız teknisyen ve şef kapatabilir.</p>
       <div id="kisi-listesi" class="kisi-listesi"></div>
-      <div class="pencere-alt"><button value="kapat" class="ikincil">Kapat</button></div>
+      <div class="pencere-alt"><button data-i18n value="kapat" class="ikincil">Kapat</button></div>
     </form>
   </dialog>
 
   <footer class="alt">
-    <p>Portföy projesi: <a href="https://ysfdurak.com" rel="noopener">ysfdurak.com</a> · Ekipman ve kişi kaynağı: <a href="https://ariza.ysfdurak.com" rel="noopener">Arıza Defteri</a> · PolyForm Shield 1.0.0 · <a href="https://github.com/ysfdurak/nabiz" rel="noopener">kaynak</a></p>
-    <p><a id="gizlilik-baglanti" href="https://ysfdurak.com/tr/gizlilik/" rel="noopener" hidden>Gizlilik</a></p>
-    <p id="giris-baglanti" class="gizli"><a href="#/giris">Kurum girişi</a></p>
+    <p><span data-i18n>Portföy projesi:</span> <a href="https://ysfdurak.com" rel="noopener">ysfdurak.com</a> <span data-i18n>· Ekipman ve kişi kaynağı:</span> <a href="https://ariza.ysfdurak.com" rel="noopener">Arıza Defteri</a> <span data-i18n>· PolyForm Shield 1.0.0 ·</span> <a href="https://github.com/ysfdurak/nabiz" rel="noopener">kaynak</a></p>
+    <p><a data-i18n id="gizlilik-baglanti" href="https://ysfdurak.com/tr/gizlilik/" rel="noopener" hidden>Gizlilik</a></p>
+    <p id="giris-baglanti" class="gizli"><a data-i18n href="#/giris">Kurum girişi</a></p>
   </footer>
 </body>
 </html>
