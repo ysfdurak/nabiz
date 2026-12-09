@@ -190,6 +190,40 @@ with sync_playwright() as p:
             s.wait_for_timeout(100)
         s.screenshot(path=str(cikti / "qr.png"))
         b.close()
+    # İngilizce sürüm (Aralık 2026): bütün sekmeler, kontrol → etiket akışı, A3; ekranda çevrilmemiş metin kalmamalı
+    # (kaynak denetimi tools/ceviri/ceviri_kontrol.py; burada sunucudan, Arıza Defteri'nden ve Nabız Analiz'den gelen metin)
+    b = t.new_context(viewport={"width": 390, "height": 844}); s = b.new_page()
+    s.on("pageerror", lambda e: hatalar.append(f"en: {e}"))
+    s.goto(adres + "?lang=en")
+    s.wait_for_selector("#kisi-penceresi[open]")
+    s.locator("#kisi-listesi button").filter(has_text="Operator").first.click()
+    s.get_by_role("button", name="Ali Yılmaz").click()
+    s.wait_for_selector(".liste .satir")
+    s.screenshot(path=str(cikti / "ekipman-en.png"))
+    s.goto(adres + "?lang=en#/kontrol/RT-03")
+    s.wait_for_selector(".madde")
+    for i in range(s.locator(".madde").count()):
+        s.locator(".madde").nth(i).get_by_role("button", name="OK").click()
+    s.locator(".madde").nth(1).get_by_role("button", name="Problem").click()
+    s.get_by_role("button", name="Save").click()
+    s.wait_for_selector("text=Check saved, problem found")
+    s.get_by_text("Open red tag").click()
+    s.wait_for_selector("#aciklama")
+    s.fill("#aciklama", "Yağ izi")
+    s.get_by_role("button", name="Open the tag").click()
+    s.wait_for_url("**#/etiket/*")
+    s.wait_for_selector("text=Owner and target")
+    for yol, bekle in [("#/etiketler?durum=acik&renk=&ek=geciken", "h1"), ("#/durus/KV-02", "#tur"), ("#/kayip", ".selale"), ("#/bakim", "svg.beta"),
+                       ("#/a3/RT-MAS", ".a3-bolum"), ("#/ozet", ".kpi"), ("#/olgunluk", ".adimlar"), ("#/qr", ".qr img")]:
+        s.goto(adres + "?lang=en" + yol)
+        s.wait_for_selector(bekle)
+        s.wait_for_timeout(400)
+        if yol == "#/bakim":
+            s.screenshot(path=str(cikti / "analiz-en.png"), full_page=True)
+    eksik = [x for x in s.evaluate("ceviriEksik()") if "Yağ izi" not in x]  # kullanıcının yazdığı metin çevrilmez
+    assert not eksik, f"İngilizce ekranda çevrilmemiş metin: {eksik[:15]}"
+    assert s.locator("#dil").inner_text() == "Türkçe"
+    b.close()
     t.close()
 if hatalar:
     print("\n".join(hatalar)); sys.exit(1)

@@ -1,6 +1,14 @@
 // Anonim kullanım ölçümü ve geri bildirim düğmesi (ortak servis: olcum.ysfdurak.com; kaynak: ysfdurak.com → sunucu/olcum).
 // Yalnız resmî demo adresinde yüklenir: kurum kurulumları dışarıya hiç istek atmaz (çalışan takibi yapılmaz).
 // Gönderilenler: ekran ve işlem adı (ör. "kontrol"), aktif süre, cihaz türü, dil. Ekipman kodu, not, fotoğraf, kişi gönderilmez.
+// Dil düğmesi (ceviri.js + ceviri-en.js): İngilizcedeyken Türkçeye, Türkçedeyken İngilizceye geçer
+const dilDugmesi = document.getElementById('dil');
+if (dilDugmesi) {
+  dilDugmesi.textContent = window.DIL === 'en' ? 'Türkçe' : 'English';
+  dilDugmesi.lang = window.DIL === 'en' ? 'tr' : 'en';
+  dilDugmesi.addEventListener('click', () => window.dilDegistir(window.DIL === 'en' ? 'tr' : 'en'));
+}
+
 const OLCUM_ACIK = location.hostname === 'nabiz.ysfdurak.com';
 if (OLCUM_ACIK) {
   const s = document.createElement('script');

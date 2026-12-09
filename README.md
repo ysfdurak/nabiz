@@ -31,6 +31,17 @@ Ticari olmayan bir portföy projesidir. Arayüz Türkçedir. Demo veri sentetikt
 - **A3 taslağı (V2):** Pareto'daki bir türden tek dokunuşla problem çözme sayfası açılır. Karşı önlemler kural tabanlıdır, kök nedeni ekip yazar.
 - **MCP:** Claude kurum alanını salt okuma araçlarıyla sorgular ("bu vardiya hangi ekipmanın kontrolü eksik?", "en çok duruş yaratan arıza neden sık?").
 
+
+## Dil / Language
+Arayüz Türkçe ve İngilizce: üstteki düğme ya da adreste `?lang=en`. The app is available in English: use the button
+in the header or add `?lang=en` to the address.
+
+Metinler kaynakta Türkçe durur; `web/ceviri-en.js` ve ortak çevirmen `web/ceviri.js` (kaynak ysfdurak.com/araclar/ceviri)
+ekrana giren her metni çevirir: sunucu iletileri, kontrol listesi maddeleri, A3 taslağı, sabah özeti önizlemesi,
+Arıza Defteri'nden gelen ekipman ve arıza adları, Nabız Analiz'in sınıf ve öneri cümleleri. Kişi adları, kodlar ve
+kullanıcının yazdığı açıklamalar çevrilmez. `python3 tools/ceviri/ceviri_kontrol.py` (CI'da) yeni bir metnin
+İngilizcesi yoksa durdurur; tarayıcı duman testi bütün sekmelerde çevrilmemiş metin kalmadığını denetler. API alan adları,
+CSV başlıkları, MCP araç çıktıları ve telefona giden sabah bildirimi Türkçe kalır.
 ## Yapı
 
 ```
