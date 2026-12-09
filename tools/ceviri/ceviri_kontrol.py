@@ -91,6 +91,36 @@ def metinler_js(t):
                 yield re.sub(r'^(?:·\s*|,\s+)', '', satir.strip()).strip()
 
 
+def metinler_py(t):
+    """Python kaynağı: ast ile dize sabitleri ve f-string'ler ({ifade} → {n}); belge dizeleri atlanır."""
+    import ast
+    agac = ast.parse(t)
+    belge = set()
+    for d in ast.walk(agac):
+        if isinstance(d, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and d.body:
+            ilk = d.body[0]
+            if isinstance(ilk, ast.Expr) and isinstance(getattr(ilk, 'value', None), ast.Constant):
+                belge.add(id(ilk.value))
+    ic = set()
+    for d in ast.walk(agac):
+        if isinstance(d, ast.JoinedStr):
+            for v in d.values:
+                ic.add(id(v))
+    for d in ast.walk(agac):
+        if isinstance(d, ast.JoinedStr):
+            n, parca = 0, []
+            for v in d.values:
+                if isinstance(v, ast.Constant):
+                    parca.append(str(v.value))
+                else:
+                    parca.append('{%d}' % n); n += 1
+            for satir in ''.join(parca).split('\n'):
+                yield satir.strip()
+        elif isinstance(d, ast.Constant) and isinstance(d.value, str) and id(d) not in belge and id(d) not in ic:
+            for satir in d.value.split('\n'):
+                yield satir.strip()
+
+
 def metinler_html(t):
     t = re.sub(r'<!--.*?-->', '', t, flags=re.S)
     t = re.sub(r'<(script|style)\b.*?</\1>', '', t, flags=re.S | re.I)
@@ -157,7 +187,7 @@ def tara(kok='.'):
             if 'node_modules' in yol or os.path.isdir(yol):
                 continue
             t = open(yol, encoding='utf-8').read()
-            uret = metinler_html(t) if yol.endswith('.html') else metinler_js(t)
+            uret = metinler_html(t) if yol.endswith('.html') else metinler_py(t) if yol.endswith('.py') else metinler_js(t)
             for s in uret:
                 if arayuz_metni(s, ayar) and s not in anahtar_kirp:
                     bul.setdefault(s, os.path.relpath(yol, kok))

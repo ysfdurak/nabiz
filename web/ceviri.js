@@ -38,8 +38,8 @@
         return '([\\s\\S]+?)';
       });
       // Tembel ve açgözlü iki biçim: "{0} {1}. adımda" hem "Forklift 3" hem "Konveyör hattı 2" için doğru bölünsün
-      desenler.push({ re: new RegExp('^' + kalip + '$'), re2: new RegExp('^' + kalip.split('([\\s\\S]+?)').join('([\\s\\S]+)') + '$'), sira: sira, re3: new RegExp('^' + kalip.split('([\\s\\S]+?)([\\s\\S]+?)').join('(\\S+)([\\s\\S]+?)') + '$'), son: (/\{(\d+)\}[.!?]?$/.exec(k) || [])[1], hedef: v, uzunluk: k.length });
-    } else tam[k] = v;
+      desenler.push({ re: new RegExp('^' + kalip + '$'), re2: new RegExp('^' + kalip.split('([\\s\\S]+?)').join('([\\s\\S]+)') + '$'), sira: sira, re3: new RegExp('^' + kalip.split('([\\s\\S]+?)([\\s\\S]+?)').join('(\\S+)([\\s\\S]+?)') + '$'), son: (/\{(\d+)\}[.!?]?$/.exec(k) || [])[1], alinti: (k.match(/“\{\d+\}”/g) || []).map(function (x) { return x.replace(/\D/g, ''); }), hedef: v, uzunluk: k.length });
+    } else { tam[k] = v; if (k.indexOf('&amp;') !== -1) tam[k.replace(/&amp;/g, '&')] = v.replace(/&amp;/g, '&'); }
   });
   desenler.sort(function (a, b) { return b.uzunluk - a.uzunluk; });
   parcalar.sort(function (a, b) { return b[0].length - a[0].length; });
@@ -59,12 +59,13 @@
         // (yoksa "{0}. {1}" gibi geniş desen eksik çeviriyi gizlerdi)
         var d = {}, uygun = true;
         desenler[i].sira.forEach(function (n, j) {
-          var p = m[j + 1], y = cevirParcali(p.trim());
+          var p = m[j + 1], y = cevirParcali(p.trim()), pb = birimler(p);
           // Türkçe harfli ya da kelime içeren çevrilemeyen parça, ya da cümle sınırı taşıyan parça deseni geçersiz kılar
-          if (y == null && (/[çğıöşüÇĞİÖŞÜ]/.test(p) || /[a-z]{2,}/.test(p.replace(/\b(?:dk|sa|sn|kez)\b/g, ''))) && !dokunma(p.trim())) uygun = false;
+          // “{1}” tırnak içindeki yer tutucu kullanıcının yazdığı metindir: çevrilmeden kalabilir
+          if (y == null && desenler[i].alinti.indexOf(String(n)) === -1 && (/[çğıöşüÇĞİÖŞÜ]/.test(pb) || /[a-z]{2,}/.test(pb.replace(/\b(?:min|h|s)\b/g, ''))) && !dokunma(p.trim())) uygun = false;
           // Cümle sınırı yalnız anahtarın sonundaki yer tutucuda olabilir ("... döngüsü). {4}"); başta ya da ortada ise yanlış bölünmedir
-          if (/[.!?]\s+[A-ZÇĞİÖŞÜ]/.test(p) && String(n) !== desenler[i].son) uygun = false;
-          d[n] = y == null ? birimler(p) : p.replace(p.trim(), y);
+          if (/[.!?]\s+[A-ZÇĞİÖŞÜ]/.test(p) && String(n) !== desenler[i].son && desenler[i].alinti.indexOf(String(n)) === -1) uygun = false;
+          d[n] = y == null ? pb : p.replace(p.trim(), y);
         });
         if (uygun) return doldur(desenler[i].hedef, d);
       }
@@ -78,10 +79,13 @@
   }
   // Çevrilmeyecekler: kodlar (FL-01), kısaltmalar (MTTR), adres/yol, sayı; proje ekleri sözlükteki "@dokunma" desenleri
   var DOKUNMA = [/^[A-Z0-9]+(?:[-_.][A-Z0-9]+)+$/, /^[A-Z]{2,6}:?$/, /^(?:https?:\/\/|\/|[\w-]+\.(?:com|org|net|io)\b)/,
-    /^[\d\s.,:%+\-–×/()]+$/].concat((sozluk['@dokunma'] || []).map(function (d) { return new RegExp(d); }));
+    /^[\d\s.,:%+\-–×/()]+$/, /^[a-z]+(?:_[a-z]+)+$/,
+    /^(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun|Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\b|[\d\s.,:–-])+$/].concat((sozluk['@dokunma'] || []).map(function (d) { return new RegExp(d); }));
   function dokunma(s) { return DOKUNMA.some(function (r) { return r.test(s); }); }
   // Sayıya bağlı Türkçe birimler: 45 dk → 45 min, 2.4 sa → 2.4 h, 3 kez → 3×, %67 → 67%
   function birimler(s) {
+    // Türkçe sayı eki: %23’ü, %42'i, 3'ünde → ekler atılır (İngilizcede yüzde işareti sonra gelir)
+    s = s.replace(/(%\s?\d+(?:[.,]\d+)?|\d+)[’'][a-zçğıöşü]+/g, '$1');
     return s.replace(/(\d)\s?dk\b/g, '$1 min').replace(/(\d)\s?sa\b/g, '$1 h').replace(/(\d)\s?sn\b/g, '$1 s')
       .replace(/(\d+) kez\b/g, '$1×').replace(/%\s?(\d+(?:[.,]\d+)?)/g, '$1%');
   }
@@ -132,10 +136,23 @@
       if (bas != null) return bas + birimler(ek[2]);
     }
     // Virgülle sıralanmış liste ("Serkan Aydın 3, Emre Çelik 1"): her öğe çevrilebiliyorsa
+    if (s.indexOf('; ') !== -1) {
+      var nv = s.replace(/[.]$/, '').split('; ').map(function (x) { return cevirParcali(x); });
+      if (nv.every(function (x) { return x != null; })) return nv.join('; ') + (/[.]$/.test(s) ? '.' : '');
+    }
+    if (s.indexOf(', ') !== -1) {
+      var yv = s.split(', ').map(function (x) { return cevirParcali(x); });
+      if (yv.every(function (x) { return x != null; })) return yv.join(', ');
+    }
     if (s.indexOf(', ') !== -1 || s.indexOf(' ve ') !== -1) {
       var ayr = s.split(/(, | ve )/);
       var oge = ayr.map(function (x, k) { return k % 2 ? (x === ' ve ' ? ' and ' : x) : cevirParcali(x); });
       if (oge.every(function (x) { return x != null; })) return oge.join('');
+    }
+    // Sondaki nokta: "Sipariş dalgası açılmıyor." → anahtar noktasız
+    if (/[^.]\.$/.test(s)) {
+      var nok = cevirParcali(s.slice(0, -1));
+      if (nok != null) return nok + '.';
     }
     // Başta ayırıcı (", 2 türde ...", "; emniyet ..."): ayırıcı korunur, kalanı çevrilir
     var bas2 = /^([,;]\s)(.+)$/.exec(s);
@@ -160,9 +177,10 @@
       if (sonuc) return sonuc.join(' ');
     }
     // "Etiket: değer" (grafik ipucu, özet satırı): iki yan ayrı çevrilir
-    var iki = /^([^:]{1,40}):\s(.+)$/.exec(s);
+    var iki = /^([^:]{1,80}):\s(.+)$/.exec(s);
     if (iki) {
       var sol = cevirParcali(iki[1]), sag = cevirParcali(iki[2]);
+      if (sol == null) { var sol2 = cevirParcali(iki[1] + ':'); if (sol2 != null) sol = sol2.replace(/:$/, ''); }
       if (sol != null && sag != null) return sol + ': ' + sag;
     }
     // "Ad Soyad (Rol)": parantezin içi ve dışı ayrı çevrilir
@@ -170,6 +188,12 @@
     if (par) {
       var dis = cevirParcali(par[1]), ici = cevirParcali(par[2]);
       if (dis != null && ici != null) return dis + ' (' + ici + ')';
+    }
+    // Son çare: kısa metin sözcük sözcük ("11 Kas" → "11 Nov"); her sözcük tam eşleşmeli ya da sayı/kod olmalı
+    var soz = s.split(' ');
+    if (soz.length > 1 && soz.length <= 4) {
+      var ceviri = soz.map(function (w) { return Object.prototype.hasOwnProperty.call(tam, w) ? tam[w] : dokunma(w) ? birimler(w) : null; });
+      if (ceviri.every(function (w) { return w != null; })) return ceviri.join(' ');
     }
     var b = birimler(s);
     if (b !== s && (dokunma(b) || /^[\d\s.,:%+\-–×/()]*(?:min|h|s|×)?[\d\s.,:%+\-–×/()]*(?:min|h|s|×)?$/.test(b))) return b;
