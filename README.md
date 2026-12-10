@@ -36,12 +36,14 @@ Ticari olmayan bir portföy projesidir. Arayüz Türkçedir. Demo veri sentetikt
 Arayüz Türkçe ve İngilizce: üstteki düğme ya da adreste `?lang=en`. The app is available in English: use the button
 in the header or add `?lang=en` to the address.
 
-Metinler kaynakta Türkçe durur; `web/ceviri-en.js` ve ortak çevirmen `web/ceviri.js` (kaynak ysfdurak.com/araclar/ceviri)
-ekrana giren her metni çevirir: sunucu iletileri, kontrol listesi maddeleri, A3 taslağı, sabah özeti önizlemesi,
-Arıza Defteri'nden gelen ekipman ve arıza adları, Nabız Analiz'in sınıf ve öneri cümleleri. Kişi adları, kodlar ve
-kullanıcının yazdığı açıklamalar çevrilmez. `python3 tools/ceviri/ceviri_kontrol.py` (CI'da) yeni bir metnin
-İngilizcesi yoksa durdurur; tarayıcı duman testi bütün sekmelerde çevrilmemiş metin kalmadığını denetler. API alan adları,
-CSV başlıkları, MCP araç çıktıları ve telefona giden sabah bildirimi Türkçe kalır.
+Anahtar tabanlı çeviri (Aralık 2026; ortak kaynak ysfdurak.com/araclar/i18n): her arayüz metni kodda
+`__('Türkçe metin', [değer])` çağrısıdır, İngilizcesi `web/i18n-en.js` kataloğundadır. Sunucu aynı kataloğu kullanır
+(`server/i18n.js`, istek dili `AsyncLocalStorage`, arayüz `X-Dil: en` gönderir); yazma istekleri Türkçe çalışır, kayıt tek
+dilde kalır ve ekranda `__d()` ile çevrilir. Arıza Defteri'nden gelen ekipman ve arıza adları (`veri/ana-veriler.json`) ile
+Nabız Analiz'in sınıf ve öneri cümleleri başka servisin verisidir: `i18n.json` `harici_json` / `harici_metin` ile katalogda
+karşılıkları zorunludur. Kişi adları, kodlar ve kullanıcının yazdığı açıklamalar çevrilmez. `python3 tools/i18n/i18n_kontrol.py`
+(CI) katalogda olmayan iletiyi ve `__()` dışında kalan metni durdurur; tarayıcı duman testi bütün sekmelerde ekranda Türkçe
+kalmadığını denetler. API alan adları, CSV başlıkları, MCP araç çıktıları ve telefona giden sabah bildirimi Türkçe kalır.
 ## Yapı
 
 ```

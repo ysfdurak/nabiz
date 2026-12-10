@@ -5,6 +5,7 @@
 // yalnız müdahale isteyenler: hedefi geçmiş olanlar ve sahibi olmayan kırmızılar. Telefonda bir bakışta okunsun diye
 // en çok 5 satır etiket, 3 satır kişi.
 
+import '../../server/i18n.js';
 const gunAy = (g) => `${g.slice(8, 10)}.${g.slice(5, 7)}`;
 
 /**
@@ -18,32 +19,32 @@ export function sabahOzeti({ gecikenler, sorumsuzKirmizilar, sorumluYuku, gecike
   const baglanti = uygulamaUrl ? `${uygulamaUrl.replace(/\/$/, '')}/#/etiketler?durum=acik&ek=geciken` : null;
   const b = gecikenBakimlar.length;
   if (!n && !s && !b) {
-    return { gonderilecek: false, baslik: `${gunAy(bugun)} sabah özeti`, metin: 'Geciken etiket ve sorumlusuz kırmızı yok.', oncelik: 'default', baglanti };
+    return { gonderilecek: false, baslik: __('{0} sabah özeti', [gunAy(bugun)]), metin: __('Geciken etiket ve sorumlusuz kırmızı yok.'), oncelik: 'default', baglanti };
   }
   const satirlar = [];
   if (n) {
-    satirlar.push(`${n} geciken etiket:`);
+    satirlar.push(__('{0} geciken etiket:', [n]));
     // En çok geciken üstte: hedefi en eski olan
     for (const e of [...gecikenler].sort((a, b) => a.hedef.localeCompare(b.hedef)).slice(0, 5)) {
-      satirlar.push(`• ${e.ekipman} ${e.aciklama.slice(0, 50)} · ${e.sorumluAd ?? 'sorumlu yok'} · ${e.gecikmeGun} gün`);
+      satirlar.push(__('• {0} {1} · {2} · {3} gün', [e.ekipman, e.aciklama.slice(0, 50), e.sorumluAd ?? __('sorumlu yok'), e.gecikmeGun]));
     }
-    if (n > 5) satirlar.push(`• … ve ${n - 5} etiket daha`);
+    if (n > 5) satirlar.push(__('• … ve {0} etiket daha', [n - 5]));
   }
   if (s) {
     if (satirlar.length) satirlar.push('');
-    satirlar.push(`${s} kırmızı etiketin sorumlusu yok: ${sorumsuzKirmizilar.slice(0, 5).map((e) => e.ekipman).join(', ')}${s > 5 ? ' …' : ''}`);
+    satirlar.push(__('{0} kırmızı etiketin sorumlusu yok: {1}{2}', [s, sorumsuzKirmizilar.slice(0, 5).map((e) => e.ekipman).join(', '), s > 5 ? ' …' : '']));
   }
   if (b) {
     if (satirlar.length) satirlar.push('');
-    satirlar.push(`${b} planlı bakım gecikti: ${gecikenBakimlar.slice(0, 5).map((x) => `${x.kod} (${x.gecikmeGun} gün)`).join(', ')}${b > 5 ? ' …' : ''}`);
+    satirlar.push(__('{0} planlı bakım gecikti: {1}{2}', [b, gecikenBakimlar.slice(0, 5).map((x) => __('{0} ({1} gün)', [x.kod, x.gecikmeGun])).join(', '), b > 5 ? ' …' : '']));
   }
   const yuk = sorumluYuku.filter((x) => x.geciken).slice(0, 3);
   if (yuk.length) {
     satirlar.push('');
-    satirlar.push(`Gecikme kimde: ${yuk.map((x) => `${x.ad} (${x.geciken})`).join(', ')}`);
+    satirlar.push(__('Gecikme kimde: {0}', [yuk.map((x) => `${x.ad} (${x.geciken})`).join(', ')]));
   }
   // Ekipmanı duran ve gecikmiş bir etiket varsa acil
   const acil = gecikenler.some((e) => e.durus);
-  const baslik = `${gunAy(bugun)} sabah özeti: ${[n ? `${n} geciken etiket` : '', b ? `${b} geciken bakım` : '', !n && !b && s ? `${s} sorumlusuz kırmızı` : ''].filter(Boolean).join(', ')}`;
+  const baslik = __('{0} sabah özeti: {1}', [gunAy(bugun), [n ? __('{0} geciken etiket', [n]) : '', b ? __('{0} geciken bakım', [b]) : '', !n && !b && s ? __('{0} sorumlusuz kırmızı', [s]) : ''].filter(Boolean).join(', ')]);
   return { gonderilecek: true, baslik, metin: satirlar.join('\n'), oncelik: acil ? 'high' : 'default', baglanti };
 }

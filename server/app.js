@@ -1,5 +1,6 @@
 // HTTP katmanı: alan (kum) çözümleme, giriş, /v1 API, fotoğraf, QR, MCP ve arayüz dosyaları.
 // Kural içermez: kimin hangi alanda çalıştığını belirler, isteği servise iletir, hatayı HTTP'ye çevirir.
+import { dilleCalistir } from './i18n.js';
 import { createHash, randomBytes, randomInt, scryptSync, timingSafeEqual } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { extname, join } from 'node:path';
@@ -25,7 +26,7 @@ export const pinOzeti = (kisi, pin, tuz) => scryptSync(`${kisi}:${pin}`, tuz, 32
 export const pinUret = () => String(randomInt(0, 1_000_000)).padStart(6, '0');
 /** Bir kişiye PIN tanımlar (sunucu komutu ve şef ekranı aynı fonksiyonu kullanır). */
 export function pinTanimla(store, kisi, pin = pinUret(), zaman = Date.now()) {
-  if (!PIN_BICIMI.test(pin)) throw new KuralHatasi('PIN 6-8 rakam olmalı.');
+  if (!PIN_BICIMI.test(pin)) throw new KuralHatasi(__('PIN 6-8 rakam olmalı.'));
   const tuz = randomBytes(16).toString('hex');
   store.pinYaz(kisi, tuz, pinOzeti(kisi, pin, tuz), zaman);
   store.oturumlariKapat(kisi); // eski PIN'le açılmış oturumlar kapanır
@@ -126,13 +127,13 @@ export function createApp({ config, store, ana, ariza, analiz, log = () => {}, s
     return new Promise((resolve, reject) => {
       if (Number(req.headers['content-length'] || 0) > sinir) {
         req.resume();
-        return reject(new KuralHatasi('İstek çok büyük.', { durum: 413 }));
+        return reject(new KuralHatasi(__('İstek çok büyük.'), { durum: 413 }));
       }
       let boyut = 0;
       const parcalar = [];
       req.on('data', (p) => {
         boyut += p.length;
-        if (boyut > sinir) { reject(new KuralHatasi('İstek çok büyük.', { durum: 413 })); req.destroy(); } else parcalar.push(p);
+        if (boyut > sinir) { reject(new KuralHatasi(__('İstek çok büyük.'), { durum: 413 })); req.destroy(); } else parcalar.push(p);
       });
       req.on('end', () => resolve(Buffer.concat(parcalar)));
       req.on('error', reject);
@@ -145,7 +146,7 @@ export function createApp({ config, store, ana, ariza, analiz, log = () => {}, s
       if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error();
       return v;
     } catch {
-      throw new KuralHatasi('İstek gövdesi geçerli JSON nesnesi olmalı.');
+      throw new KuralHatasi(__('İstek gövdesi geçerli JSON nesnesi olmalı.'));
     }
   }
 
@@ -160,17 +161,17 @@ export function createApp({ config, store, ana, ariza, analiz, log = () => {}, s
   function alan(req, res, { olustur = false } = {}) {
     const c = cerezler(req);
     if (oturum(req)) return 'ana';
-    if (config.mod === 'kurum') throw new KuralHatasi('Giriş gerekli.', { durum: 401, kod: 'giris', girisModu: config.girisModu });
+    if (config.mod === 'kurum') throw new KuralHatasi(__('Giriş gerekli.'), { durum: 401, kod: 'giris', girisModu: config.girisModu });
     const mevcut = c[ALAN_CEREZI];
     if (mevcut && /^[A-Za-z0-9_-]{24}$/.test(mevcut) && store.kumVar(mevcut)) {
       store.kumDokun(mevcut, simdi());
       return mevcut;
     }
-    if (!olustur) throw new KuralHatasi('Deneme alanın bulunamadı; sayfayı yenile.', { durum: 401, kod: 'alan_yok' });
-    if (store.kumSayisi() >= config.demoAzamiAlan) throw new KuralHatasi('Şu an çok sayıda deneme alanı açık. Biraz sonra yeniden dene.', { durum: 503, kod: 'dolu' });
+    if (!olustur) throw new KuralHatasi(__('Deneme alanın bulunamadı; sayfayı yenile.'), { durum: 401, kod: 'alan_yok' });
+    if (store.kumSayisi() >= config.demoAzamiAlan) throw new KuralHatasi(__('Şu an çok sayıda deneme alanı açık. Biraz sonra yeniden dene.'), { durum: 503, kod: 'dolu' });
     const ip = ipOzeti(req);
     // Yük testinde her alan ayrı sayılır (IP başına günlük alan sınırı ölçümü bozmasın); toplam alan sınırı yine geçerli.
-    if (!testIstekleri.has(req) && !store.hakDus(istanbulGunu(simdi()), `ip:${ip}`, config.ipGunlukAlan)) throw new KuralHatasi('Bugün bu bağlantıdan çok sayıda deneme alanı açıldı. Yarın yeniden dene.', { durum: 429, kod: 'sinir' });
+    if (!testIstekleri.has(req) && !store.hakDus(istanbulGunu(simdi()), `ip:${ip}`, config.ipGunlukAlan)) throw new KuralHatasi(__('Bugün bu bağlantıdan çok sayıda deneme alanı açıldı. Yarın yeniden dene.'), { durum: 429, kod: 'sinir' });
     const id = store.kumOlustur(ip, simdi());
     store.ornekYukle(id, ornekUret());
     cerezYaz(res, ALAN_CEREZI, id, config.demoSaat * 3600);
@@ -183,20 +184,20 @@ export function createApp({ config, store, ana, ariza, analiz, log = () => {}, s
 
   async function giris(req, res) {
     // IP başına ve kişi başına yalnız yanlış denemeler sayılır (yukarıdaki hataDolu/hataSay); yük testinde de geçerli.
-    if (!girisVar) throw new KuralHatasi('Bu kurulumda giriş tanımlı değil.', { durum: 404, kod: 'yok' });
+    if (!girisVar) throw new KuralHatasi(__('Bu kurulumda giriş tanımlı değil.'), { durum: 404, kod: 'yok' });
     const ipAnahtar = `giris:${ipOzeti(req)}`;
-    if (hataDolu(ipAnahtar, GIRIS_IP_HATA, GIRIS_PENCERE)) throw new KuralHatasi('Bu ağdan çok fazla yanlış deneme yapıldı. 15 dakika sonra yeniden dene.', { durum: 429, kod: 'sinir' });
+    if (hataDolu(ipAnahtar, GIRIS_IP_HATA, GIRIS_PENCERE)) throw new KuralHatasi(__('Bu ağdan çok fazla yanlış deneme yapıldı. 15 dakika sonra yeniden dene.'), { durum: 429, kod: 'sinir' });
     const g = await jsonOku(req);
     if (kisiGirisi) {
       // Kişi kodu + PIN. Kişi başına da sınır: aynı kişiye farklı cihazlardan tahmin yapılamasın.
       const kod = typeof g.kisi === 'string' ? g.kisi : '';
-      if (hataDolu(`giris-kisi:${kod}`, GIRIS_KISI_HATA, GIRIS_PENCERE)) throw new KuralHatasi('Bu kişi için çok fazla deneme. 15 dakika sonra yeniden dene ya da şefinden PIN’ini yenilemesini iste.', { durum: 429, kod: 'sinir' });
+      if (hataDolu(`giris-kisi:${kod}`, GIRIS_KISI_HATA, GIRIS_PENCERE)) throw new KuralHatasi(__('Bu kişi için çok fazla deneme. 15 dakika sonra yeniden dene ya da şefinden PIN’ini yenilemesini iste.'), { durum: 429, kod: 'sinir' });
       const kisi = ana().kisiler.find((k) => k.kod === kod);
       const kayit = kisi ? store.pinOku(kisi.kod) : null;
       const dogru = !!kayit && typeof g.pin === 'string' && PIN_BICIMI.test(g.pin)
         && timingSafeEqual(Buffer.from(pinOzeti(kisi.kod, g.pin, kayit.tuz), 'hex'), Buffer.from(kayit.ozet, 'hex'));
       if (!dogru) { hataSay(ipAnahtar, GIRIS_PENCERE); hataSay(`giris-kisi:${kod}`, GIRIS_PENCERE); }
-      if (!dogru) throw new KuralHatasi(kisi && !kayit ? 'Bu kişiye henüz PIN tanımlanmamış; şefine başvur.' : 'Kişi ya da PIN yanlış.', { durum: 401, kod: 'sifre' });
+      if (!dogru) throw new KuralHatasi(kisi && !kayit ? __('Bu kişiye henüz PIN tanımlanmamış; şefine başvur.') : __('Kişi ya da PIN yanlış.'), { durum: 401, kod: 'sifre' });
       const anahtar = randomBytes(32).toString('base64url');
       store.oturumEkle(ozet(anahtar).toString('hex'), simdi() + config.oturumSaat * 3600e3, kisi.kod);
       cerezYaz(res, OTURUM_CEREZI, anahtar, config.oturumSaat * 3600);
@@ -205,7 +206,7 @@ export function createApp({ config, store, ana, ariza, analiz, log = () => {}, s
       return { tamam: true, kisi: kisi.kod };
     }
     const dogru = typeof g.sifre === 'string' && timingSafeEqual(ozet(g.sifre), sifreOzeti);
-    if (!dogru) { hataSay(ipAnahtar, GIRIS_PENCERE); throw new KuralHatasi('Şifre yanlış.', { durum: 401, kod: 'sifre' }); }
+    if (!dogru) { hataSay(ipAnahtar, GIRIS_PENCERE); throw new KuralHatasi(__('Şifre yanlış.'), { durum: 401, kod: 'sifre' }); }
     const anahtar = randomBytes(32).toString('base64url');
     store.oturumEkle(ozet(anahtar).toString('hex'), simdi() + config.oturumSaat * 3600e3);
     cerezYaz(res, OTURUM_CEREZI, anahtar, config.oturumSaat * 3600);
@@ -225,11 +226,11 @@ export function createApp({ config, store, ana, ariza, analiz, log = () => {}, s
     const yazma = req.method === 'POST';
     if (yazma) {
       const origin = req.headers.origin;
-      if (origin && origin !== appOrigin) return json(res, 403, { hata: 'İstek kaynağı reddedildi.' });
+      if (origin && origin !== appOrigin) return json(res, 403, { hata: __('İstek kaynağı reddedildi.') });
       const sfs = req.headers['sec-fetch-site'];
-      if (sfs && !['same-origin', 'none'].includes(sfs)) return json(res, 403, { hata: 'İstek kaynağı reddedildi.' });
+      if (sfs && !['same-origin', 'none'].includes(sfs)) return json(res, 403, { hata: __('İstek kaynağı reddedildi.') });
     } else if (req.method !== 'GET' && req.method !== 'HEAD') {
-      return json(res, 405, { hata: 'Yöntem desteklenmiyor.' });
+      return json(res, 405, { hata: __('Yöntem desteklenmiyor.') });
     }
 
     if (path === '/v1/giris' && yazma) return json(res, 200, await giris(req, res));
@@ -243,7 +244,7 @@ export function createApp({ config, store, ana, ariza, analiz, log = () => {}, s
     const qr = /^\/v1\/qr\/([A-Z]{2}-\d{2})\.svg$/.exec(path);
     if (qr && !yazma) {
       const e = ana().ekipmanlar.find((x) => x.kod === qr[1]);
-      if (!e) return json(res, 404, { hata: 'Ekipman bulunamadı.' });
+      if (!e) return json(res, 404, { hata: __('Ekipman bulunamadı.') });
       const svg = await QRCode.toString(`${config.appUrl}#/e/${e.kod}`, { type: 'svg', errorCorrectionLevel: 'M', margin: 1 });
       res.statusCode = 200;
       res.setHeader('Content-Type', 'image/svg+xml');
@@ -255,14 +256,14 @@ export function createApp({ config, store, ana, ariza, analiz, log = () => {}, s
     const kum = alan(req, res, { olustur: path === '/v1/baslangic' });
     // GIRIS=kisi: kurum alanında her yazma oturumdaki kişiye bağlanır (GH-011).
     const aktor = kum === 'ana' && kisiGirisi ? ana().kisiler.find((k) => k.kod === oturum(req)?.kisi) ?? null : null;
-    if (kum === 'ana' && kisiGirisi && !aktor) throw new KuralHatasi('Oturumdaki kişi artık listede yok; yeniden giriş yap.', { durum: 401, kod: 'giris' });
+    if (kum === 'ana' && kisiGirisi && !aktor) throw new KuralHatasi(__('Oturumdaki kişi artık listede yok; yeniden giriş yap.'), { durum: 401, kod: 'giris' });
     const sefMi = aktor?.rol === 'sef';
     /** Gövdedeki kişiyi oturumdaki kişiyle bağlar; başkası adına kayıt yalnız şef vekaletiyle ve izle. */
     async function govde() {
       const g = await jsonOku(req);
       if (!aktor) return g;
       if (g.kisi == null || g.kisi === aktor.kod) g.kisi = aktor.kod;
-      else if (!sefMi) throw new KuralHatasi('Başkası adına kayıt açamazsın; kendi adınla giriş yaptın. (Vekaleten kayıt yalnız şef içindir.)', { durum: 403, kod: 'yetki' });
+      else if (!sefMi) throw new KuralHatasi(__('Başkası adına kayıt açamazsın; kendi adınla giriş yaptın. (Vekaleten kayıt yalnız şef içindir.)'), { durum: 403, kod: 'yetki' });
       store.izEkle(simdi(), aktor.kod, g.kisi === aktor.kod ? null : g.kisi, path, null);
       return g;
     }
@@ -270,16 +271,16 @@ export function createApp({ config, store, ana, ariza, analiz, log = () => {}, s
     if (path === '/v1/baslangic' && !yazma) return json(res, 200, { ...servis.baslangic(kum), girisVar, girisModu: config.girisModu, oturumKisi: aktor?.kod ?? null, mod: config.mod });
     // Şef: PIN tanımlama/yenileme ve işlem izi (yalnız GIRIS=kisi).
     if (path === '/v1/pin' || path === '/v1/iz') {
-      if (!aktor || !sefMi) return json(res, 403, { hata: 'Bu ekran yalnız şef içindir.' });
+      if (!aktor || !sefMi) return json(res, 403, { hata: __('Bu ekran yalnız şef içindir.') });
       if (path === '/v1/iz' && !yazma) return json(res, 200, { iz: store.izListe(200) });
       if (path === '/v1/pin' && !yazma) return json(res, 200, { kisiler: store.pinliKisiler() });
       if (path === '/v1/pin' && yazma) {
         const g = await jsonOku(req);
         const hedef = ana().kisiler.find((k) => k.kod === g.kisi);
-        if (!hedef) throw new KuralHatasi('Kişi tanınmıyor.');
+        if (!hedef) throw new KuralHatasi(__('Kişi tanınmıyor.'));
         const pin = pinTanimla(store, hedef.kod, g.pin ?? undefined, simdi());
         store.izEkle(simdi(), aktor.kod, hedef.kod, 'pin', null);
-        return json(res, 200, { kisi: hedef.kod, pin, not: 'PIN yalnız şimdi gösterilir; kişiye elden ilet.' });
+        return json(res, 200, { kisi: hedef.kod, pin, not: __('PIN yalnız şimdi gösterilir; kişiye elden ilet.') });
       }
     }
     if (path === '/v1/ekipman' && !yazma) return json(res, 200, servis.ekipmanlar(kum));
@@ -318,7 +319,7 @@ export function createApp({ config, store, ana, ariza, analiz, log = () => {}, s
       if (alt === '/kapat' && yazma) return json(res, 200, servis.etiketKapat(kum, id, await govde()));
       if (alt === '/ata' && yazma) return json(res, 200, servis.etiketAta(kum, id, await govde()));
       if (alt === '/foto' && yazma) {
-        if (!/^image\/jpeg$/i.test(String(req.headers['content-type'] || ''))) throw new KuralHatasi('Fotoğraf image/jpeg olarak gönderilmeli.', { durum: 415 });
+        if (!/^image\/jpeg$/i.test(String(req.headers['content-type'] || ''))) throw new KuralHatasi(__('Fotoğraf image/jpeg olarak gönderilmeli.'), { durum: 415 });
         if (aktor) store.izEkle(simdi(), aktor.kod, null, path, id);
         return json(res, 201, servis.fotoKaydet(kum, id, await govdeOku(req, FOTO_SINIRI)));
       }
@@ -332,7 +333,7 @@ export function createApp({ config, store, ana, ariza, analiz, log = () => {}, s
         return res.end(req.method === 'HEAD' ? undefined : veri);
       }
     }
-    return json(res, 404, { hata: 'Bulunamadı.' });
+    return json(res, 404, { hata: __('Bulunamadı.') });
   }
 
   async function handle(req, res) {
@@ -342,7 +343,7 @@ export function createApp({ config, store, ana, ariza, analiz, log = () => {}, s
       url = new URL(req.url, 'http://x');
       decodeURIComponent(url.pathname);
     } catch {
-      return json(res, 400, { hata: 'Geçersiz adres.' });
+      return json(res, 400, { hata: __('Geçersiz adres.') });
     }
     const path = url.pathname;
     try {
@@ -356,18 +357,18 @@ export function createApp({ config, store, ana, ariza, analiz, log = () => {}, s
       const sinirAnahtari = oturumAcik ? `istek:oturum:${ozet(oturumCerezi).toString('base64url').slice(0, 22)}` : `istek:${ipOzeti(req)}`;
       if (!sinirla(sinirAnahtari, config.dakikalikIstek, 60_000, req)) {
         res.setHeader('Retry-After', '60');
-        return json(res, 429, { hata: 'Çok hızlı istek gönderiyorsun. Bir dakika sonra tekrar dene.' });
+        return json(res, 429, { hata: __('Çok hızlı istek gönderiyorsun. Bir dakika sonra tekrar dene.') });
       }
       if (path === '/mcp' || path.startsWith('/mcp/')) {
-        if (!mcp) return json(res, 404, { hata: 'MCP kapısı bu kurulumda kapalı.' });
-        if (!mcpYetkili(req, path)) return json(res, 401, { hata: 'Geçerli bir MCP erişim anahtarı gerekli.' });
-        if (req.method !== 'POST') { res.setHeader('Allow', 'POST'); return json(res, 405, { hata: 'Yöntem desteklenmiyor.' }); }
+        if (!mcp) return json(res, 404, { hata: __('MCP kapısı bu kurulumda kapalı.') });
+        if (!mcpYetkili(req, path)) return json(res, 401, { hata: __('Geçerli bir MCP erişim anahtarı gerekli.') });
+        if (req.method !== 'POST') { res.setHeader('Allow', 'POST'); return json(res, 405, { hata: __('Yöntem desteklenmiyor.') }); }
         return await mcp.handle(req, res, await jsonOku(req));
       }
       if (path.startsWith('/v1/')) return await v1(req, res, path, Object.fromEntries(url.searchParams));
-      if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { hata: 'Yöntem desteklenmiyor.' });
+      if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { hata: __('Yöntem desteklenmiyor.') });
       const dosya = dosyalar.get(path === '/' ? '/index.html' : path);
-      if (!dosya) return json(res, 404, { hata: 'Bulunamadı.' });
+      if (!dosya) return json(res, 404, { hata: __('Bulunamadı.') });
       res.statusCode = 200;
       res.setHeader('Content-Type', dosya.tur);
       res.setHeader('Cache-Control', dosya.tur.startsWith('text/html') ? 'no-cache' : 'public, max-age=300');
@@ -376,7 +377,7 @@ export function createApp({ config, store, ana, ariza, analiz, log = () => {}, s
       if (res.headersSent) return res.end();
       if (err instanceof KuralHatasi) return json(res, err.durum, { hata: err.message, kod: err.kod, ...(err.girisModu ? { girisModu: err.girisModu } : {}) });
       log(`Beklenmeyen hata: ${err?.stack || err}`);
-      return json(res, 500, { hata: 'İstek işlenemedi.' });
+      return json(res, 500, { hata: __('İstek işlenemedi.') });
     }
   }
 
@@ -391,5 +392,6 @@ export function createApp({ config, store, ana, ariza, analiz, log = () => {}, s
     for (const [k, v] of hatalar) if (an - v.bas > v.sure) hatalar.delete(k);
   }
 
-  return { handle, bakim, servis, ornekKaynagi: (fn) => { ornekUret = fn; } };
+  // İstek dili: arayüz İngilizcede X-Dil: en gönderir; yazma isteği Türkçe çalışır (kayıt tek dilde, ekranda __d())
+  return { handle: (req, res) => dilleCalistir(req, () => handle(req, res)), bakim, servis, ornekKaynagi: (fn) => { ornekUret = fn; } };
 }
