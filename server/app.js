@@ -360,7 +360,11 @@ export function createApp({ config, store, ana, ariza, analiz, log = () => {}, s
       const oturumCerezi = cerezler(req)[OTURUM_CEREZI];
       const oturumAcik = !!oturumCerezi && /^[A-Za-z0-9_-]{43}$/.test(oturumCerezi) && !!oturum(req);
       const sinirAnahtari = oturumAcik ? `istek:oturum:${ozet(oturumCerezi).toString('base64url').slice(0, 22)}` : `istek:${ipOzeti(req)}`;
-      if (!sinirla(sinirAnahtari, config.dakikalikIstek, 60_000, req)) {
+      // Bellekten sunulan arayüz dosyaları (index.html, app.js, geri-bildirim.js…) istek sınırına girmez: ucuzdur ve her
+      // sayfa açılışında birkaç tane birden gelir; sınır API'yi korur. 15 Aralık 2026: geri-bildirim.js eklenince sayfa
+      // başına bir istek arttı, 90/dk sınırına yakın çalışan duman testi /v1 isteklerinde 429 aldı.
+      const statikDosya = (req.method === 'GET' || req.method === 'HEAD') && dosyalar.has(path === '/' ? '/index.html' : path);
+      if (!statikDosya && !sinirla(sinirAnahtari, config.dakikalikIstek, 60_000, req)) {
         res.setHeader('Retry-After', '60');
         return json(res, 429, { hata: __('Çok hızlı istek gönderiyorsun. Bir dakika sonra tekrar dene.') });
       }

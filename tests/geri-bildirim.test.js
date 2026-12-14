@@ -47,3 +47,18 @@ test('istemci: ölçüm yalnız resmî adreste, değilse şablon yüklenir', () 
   const app = readFileSync(new URL('../web/app.js', import.meta.url), 'utf8');
   assert.match(app, /\} else \{\n(?:  \/\/[^\n]*\n)+  const g = document\.createElement\('script'\);\n  g\.src = '\/geri-bildirim\.js';/);
 });
+
+test('arayüz dosyaları istek sınırına girmez, API girer (sayfa başına bir dosya daha: geri-bildirim.js)', async () => {
+  const yollar = [...Array(8).fill('/geri-bildirim.js'), ...Array(8).fill('/'), ...Array(8).fill('/v1/baslangic')];
+  const config = loadConfig({ DATA_DIR: mkdtempSync(join(tmpdir(), 'nabiz-gb-')), APP_URL: 'http://127.0.0.1/', MOD: 'kurum', GIRIS: 'kisi', DAKIKALIK_ISTEK: '5' });
+  const store = openStore(join(config.dataDir, 'n.db'));
+  const app = createApp({ config, store, ana: () => ({}), ariza: {}, simdi: () => Date.now() });
+  const srv = createServer(app.handle);
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  try {
+    const durumlar = [];
+    for (const y of yollar) durumlar.push((await fetch(`http://127.0.0.1:${srv.address().port}${y}`)).status);
+    assert.deepEqual(durumlar.slice(0, 16), Array(16).fill(200));
+    assert.ok(durumlar.slice(16).includes(429), 'API isteği sınıra girmeli');
+  } finally { srv.close(); }
+});
