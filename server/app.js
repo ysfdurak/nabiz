@@ -56,6 +56,11 @@ export function createApp({ config, store, ana, ariza, analiz, log = () => {}, s
   for (const ad of readdirSync(config.webDir)) {
     if (TURLER[extname(ad)]) dosyalar.set('/' + ad, { tur: TURLER[extname(ad)], icerik: readFileSync(join(config.webDir, ad)) });
   }
+  // Kurum geri bildirimi (ysfdurak.com/sablonlar/geri-bildirim): index.html'deki <meta name="geri-bildirim"> etiketine
+  // NABIZ_GERI_BILDIRIM_ADRES (data-adres: GitHub ve geliştirici adresi gizlenir) ya da NABIZ_GERI_BILDIRIM=kapali (data-kapali)
+  // yazılır. Kurum hazır imajı kullandığı için ayar dosyadan değil ortamdan gelir.
+  const anaSayfa = dosyalar.get('/index.html');
+  if (anaSayfa) anaSayfa.icerik = Buffer.from(geriBildirimMeta(anaSayfa.icerik.toString('utf8'), config.geriBildirim));
 
   const ipOzeti = (req) => ozet(tuz + gercekIp(req)).toString('base64url').slice(0, 22);
   // Geçici yük testi anahtarı (YUK_TESTI_ANAHTARI): yalnız tanımlıyken ve X-Yuk-Testi başlığı tutuyorsa istek
@@ -355,7 +360,11 @@ export function createApp({ config, store, ana, ariza, analiz, log = () => {}, s
       const oturumCerezi = cerezler(req)[OTURUM_CEREZI];
       const oturumAcik = !!oturumCerezi && /^[A-Za-z0-9_-]{43}$/.test(oturumCerezi) && !!oturum(req);
       const sinirAnahtari = oturumAcik ? `istek:oturum:${ozet(oturumCerezi).toString('base64url').slice(0, 22)}` : `istek:${ipOzeti(req)}`;
-      if (!sinirla(sinirAnahtari, config.dakikalikIstek, 60_000, req)) {
+      // Bellekten sunulan arayüz dosyaları (index.html, app.js, geri-bildirim.js…) istek sınırına girmez: ucuzdur ve her
+      // sayfa açılışında birkaç tane birden gelir; sınır API'yi korur. 15 Aralık 2026: geri-bildirim.js eklenince sayfa
+      // başına bir istek arttı, 90/dk sınırına yakın çalışan duman testi /v1 isteklerinde 429 aldı.
+      const statikDosya = (req.method === 'GET' || req.method === 'HEAD') && dosyalar.has(path === '/' ? '/index.html' : path);
+      if (!statikDosya && !sinirla(sinirAnahtari, config.dakikalikIstek, 60_000, req)) {
         res.setHeader('Retry-After', '60');
         return json(res, 429, { hata: __('Çok hızlı istek gönderiyorsun. Bir dakika sonra tekrar dene.') });
       }
@@ -394,4 +403,10 @@ export function createApp({ config, store, ana, ariza, analiz, log = () => {}, s
 
   // İstek dili: arayüz İngilizcede X-Dil: en gönderir; yazma isteği Türkçe çalışır (kayıt tek dilde, ekranda __d())
   return { handle: (req, res) => dilleCalistir(req, () => handle(req, res)), bakim, servis, ornekKaynagi: (fn) => { ornekUret = fn; } };
+}
+
+/** <meta name="geri-bildirim"> etiketine kurum ayarını ekler; adres yalnız [A-Za-z0-9.@_+-] (config.js süzer). */
+export function geriBildirimMeta(html, gb = {}) {
+  const ek = gb.kapali ? ' data-kapali' : gb.adres ? ` data-adres="${String(gb.adres).replace(/[^A-Za-z0-9.@_+-]/g, '')}"` : '';
+  return ek ? html.replace(/(<meta name="geri-bildirim"[^>]*?)>/, `$1${ek}>`) : html;
 }

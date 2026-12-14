@@ -17,6 +17,14 @@ if (OLCUM_ACIK) {
   s.dataset.proje = 'nabiz';
   s.dataset.renk = '#1f3a5f';
   document.head.appendChild(s);
+} else {
+  // Resmî demo dışında (kurum kurulumu, yerel kopya) ortak ölçüm yüklenmez; yerine ağ isteği göndermeyen
+  // "Geri bildirim ver" düğmesi gelir (ysfdurak.com/sablonlar/geri-bildirim). Ayarı index.html'deki
+  // <meta name="geri-bildirim">; kurum adresi ve kapatma sunucuda NABIZ_GERI_BILDIRIM_ADRES / NABIZ_GERI_BILDIRIM=kapali.
+  const g = document.createElement('script');
+  g.src = '/geri-bildirim.js';
+  g.defer = true;
+  document.head.appendChild(g);
 }
 function olc(tur, ad) {
   if (!OLCUM_ACIK) return;
