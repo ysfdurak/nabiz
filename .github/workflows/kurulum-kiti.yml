@@ -13,5 +13,6 @@ jobs:
     with:
       ad: "Nabız"
       duman_ortami: |
-        DEMO_MODE=false
+        MOD=kurum
+        GIRIS=kisi
         APP_URL=https://nabiz.kurum.test/
