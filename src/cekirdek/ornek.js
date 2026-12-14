@@ -5,7 +5,7 @@ import '../../server/i18n.js';
 import { listeBul } from './kontrol-listeleri.js';
 import { uretec } from './rastgele.js';
 import { gunEkle, haftaGunu, istanbulGunu } from './zaman.js';
-import { vardiyaBasi, varsayilanHedef } from './kurallar.js';
+import { geciktiMi, vardiyaBasi, varsayilanHedef } from './kurallar.js';
 
 const ACIKLAMALAR = {
   hidrolik: [__n('Sol silindirin altında yağ damlası var'), __n('Zeminde avuç kadar yağ lekesi'), __n('Kaldırırken hortumdan sızıntı')],
@@ -102,6 +102,15 @@ export function ornekGecmis(ana, simdi, gunSayisi = 7) {
         }
       }
     }
+  }
+  // Hikâyenin sözü "gecikenler Murat Kaya'da birikir" her gün tutsun: rastgele kapanışlar bazı günler hiç geciken
+  // bırakmıyordu (14 Aralık 2026: duman testi ve "Geciken" süzgeci boş kaldı). O gün geciken yoksa, hedefi geçmiş en yeni
+  // kapalı sorter kırmızısı açık kalmış sayılır. Seçim tarihe bağlı ve kararlı; başka hiçbir kayıt değişmez.
+  if (!etiketler.some((e) => geciktiMi(e, bugun))) {
+    const aday = etiketler
+      .filter((e) => e.renk === 'kirmizi' && e.sorumlu === 'K-MKAYA' && e.durum === 'kapali' && e.hedef && e.hedef < bugun)
+      .sort((x, y) => y.olusturma - x.olusturma)[0];
+    if (aday) Object.assign(aday, { durum: 'acik', kapatan: null, kapanis: null, kapatmaNotu: null });
   }
   return { kontroller, etiketler };
 }
