@@ -56,6 +56,8 @@ export function loadConfig(env = process.env) {
     dataDir,
     dbFile: join(dataDir, 'nabiz.db'),
     webDir: join(kok, 'web'),
+    // Kurum kurulumunda "Geri bildirim ver" (ağ isteği yok): kurumun adresine yönlendirir ya da kapatır (.env.example).
+    geriBildirim: { adres: String(env.NABIZ_GERI_BILDIRIM_ADRES || '').trim().replace(/[^A-Za-z0-9.@_+-]/g, ''), kapali: env.NABIZ_GERI_BILDIRIM === 'kapali' },
     mod,
     girisModu,
     siteSifresi,
