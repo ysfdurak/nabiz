@@ -3,8 +3,8 @@
 // İkili yapı:  çekirdek (src/cekirdek: kontrol listeleri, kurallar) + servis (server/servis.js)
 //                ├─ web kapısı: /v1   (telefon arayüzü)
 //                └─ MCP kapısı: /mcp  (Claude) — yazma yok: etiket açma/kapama sahadaki kişinin işi
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import { McpServer } from '@modelcontextprotocol/server';
+import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node';
 import { z } from 'zod';
 import { KuralHatasi } from './servis.js';
 
@@ -64,7 +64,7 @@ export function createMcpHandler({ servis, log = () => {} }) {
   function buildServer() {
     const server = new McpServer({ name: 'nabiz', version: '0.1.0' }, { instructions: TALIMAT });
     for (const [name, description, inputSchema, calistir] of ARACLAR) {
-      server.registerTool(name, { description, inputSchema, annotations: OKUMA }, async (args) => {
+      server.registerTool(name, { description, inputSchema: z.object(inputSchema), annotations: OKUMA }, async (args) => {
         try {
           return { content: [{ type: 'text', text: JSON.stringify(await calistir(args), null, 2) }] };
         } catch (err) {
@@ -79,7 +79,7 @@ export function createMcpHandler({ servis, log = () => {} }) {
 
   async function handle(req, res, body) {
     const server = buildServer();
-    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
+    const transport = new NodeStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     res.on('close', () => { transport.close(); server.close(); });
     await server.connect(transport);
     await transport.handleRequest(req, res, body);
