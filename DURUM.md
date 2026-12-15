@@ -5,7 +5,7 @@ Her sürümde ya da doğrulamada güncellenir; `tools/durum-kontrol.mjs` CI'da t
 
 | Alan | Değer |
 |---|---|
-| **Sürüm** | 0.3.0 (canlıda 0.2.0; pilot bitince yayınlanır) |
+| **Sürüm** | 0.3.1 (canlıda 0.2.0; pilot bitince yayınlanır). 0.3.1: kurum kiti MOD=kurum ve GIRIS=kisi (0.3.0 kiti MOD=demo ile çıkmıştı) |
 | **Son doğrulama** | 2026-12-15 · kurum kurulumunda "Geri bildirim ver" (ağ isteği yok; NABIZ_GERI_BILDIRIM_ADRES / =kapali): npm test (tests/geri-bildirim.test.js dahil), MOD=kurum yerel sunucu ve gerçek Chromium (TR/EN, kurum adresi, kapalı; dış istek yok) · önceki: 2026-12-08 · kişi seçici önce rol (3 seçenek), sonra o rolün kişileri ('Rol değiştir' ile geri): ilk ekranda 41 seçenek yerine 3; Bakım ekranı Arıza Defteri ya da Nabız Analiz'e ulaşamazsa eksik bölümün nedenini söylüyor (yerelde analiz kapalıyken denendi); 0.3.0 ile birlikte yayınlanır (pilot 16 Aralık'tan sonra) |
 | **Test** | `npm test` (kişi PIN, vekalet izi, gönderim kuyruğu) |
 | **Demo** | https://nabiz.ysfdurak.com |
