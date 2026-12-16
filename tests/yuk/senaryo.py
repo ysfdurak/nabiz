@@ -62,7 +62,7 @@ def etiket_ac(sayfa):
     git(sayfa, f"#/etiket-ac/{random.choice(EKIPMAN)}", "#aciklama")
     if random.random() < 0.3:  # kırmızı: teknisyen işi (Arıza Defteri'ne gider)
         sayfa.check("input[name=renk][value=kirmizi]")
-    sayfa.fill("#aciklama", "Sağ ön tekerde aşınma, titreşim var")
+    sayfa.fill("#aciklama", f"Sağ ön tekerde aşınma, titreşim var ({random.randint(1, 10**6)})")  # aynı açıklama "zaten açık" sorusunu getirir
     sayfa.get_by_role("button", name="Etiketi aç").click()
     sayfa.wait_for_url("**#/etiket/*")
     sayfa.wait_for_selector("main h1")
