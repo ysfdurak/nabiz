@@ -57,8 +57,8 @@ Kurallar ve nedenleri:
   yanlış hesaplanır.
 - **En çok 12 saat geriye:** bir vardiyadan uzun bekleyen kontrol o vardiyanın kanıtı olmaktan çıkar; sunucu şimdiki
   saati yazar. istemciId gelmeyen eski istemcilerde eski kural (30 dk) geçerli.
-- **Sorunlu madde:** etiket açmak bağlantı ister (fotoğraf, Arıza Defteri). Bağlantısız sonuç sayfası sorunlu maddeleri
-  sayar ve "emniyet maddesi sorunluysa ekipmanı kullanma" uyarısını tekrarlar.
+- **Sorunlu madde:** etiket de aynı kuyruğa girer (17 Aralık 2026); fotoğrafı saklanmaz, ekran bunu söyler. Bağlantısız
+  sonuç sayfası sorunlu maddeleri etiket bağlantısıyla sıralar ve emniyet maddesinde "ekipmanı kullanma" der.
 - **Yapılmayan:** uygulamanın kendisi çevrimdışı açılmaz (service worker yok). Kontrol sayfası bağlantı varken açıldıysa
   çalışır. Gerekirse sonraki adım.
 

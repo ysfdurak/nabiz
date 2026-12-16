@@ -150,6 +150,8 @@ Ayrıntı: [docs/SUNUCU_KURULUMU.md](SUNUCU_KURULUMU.md).
 | `v2.test.js` | OEE elle hesaplananla aynı ve toplamda süre ağırlıklı; gerçek veride A × P × K = OEE; A3'te aşınma ve cuma bulgusu karşı önlem olarak geliyor; kayıp, güvenilirlik ve A3 uçları; analiz servisi yokken 503 ama A3 açık; duruş kaydı (süreli ve devam eden) ve hatalı girdiler; duruşun arıza kimliği giden kutusunda duruşa yazılıyor |
 | `sabah-ozeti.test.js` | Sorun yoksa gönderilmez; en eski gecikme üstte, en çok 5 satır, kişi özeti; duran ekipman gecikmişse yüksek öncelik; saatten önce gitmez, günde bir kez gider, başlıklar ASCII, ağ hatası fırlatılmaz; ayar doğrulaması |
 | `gercek-ip.test.js` | Sahte başlıkla hız sınırı atlatılamaz |
+| `cok-goz.test.js` | Çok gözlü taramanın bulguları (§8d): duruş Kayıp'a yansır ve çift sayılmaz, 30 günlük uyumun paydası, duran ekipman sayısı, etiketsiz emniyet sorunu, erteleme izi, A3 toplamları, İngilizce CSV ve A3 |
+| `ekran/ekran.json` | Çalışan uygulamada beş tür ekran denetimi (aynı sayı her ekranda aynı mı, TR/EN, geçersiz giriş, yarım kalan form, rastgele kullanım); araç: ysfdurak.com/sablonlar/ekran-testleri |
 | `tarayici/duman_test.py` | Kişi seç → kart → kontrol (1 sorun) → kırmızı etiket + foto (1280 piksele küçüldü mü) → sayfada Pusula yok → operatör kapatamaz → teknisyen sorumlu atar ve kapatır → geciken etiketler → özet (sabah özeti önizlemesi, sorumlu başına iş) → QR; konsol hatası yok |
 
 Örneklem (24 Kasım 2026, yerel, üç servis birlikte):
@@ -349,6 +351,32 @@ bütünlüğünü çözemiyordu; gerekçe ve araçlar ysfdurak.com `araclar/i18n
 `harici_metin` olarak girer; denetleyici karşılığını zorunlu tutar, gösterimde katalog deseni ("{0} Öneri üst sınırda…")
 değişkenli kısmı da çevirir. Daha iyisi: Nabız Analiz de `X-Dil` başlığını okuyup kendi cümlesini İngilizce üretsin.
 
+## 8d. Çok gözlü tarama: parçaların arasındaki hatalar (17 Aralık 2026)
+
+İki incelemeci uygulamayı şef, operatör, teknisyen ve yönetici gözüyle gezdi. 59 test yeşilken bulunan ciddi hataların ortak yanı:
+her parça kendi başına doğruydu, aynı soruya iki yerde iki ayrı cevap veriliyordu.
+
+| Ne görünüyordu | İçeride ne oluyordu | Karar |
+| --- | --- | --- |
+| 30 gün uyumu %20, 7 gün %87 | Kayıt 7 günlük, payda 30 gün | Payda ilk kontrol gününden başlar (`kayitliDonem`); 7 adım ekranı da aynı fonksiyonu kullanır |
+| "4 ekipman duruyor" (3 ekipman) | Etiket sayılıyordu; süren duruş kaydı hiç sayılmıyordu | Tek tanım: `duranlar()` (duruş etiketi, süren duruş, etiketsiz emniyet sorunu). Liste, kart, kontrol sonucu ve Özet bunu okur |
+| Emniyet sorunu işaretli ekipman "vardiyaya hazır" | Sorun yalnız etiket açılınca iz bırakıyordu; sonraki kontrol üstünü örtüyordu | `etiketsizSorunlar()`: emniyet maddesi 7 gün izlenir; etiketle ya da teknisyen/şefin "Tamam"ıyla kalkar |
+| Kaydedilen duruş OEE'yi değiştirmiyor | Deneme alanının kaydı Arıza Defteri'ne gitmez, Kayıp yalnız oradan okuyordu | `durusEkle()`: gönderilmeyen alanın bitmiş duruşları vardiya satırlarına eklenir. Gönderilen alanda (kurum) eklenmez, çift sayılmaz |
+| "En büyük kayıp hız" ve "Hız düşüklüğü 0 dk" yan yana | Biri orandan, öbürü kayıt süresinden geliyordu | Hız ve kalite kaybının süresi OEE'den alınır; duruş kayıpları ayrı listelenir ve karttaki saatle tutar |
+| A × P × K, OEE'yi vermiyor | Depo toplamında kalite adetle (koli + palet), OEE ideal süreyle ağırlıklıydı | Kalite de ideal süreyle ağırlıklı; tek tipte sonuç değişmez |
+| Geciken etikete yeni tarih verilince gecikme siliniyor | Hedef sütununun üzerine yazılıyordu | `hedef_iz` tablosu: eski ve yeni hedef, kişi, zaman |
+
+> **Öğretici not:** "Ekipman duruyor mu?" gibi bir soru birden çok ekranda soruluyorsa cevabı tek bir fonksiyon versin. Ekranlar kendi
+> sorgusunu yazınca her biri ayrı ayrı doğru testten geçer ama yan yana durunca çelişir. Bunu birim testi değil, iki ekranı karşılaştıran
+> test yakalar (`tests/ekran/ekran.json` → `esit`).
+
+Yarım kalan kontrol ve form bu sekmede saklanır (`taslak`, sessionStorage, en çok 2 saat; kontrol 30 dakika): yenileme, dil ve kişi değişimi
+ekranı yeniden çizdiği için yazılan siliniyordu. Aynı yerde bir yarış da bulundu: yavaş gelen eski ekranın yanıtı, sonradan açılan formun
+üstüne çiziliyordu (`yonlendir.no`).
+
+**Bilinen sınır:** Arıza Defteri'ne gönderilen duruş Pareto'ya ve 6 büyük kayba girer, ama OEE oranları Arıza Defteri'nin vardiya üretim
+satırlarından gelir; elle girilen kayıt o satırları değiştirmez. Duruş formu bunu yazar.
+
 ## 9. Mülakat soruları
 
 1. **Neden kontrol listesi bu kadar kısa?** Personel işten çekilemiyor. 2 dakikayı geçen form doldurulmaz ya da ezbere "tamam" basılır. Az ama gözle görülebilen maddeler seçtim.
@@ -406,6 +434,7 @@ Cevaplar (önce kendin dene): Hayır, benzetim olarak saklanır · Hayır, 403; 
 
 | Tarih | Değişiklik |
 | --- | --- |
+| 2026-12-17 | Çok gözlü tarama düzeltmeleri (§8d) ve ekran testleri |
 | 2026-12-02 | 0.3.0 · Kuruma hazır paket: Excel'e aktarma, web kancası, yedek, sürüm geçişi testi, /healthz sürüm; yük testi ve Intl bellek birikmesi (§8b) |
 | 2026-12-02 | 0.1.1 · Pilot çıkışı denetimi (§7d): istek sınırı girişli kullanıcıda oturum başına (şirket NAT'ı); turuncu rozet kontrastı; pilot bitiş ölçütleri (§7e) |
 | 25.11.2026 | Ortak ölçüm ve geri bildirim (olcum.ysfdurak.com), yalnız nabiz.ysfdurak.com'da. Ekran = adresin ilk parçası (`#/e/F-03` → `e`), işlem = POST yolunun sabit parçaları (`/v1/etiket/12/kapat` → `islem:etiket_kapat`); kimlik, ekipman kodu, not ve fotoğraf gitmez. Kurum kurulumunda betik yüklenmez. Ders: ölçüme ham adres verilseydi her ekipman ayrı bir "ekran" sayılırdı; yönetim sayfası okunmaz hâle gelirdi. |
