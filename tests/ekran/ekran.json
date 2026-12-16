@@ -536,6 +536,31 @@
      "js": "() => 1"
     }
    ]
+  },
+  {
+   "ad": "Yarım kalan kontrol yenilemede durur",
+   "kaynaklar": [
+    {
+     "ad": "ekran",
+     "sayfa": "#/kontrol/FL-06",
+     "adimlar": [
+      {
+       "js": "() => { document.querySelectorAll('.secim.tamam').forEach((b, i) => i < 2 && b.click()) }"
+      },
+      {
+       "js": "() => { setTimeout(() => location.reload(), 50) }"
+      },
+      {
+       "bekle": 900
+      }
+     ],
+     "js": "async () => { await new Promise(r => setTimeout(r, 900)); return (/2\\/6/.test(document.getElementById('icerik').innerText)) ? 1 : 0; }"
+    },
+    {
+     "ad": "beklenen",
+     "js": "() => 1"
+    }
+   ]
   }
  ],
  "dil_yoksay": [
