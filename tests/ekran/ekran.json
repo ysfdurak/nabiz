@@ -1,0 +1,756 @@
+{
+ "diller": {
+  "tr": "?lang=tr",
+  "en": "?lang=en"
+ },
+ "dil_dugmesi": "#dil",
+ "gorunum": [
+  390,
+  844
+ ],
+ "bekle_ms": 900,
+ "hazirla": [
+  {
+   "js": "() => document.getElementById('kisi-penceresi')?.close()"
+  }
+ ],
+ "esit": [
+  {
+   "ad": "Kontrol uyumu 7 ve 30 günde aynı (demo kaydı 7 günlük)",
+   "kaynaklar": [
+    {
+     "ad": "7 gün",
+     "sayfa": "#/ozet?gun=7",
+     "desen": "(?s)7 gün uyum\\s+%(\\d+)"
+    },
+    {
+     "ad": "30 gün",
+     "sayfa": "#/ozet?gun=30",
+     "js": "async () => { await new Promise(r => setTimeout(r, 900)); return Number(/%(\\d+)/.exec(document.querySelectorAll('.kpi')[1].innerText)[1]); }"
+    }
+   ]
+  },
+  {
+   "ad": "Duruş saati: kart = 6 büyük kaybın duruşları (OEE dışı kalan ayrıca yazar)",
+   "kaynaklar": [
+    {
+     "ad": "kart",
+     "sayfa": "#/kayip?gun=30",
+     "desen": "([\\d.,]+) sa duruş"
+    },
+    {
+     "ad": "6 büyük kayıp",
+     "sayfa": "#/kayip?gun=30",
+     "js": "async () => { await new Promise(r => setTimeout(r, 900)); const b = [...document.querySelectorAll('section.grup')].find(s => /6 büyük/i.test(s.querySelector('h2').textContent)); const ilk = b.querySelector('ul'); const dk = [...ilk.querySelectorAll('.sag')].reduce((t, x) => { const m = /([\\d.,]+) (sa|dk)/.exec(x.textContent); return t + Number(m[1].replace('.', '').replace(',', '.')) * (m[2] === 'sa' ? 60 : 1); }, 0); const disi = /Bunun ([\\d.,]+) (sa|dk)/.exec(b.innerText); return (dk - (disi ? Number(disi[1].replace(',', '.')) * (disi[2] === 'sa' ? 60 : 1) : 0)) / 60; }"
+    }
+   ],
+   "tolerans": 0.15
+  },
+  {
+   "ad": "Duran ekipman sayısı: liste = Özet (aynı ekipmanda iki etiket, süren duruş)",
+   "kaynaklar": [
+    {
+     "ad": "liste",
+     "sayfa": "#/",
+     "adimlar": [
+      {
+       "js": "async () => { const g = async (y, b) => { const r = await fetch(y, b === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b)}); if (!r.ok) throw new Error(y + ' ' + r.status); return r.json(); }; const t = await g('/v1/baslangic'); window.__e = await g('/v1/etiket', {ekipman: 'RT-01', renk: 'kirmizi', madde: 'aku', aciklama: 'ekran testi', kisi: t.kisiler.find(k => k.rol === 'operator').kod, durus: true, yineDeAc: true}); }"
+      },
+      {
+       "js": "async () => { const g = async (y, b) => { const r = await fetch(y, b === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b)}); if (!r.ok) throw new Error(y + ' ' + r.status); return r.json(); }; const t = await g('/v1/baslangic'); window.__e = await g('/v1/etiket', {ekipman: 'RT-01', renk: 'kirmizi', madde: 'hidrolik', aciklama: 'ekran testi', kisi: t.kisiler.find(k => k.rol === 'operator').kod, durus: true, yineDeAc: true}); }"
+      },
+      {
+       "js": "async () => { const g = async (y, b) => { const r = await fetch(y, b === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b)}); if (!r.ok) throw new Error(y + ' ' + r.status); return r.json(); }; const t = await g('/v1/baslangic'); await g('/v1/durus', {ekipman: 'FL-03', tur: 'FL-HID', kisi: t.kisiler[0].kod, devam: true}); }"
+      },
+      {
+       "git": "#/ozet"
+      },
+      {
+       "bekle": 900
+      },
+      {
+       "git": "#/"
+      },
+      {
+       "bekle": 900
+      }
+     ],
+     "js": "() => [...document.querySelectorAll('.satir-yan')].filter(x => /Duruyor/.test(x.innerText)).length"
+    },
+    {
+     "ad": "özet",
+     "sayfa": "#/",
+     "adimlar": [
+      {
+       "js": "async () => { const g = async (y, b) => { const r = await fetch(y, b === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b)}); if (!r.ok) throw new Error(y + ' ' + r.status); return r.json(); }; const t = await g('/v1/baslangic'); window.__e = await g('/v1/etiket', {ekipman: 'RT-01', renk: 'kirmizi', madde: 'aku', aciklama: 'ekran testi', kisi: t.kisiler.find(k => k.rol === 'operator').kod, durus: true, yineDeAc: true}); }"
+      },
+      {
+       "js": "async () => { const g = async (y, b) => { const r = await fetch(y, b === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b)}); if (!r.ok) throw new Error(y + ' ' + r.status); return r.json(); }; const t = await g('/v1/baslangic'); window.__e = await g('/v1/etiket', {ekipman: 'RT-01', renk: 'kirmizi', madde: 'hidrolik', aciklama: 'ekran testi', kisi: t.kisiler.find(k => k.rol === 'operator').kod, durus: true, yineDeAc: true}); }"
+      },
+      {
+       "js": "async () => { const g = async (y, b) => { const r = await fetch(y, b === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b)}); if (!r.ok) throw new Error(y + ' ' + r.status); return r.json(); }; const t = await g('/v1/baslangic'); await g('/v1/durus', {ekipman: 'FL-03', tur: 'FL-HID', kisi: t.kisiler[0].kod, devam: true}); }"
+      },
+      {
+       "git": "#/ozet"
+      },
+      {
+       "bekle": 900
+      }
+     ],
+     "desen": "(\\d+) ekipman duruyor"
+    }
+   ]
+  },
+  {
+   "ad": "Kaydedilen duruş Kayıp sayfasını değiştirir",
+   "kaynaklar": [
+    {
+     "ad": "ekran",
+     "sayfa": "#/",
+     "adimlar": [
+      {
+       "git": "#/kayip?gun=30"
+      },
+      {
+       "bekle": 900
+      },
+      {
+       "js": "() => { window.__once = document.querySelectorAll('.kpi')[1].innerText }"
+      },
+      {
+       "js": "async () => { const g = async (y, b) => { const r = await fetch(y, b === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b)}); if (!r.ok) throw new Error(y + ' ' + r.status); return r.json(); }; const t = await g('/v1/baslangic'); await g('/v1/durus', {ekipman: 'FL-02', tur: 'FL-FRN', kisi: t.kisiler[0].kod, sureDk: 600}); }"
+      },
+      {
+       "git": "#/"
+      },
+      {
+       "bekle": 900
+      },
+      {
+       "git": "#/kayip?gun=30"
+      },
+      {
+       "bekle": 900
+      }
+     ],
+     "js": "async () => { await new Promise(r => setTimeout(r, 900)); return (window.__once !== document.querySelectorAll('.kpi')[1].innerText) ? 1 : 0; }"
+    },
+    {
+     "ad": "beklenen",
+     "js": "() => 1"
+    }
+   ]
+  },
+  {
+   "ad": "Hız kaybı en büyük kayıpken listede 0 değil",
+   "kaynaklar": [
+    {
+     "ad": "ekran",
+     "sayfa": "#/kayip?gun=30",
+     "adimlar": [],
+     "js": "async () => { await new Promise(r => setTimeout(r, 900)); return (/En büyük kayıp hız/.test(document.getElementById('icerik').innerText) && !/Hız düşüklüğü\\s+0 dk/.test(document.getElementById('icerik').innerText)) ? 1 : 0; }"
+    },
+    {
+     "ad": "beklenen",
+     "js": "() => 1"
+    }
+   ]
+  },
+  {
+   "ad": "19/21 kontrol %90",
+   "kaynaklar": [
+    {
+     "ad": "ekran",
+     "sayfa": "#/ozet?gun=7",
+     "adimlar": [],
+     "js": "async () => { await new Promise(r => setTimeout(r, 900)); return (![...document.querySelectorAll('table tr')].some(r => /19\\/21/.test(r.innerText) && /%91/.test(r.innerText))) ? 1 : 0; }"
+    },
+    {
+     "ad": "beklenen",
+     "js": "() => 1"
+    }
+   ]
+  },
+  {
+   "ad": "Emniyet sorunu etiketsiz kalınca liste 'Duruyor' ve 'etiket açılmadı' der",
+   "kaynaklar": [
+    {
+     "ad": "ekran",
+     "sayfa": "#/",
+     "adimlar": [
+      {
+       "js": "async () => { const g = async (y, b) => { const r = await fetch(y, b === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b)}); if (!r.ok) throw new Error(y + ' ' + r.status); return r.json(); }; const l = (await g('/v1/ekipman/ST-02')).kontrolListesi; const t = await g('/v1/baslangic'); await g('/v1/kontrol', {ekipman: 'ST-02', kisi: t.kisiler.find(k => k.rol === 'operator').kod, sonuc: l.map(m => ({madde: m.kod, durum: [\"bariyer\"].includes(m.kod) ? 'nok' : 'ok'}))}); }"
+      },
+      {
+       "js": "async () => { const g = async (y, b) => { const r = await fetch(y, b === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b)}); if (!r.ok) throw new Error(y + ' ' + r.status); return r.json(); }; const l = (await g('/v1/ekipman/ST-02')).kontrolListesi; const t = await g('/v1/baslangic'); await g('/v1/kontrol', {ekipman: 'ST-02', kisi: t.kisiler.find(k => k.rol === 'operator').kod, sonuc: l.map(m => ({madde: m.kod, durum: [].includes(m.kod) ? 'nok' : 'ok'}))}); }"
+      },
+      {
+       "git": "#/ozet"
+      },
+      {
+       "bekle": 900
+      },
+      {
+       "git": "#/"
+      },
+      {
+       "bekle": 900
+      }
+     ],
+     "js": "async () => { await new Promise(r => setTimeout(r, 900)); return (/Duruyor/.test(document.querySelector('[data-kod=\"ST-02\"]').innerText) && /etiket açılmadı/.test(document.querySelector('[data-kod=\"ST-02\"]').innerText)) ? 1 : 0; }"
+    },
+    {
+     "ad": "beklenen",
+     "js": "() => 1"
+    }
+   ]
+  },
+  {
+   "ad": "Duran ekipmanın temiz kontrolü 'vardiyaya hazır' demez",
+   "kaynaklar": [
+    {
+     "ad": "ekran",
+     "sayfa": "#/",
+     "adimlar": [
+      {
+       "js": "async () => { const t = await (await fetch('/v1/baslangic')).json(); localStorage.setItem('nabiz_kisi', t.kisiler.find(k => k.rol === 'operator').kod); window.dispatchEvent(new HashChangeEvent('hashchange')) }"
+      },
+      {
+       "bekle": 700
+      },
+      {
+       "js": "async () => { const g = async (y, b) => { const r = await fetch(y, b === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b)}); if (!r.ok) throw new Error(y + ' ' + r.status); return r.json(); }; const t = await g('/v1/baslangic'); window.__e = await g('/v1/etiket', {ekipman: 'RT-02', renk: 'kirmizi', madde: 'direk', aciklama: 'ekran testi', kisi: t.kisiler.find(k => k.rol === 'operator').kod, durus: true, yineDeAc: true}); }"
+      },
+      {
+       "git": "#/kontrol/RT-02"
+      },
+      {
+       "bekle": 900
+      },
+      {
+       "js": "() => { document.querySelectorAll('.secim.tamam').forEach(b => b.click()); document.querySelector('#icerik .genis').click() }"
+      }
+     ],
+     "js": "async () => { await new Promise(r => setTimeout(r, 900)); return (/Kontrol kaydedildi/.test(document.getElementById('icerik').innerText) && !/Ekipman vardiyaya hazır/.test(document.getElementById('icerik').innerText) && /Ekipman duruyor/.test(document.getElementById('icerik').innerText)) ? 1 : 0; }"
+    },
+    {
+     "ad": "beklenen",
+     "js": "() => 1"
+    }
+   ]
+  },
+  {
+   "ad": "Elle seçilen Kırmızı, madde seçilince Beyaz olmaz",
+   "kaynaklar": [
+    {
+     "ad": "ekran",
+     "sayfa": "#/etiket-ac/KV-01",
+     "adimlar": [
+      {
+       "js": "() => { document.querySelector('input[name=renk][value=kirmizi]').click() }"
+      },
+      {
+       "sec": [
+        "#madde",
+        "bant"
+       ]
+      }
+     ],
+     "js": "async () => { await new Promise(r => setTimeout(r, 900)); return (document.querySelector('input[name=renk]:checked').value === 'kirmizi' && document.getElementById('durus').checkVisibility()) ? 1 : 0; }"
+    },
+    {
+     "ad": "beklenen",
+     "js": "() => 1"
+    }
+   ]
+  },
+  {
+   "ad": "Beyaz maddede de 'Ekipman çalışamıyor' bildirilebilir",
+   "kaynaklar": [
+    {
+     "ad": "ekran",
+     "sayfa": "#/etiket-ac/KV-01",
+     "adimlar": [
+      {
+       "sec": [
+        "#madde",
+        "bant"
+       ]
+      },
+      {
+       "js": "() => { const d = document.getElementById('durus'); if (d.checkVisibility()) d.click() }"
+      }
+     ],
+     "js": "async () => { await new Promise(r => setTimeout(r, 900)); return (document.getElementById('durus').checked && document.querySelector('input[name=renk]:checked').value === 'kirmizi') ? 1 : 0; }"
+    },
+    {
+     "ad": "beklenen",
+     "js": "() => 1"
+    }
+   ]
+  },
+  {
+   "ad": "İlk etiketten sonra kalan emniyet sorunu etiket sayfasında görünür",
+   "kaynaklar": [
+    {
+     "ad": "ekran",
+     "sayfa": "#/",
+     "adimlar": [
+      {
+       "js": "async () => { const g = async (y, b) => { const r = await fetch(y, b === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b)}); if (!r.ok) throw new Error(y + ' ' + r.status); return r.json(); }; const l = (await g('/v1/ekipman/FL-01')).kontrolListesi; const t = await g('/v1/baslangic'); await g('/v1/kontrol', {ekipman: 'FL-01', kisi: t.kisiler.find(k => k.rol === 'operator').kod, sonuc: l.map(m => ({madde: m.kod, durum: [\"hidrolik\", \"fren\"].includes(m.kod) ? 'nok' : 'ok'}))}); }"
+      },
+      {
+       "js": "async () => { const g = async (y, b) => { const r = await fetch(y, b === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b)}); if (!r.ok) throw new Error(y + ' ' + r.status); return r.json(); }; const t = await g('/v1/baslangic'); window.__e = await g('/v1/etiket', {ekipman: 'FL-01', renk: 'kirmizi', madde: 'hidrolik', aciklama: 'ekran testi', kisi: t.kisiler.find(k => k.rol === 'operator').kod, durus: false, yineDeAc: true}); }"
+      },
+      {
+       "js": "() => { location.hash = '#/etiket/' + window.__e.id }"
+      },
+      {
+       "bekle": 700
+      }
+     ],
+     "js": "async () => { await new Promise(r => setTimeout(r, 900)); return (/Uygun değil: \"Fren/.test(document.getElementById('icerik').innerText)) ? 1 : 0; }"
+    },
+    {
+     "ad": "beklenen",
+     "js": "() => 1"
+    }
+   ]
+  },
+  {
+   "ad": "Ertelenen etikette ilk hedef görünür",
+   "kaynaklar": [
+    {
+     "ad": "ekran",
+     "sayfa": "#/",
+     "adimlar": [
+      {
+       "js": "async () => { const g = async (y, b) => { const r = await fetch(y, b === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b)}); if (!r.ok) throw new Error(y + ' ' + r.status); return r.json(); }; const t = await g('/v1/baslangic'); const e = (await g('/v1/etiket?durum=acik')).etiketler.find(x => x.renk === 'kirmizi'); const gun = new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10); await g('/v1/etiket/' + e.id + '/ata', {kisi: t.kisiler.find(k => k.rol === 'sef').kod, hedefTarih: gun}); location.hash = '#/etiket/' + e.id; }"
+      },
+      {
+       "bekle": 700
+      }
+     ],
+     "js": "async () => { await new Promise(r => setTimeout(r, 900)); return (/ertelendi/i.test(document.getElementById('icerik').innerText)) ? 1 : 0; }"
+    },
+    {
+     "ad": "beklenen",
+     "js": "() => 1"
+    }
+   ]
+  },
+  {
+   "ad": "β grafiği: RT-MAS'ın güven çizgisi çizilir",
+   "kaynaklar": [
+    {
+     "ad": "ekran",
+     "sayfa": "#/bakim",
+     "adimlar": [],
+     "js": "async () => { await new Promise(r => setTimeout(r, 900)); return ((() => { const li = [...document.querySelectorAll('.tur-satir')].find(x => /RT-MAS/.test(x.innerText)); const c = li.querySelector('line.aralik'); return c.x2.baseVal.value - c.x1.baseVal.value > 10 && li.querySelector('circle').cx.baseVal.value < 190; })()) ? 1 : 0; }"
+    },
+    {
+     "ad": "beklenen",
+     "js": "() => 1"
+    }
+   ]
+  },
+  {
+   "ad": "Grafik yazısı telefonda en az 10 px",
+   "kaynaklar": [
+    {
+     "ad": "ekran",
+     "sayfa": "#/kayip?gun=30",
+     "adimlar": [],
+     "js": "async () => { await new Promise(r => setTimeout(r, 900)); return ((() => { const s = document.querySelector('.grafik svg'); return 11 * s.getBoundingClientRect().width / s.viewBox.baseVal.width >= 10; })()) ? 1 : 0; }"
+    },
+    {
+     "ad": "beklenen",
+     "js": "() => 1"
+    }
+   ]
+  },
+  {
+   "ad": "A3 gün satırının toplamı arıza sayısını verir",
+   "kaynaklar": [
+    {
+     "ad": "ekran",
+     "sayfa": "#/a3/RT-HID",
+     "adimlar": [],
+     "js": "async () => { await new Promise(r => setTimeout(r, 900)); return ((() => { const m = document.getElementById('icerik').innerText; const n = Number(/(\\d+) kez/.exec(m)[1]); const t = /Gün: (.*)/.exec(m)[1].match(/\\d+/g).reduce((a, b) => a + Number(b), 0); return n === t; })()) ? 1 : 0; }"
+    },
+    {
+     "ad": "beklenen",
+     "js": "() => 1"
+    }
+   ]
+  },
+  {
+   "ad": "Köşe düğmesi telefonda iş düğmelerini örtmez",
+   "kaynaklar": [
+    {
+     "ad": "ekran",
+     "sayfa": "#/kontrol/FL-06",
+     "adimlar": [],
+     "js": "async () => { await new Promise(r => setTimeout(r, 900)); return (!document.querySelector('[data-geri-bildirim]')?.shadowRoot?.querySelector('.dugme')) ? 1 : 0; }"
+    },
+    {
+     "ad": "beklenen",
+     "js": "() => 1"
+    }
+   ]
+  },
+  {
+   "ad": "Aynı sorun için ikinci etiket sorulur",
+   "kaynaklar": [
+    {
+     "ad": "ekran",
+     "sayfa": "#/",
+     "adimlar": [
+      {
+       "js": "async () => { const t = await (await fetch('/v1/baslangic')).json(); localStorage.setItem('nabiz_kisi', t.kisiler.find(k => k.rol === 'operator').kod); window.dispatchEvent(new HashChangeEvent('hashchange')) }"
+      },
+      {
+       "bekle": 700
+      },
+      {
+       "js": "async () => { const g = async (y, b) => { const r = await fetch(y, b === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b)}); if (!r.ok) throw new Error(y + ' ' + r.status); return r.json(); }; const t = await g('/v1/baslangic'); window.__e = await g('/v1/etiket', {ekipman: 'RT-01', renk: 'kirmizi', madde: 'hidrolik', aciklama: 'ekran testi', kisi: t.kisiler.find(k => k.rol === 'operator').kod, durus: false, yineDeAc: true}); }"
+      },
+      {
+       "git": "#/etiket-ac/RT-01?madde=hidrolik"
+      },
+      {
+       "bekle": 900
+      },
+      {
+       "yaz": [
+        "#aciklama",
+        "yağ var"
+       ]
+      },
+      {
+       "js": "() => { document.querySelector('form.form [type=submit]').click() }"
+      }
+     ],
+     "js": "async () => { await new Promise(r => setTimeout(r, 900)); return (/zaten açık/.test(document.body.innerText) && location.hash.startsWith('#/etiket-ac')) ? 1 : 0; }"
+    },
+    {
+     "ad": "beklenen",
+     "js": "() => 1"
+    }
+   ]
+  },
+  {
+   "ad": "Resim olmayan dosya uyarı verir",
+   "kaynaklar": [
+    {
+     "ad": "ekran",
+     "sayfa": "#/etiket-ac/FL-03",
+     "adimlar": [
+      {
+       "js": "() => { const d = new DataTransfer(); d.items.add(new File(['x'], 'x.txt', {type: 'text/plain'})); const f = document.getElementById('foto'); f.files = d.files; f.dispatchEvent(new Event('change', {bubbles: true})) }"
+      }
+     ],
+     "js": "async () => { await new Promise(r => setTimeout(r, 900)); return (document.getElementById('foto').getAttribute('aria-invalid') === 'true') ? 1 : 0; }"
+    },
+    {
+     "ad": "beklenen",
+     "js": "() => 1"
+    }
+   ]
+  },
+  {
+   "ad": "Kontrol düğmeleri maddeye bağlı",
+   "kaynaklar": [
+    {
+     "ad": "ekran",
+     "sayfa": "#/kontrol/KV-01",
+     "adimlar": [],
+     "js": "async () => { await new Promise(r => setTimeout(r, 900)); return ([...document.querySelectorAll('.secimler')].every(x => x.getAttribute('role') === 'group' && document.getElementById(x.getAttribute('aria-labelledby')))) ? 1 : 0; }"
+    },
+    {
+     "ad": "beklenen",
+     "js": "() => 1"
+    }
+   ]
+  },
+  {
+   "ad": "Seçili süzgeç ekran okuyucuya söylenir",
+   "kaynaklar": [
+    {
+     "ad": "ekran",
+     "sayfa": "#/kayip?gun=30",
+     "adimlar": [],
+     "js": "async () => { await new Promise(r => setTimeout(r, 900)); return (document.querySelector('.filtre.secili').getAttribute('aria-current') === 'true') ? 1 : 0; }"
+    },
+    {
+     "ad": "beklenen",
+     "js": "() => 1"
+    }
+   ]
+  },
+  {
+   "ad": "Hedef tarih alanı parmakla tutulur",
+   "kaynaklar": [
+    {
+     "ad": "ekran",
+     "sayfa": "#/etiket-ac/FL-06",
+     "adimlar": [],
+     "js": "async () => { await new Promise(r => setTimeout(r, 900)); return (document.getElementById('hedef').getBoundingClientRect().height >= 44) ? 1 : 0; }"
+    },
+    {
+     "ad": "beklenen",
+     "js": "() => 1"
+    }
+   ]
+  },
+  {
+   "ad": "Deneme adımı kontrolü eksik ekipmanı önerir",
+   "kaynaklar": [
+    {
+     "ad": "ekran",
+     "sayfa": "#/",
+     "adimlar": [],
+     "js": "async () => { await new Promise(r => setTimeout(r, 900)); return ((() => { const k = document.querySelector('.dene a').getAttribute('href').split('/').pop(); const hepsi = [...document.querySelectorAll('[data-kod]')]; return /Kontrol yok/.test(hepsi.find(x => x.dataset.kod === k).innerText) || !hepsi.some(x => /Kontrol yok/.test(x.innerText)); })()) ? 1 : 0; }"
+    },
+    {
+     "ad": "beklenen",
+     "js": "() => 1"
+    }
+   ]
+  },
+  {
+   "ad": "Geç gelen eski ekran yarım formun üstüne çizilmez",
+   "kaynaklar": [
+    {
+     "ad": "ekran",
+     "sayfa": "#/",
+     "adimlar": [
+      {
+       "js": "async () => { const f = window.fetch; window.fetch = async (y, a) => { const r = await f(y, a); if (String(y).endsWith('/v1/ekipman/FL-03')) await new Promise(x => setTimeout(x, 700)); return r; }; location.hash = '#/e/FL-03'; await new Promise(x => setTimeout(x, 150)); location.hash = '#/etiket-ac/FL-03'; }"
+      }
+     ],
+     "js": "async () => { await new Promise(r => setTimeout(r, 900)); return (!!document.getElementById('aciklama')) ? 1 : 0; }"
+    },
+    {
+     "ad": "beklenen",
+     "js": "() => 1"
+    }
+   ]
+  },
+  {
+   "ad": "Yarım kalan kontrol yenilemede durur",
+   "kaynaklar": [
+    {
+     "ad": "ekran",
+     "sayfa": "#/kontrol/FL-06",
+     "adimlar": [
+      {
+       "js": "() => { document.querySelectorAll('.secim.tamam').forEach((b, i) => i < 2 && b.click()) }"
+      },
+      {
+       "js": "() => { setTimeout(() => location.reload(), 50) }"
+      },
+      {
+       "bekle": 900
+      }
+     ],
+     "js": "async () => { await new Promise(r => setTimeout(r, 900)); return (/2\\/6/.test(document.getElementById('icerik').innerText)) ? 1 : 0; }"
+    },
+    {
+     "ad": "beklenen",
+     "js": "() => 1"
+    }
+   ]
+  },
+  {
+   "ad": "Yarım form başka kişiye geçmez (ortak telefon)",
+   "kaynaklar": [
+    {
+     "ad": "beklenen harf",
+     "js": "() => 0"
+    },
+    {
+     "ad": "ikinci kişide",
+     "sayfa": "#/etiket-ac/KV-02",
+     "js": "async () => { const sec = async i => { const b = s => new Promise(r => setTimeout(r, s)); document.getElementById('kisi-penceresi')?.close(); document.getElementById('kisi-dugme').click(); await b(400); document.querySelector('#kisi-listesi button').click(); await b(400); document.querySelectorAll('#kisi-listesi button')[i].click(); await b(900); }; await sec(0); const a = document.getElementById('aciklama'); a.value = 'Cem yazdı'; a.dispatchEvent(new Event('input', { bubbles: true })); await sec(1); return document.getElementById('aciklama').value.length; }"
+    }
+   ]
+  }
+ ],
+ "dil_yoksay": [
+  "\\b\\d{2}\\.\\d{2}\\b",
+  "Shield 1\\.0\\.0",
+  "6 B\\S+ KAYIP"
+ ],
+ "dil": [
+  "#/",
+  "#/ozet",
+  {
+   "sayfa": "#/kayip?gun=30"
+  },
+  {
+   "sayfa": "#/bakim",
+   "adimlar": [
+    {
+     "ac_hepsi": 1
+    }
+   ]
+  },
+  {
+   "sayfa": "#/etiketler"
+  },
+  {
+   "sayfa": "#/olgunluk"
+  },
+  {
+   "sayfa": "#/a3/RT-HID"
+  },
+  {
+   "sayfa": "#/a3/SR-TRY"
+  }
+ ],
+ "gecersiz": [
+  {
+   "ad": "Duruş süresi",
+   "sayfa": "#/durus/FL-02",
+   "adimlar": [
+    {
+     "js": "async () => { const t = await (await fetch('/v1/baslangic')).json(); localStorage.setItem('nabiz_kisi', t.kisiler.find(k => k.rol === 'operator').kod); window.dispatchEvent(new HashChangeEvent('hashchange')) }"
+    },
+    {
+     "bekle": 700
+    },
+    {
+     "js": "() => { document.getElementById('tur').selectedIndex = 1 }"
+    }
+   ],
+   "alan": "#sure",
+   "degerler": [
+    "0",
+    "-5",
+    "",
+    "601"
+   ],
+   "gonder": "#icerik form [type=submit]"
+  },
+  {
+   "ad": "Hedef tarih geçmişte",
+   "sayfa": "#/etiket-ac/FL-03",
+   "adimlar": [
+    {
+     "js": "async () => { const t = await (await fetch('/v1/baslangic')).json(); localStorage.setItem('nabiz_kisi', t.kisiler.find(k => k.rol === 'operator').kod); window.dispatchEvent(new HashChangeEvent('hashchange')) }"
+    },
+    {
+     "bekle": 700
+    },
+    {
+     "yaz": [
+      "#aciklama",
+      "deneme"
+     ]
+    }
+   ],
+   "alan": "#hedef",
+   "degerler": [
+    "2020-01-01"
+   ],
+   "gonder": "#icerik form [type=submit]"
+  }
+ ],
+ "taslak": [
+  {
+   "ad": "Etiket açıklaması",
+   "sayfa": "#/etiket-ac/FL-01",
+   "alan": "#aciklama",
+   "deger": "Solda yağ izi",
+   "olaylar": [
+    "yenile",
+    "dil",
+    "kisi"
+   ],
+   "olay_adimlari": {
+    "kisi": [
+     {
+      "js": "() => document.getElementById('kisi-dugme').click()"
+     },
+     {
+      "js": "() => document.querySelector('#kisi-listesi button').click()"
+     },
+     {
+      "js": "() => document.querySelector('#kisi-listesi button').click()"
+     }
+    ]
+   }
+  },
+  {
+   "ad": "Duruş notu",
+   "sayfa": "#/durus/FL-01",
+   "alan": "#aciklama",
+   "deger": "Ayar kaçtı",
+   "olaylar": [
+    "yenile",
+    "dil"
+   ]
+  }
+ ],
+ "rastgele": [
+  {
+   "ad": "Kontrol, etiket, duruş",
+   "tohum": 7,
+   "adet": 30,
+   "eylemler": [
+    {
+     "ad": "kontrol",
+     "agirlik": 4,
+     "js": "async () => { const g = async (y, b) => { const r = await fetch(y, b === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b)}); if (!r.ok) throw new Error(y + ' ' + r.status); return r.json(); }; const sec = d => d[window.__r(d.length)]; const t = await g('/v1/baslangic'); const op = () => sec(t.kisiler.filter(k => k.rol === 'operator')).kod; const tek = () => sec(t.kisiler.filter(k => k.rol === 'teknisyen')).kod; const e = sec(t.ekipmanlar); const l = t.kontrolListeleri[e.tip]; await g('/v1/kontrol', {ekipman: e.kod, kisi: op(), sonuc: l.map(m => ({madde: m.kod, durum: window.__r(6) ? 'ok' : 'nok'}))}); return e.kod; }"
+    },
+    {
+     "ad": "etiket aç",
+     "agirlik": 3,
+     "js": "async () => { const g = async (y, b) => { const r = await fetch(y, b === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b)}); if (!r.ok) throw new Error(y + ' ' + r.status); return r.json(); }; const sec = d => d[window.__r(d.length)]; const t = await g('/v1/baslangic'); const op = () => sec(t.kisiler.filter(k => k.rol === 'operator')).kod; const tek = () => sec(t.kisiler.filter(k => k.rol === 'teknisyen')).kod; const e = sec(t.ekipmanlar); const m = sec(t.kontrolListeleri[e.tip]); const durus = m.renk === 'kirmizi' && window.__r(2) === 0; await g('/v1/etiket', {ekipman: e.kod, renk: m.renk, madde: m.kod, aciklama: 'deneme ' + window.__r(99), kisi: op(), durus: durus || m.emniyet === true, yineDeAc: true}); return e.kod + ' ' + m.kod; }"
+    },
+    {
+     "ad": "etiket kapat",
+     "agirlik": 3,
+     "js": "async () => { const g = async (y, b) => { const r = await fetch(y, b === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b)}); if (!r.ok) throw new Error(y + ' ' + r.status); return r.json(); }; const sec = d => d[window.__r(d.length)]; const t = await g('/v1/baslangic'); const op = () => sec(t.kisiler.filter(k => k.rol === 'operator')).kod; const tek = () => sec(t.kisiler.filter(k => k.rol === 'teknisyen')).kod; const e = sec((await g('/v1/etiket?durum=acik')).etiketler); await g('/v1/etiket/' + e.id + '/kapat', {kisi: tek(), not: 'Onarıldı'}); return e.ekipman; }"
+    },
+    {
+     "ad": "hedef ertele",
+     "js": "async () => { const g = async (y, b) => { const r = await fetch(y, b === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b)}); if (!r.ok) throw new Error(y + ' ' + r.status); return r.json(); }; const sec = d => d[window.__r(d.length)]; const t = await g('/v1/baslangic'); const op = () => sec(t.kisiler.filter(k => k.rol === 'operator')).kod; const tek = () => sec(t.kisiler.filter(k => k.rol === 'teknisyen')).kod; const e = sec((await g('/v1/etiket?durum=acik')).etiketler); await g('/v1/etiket/' + e.id + '/ata', {kisi: tek(), hedefTarih: new Date(Date.now() + (10 + window.__r(40)) * 864e5).toISOString().slice(0, 10)}); return e.ekipman; }"
+    },
+    {
+     "ad": "duruş",
+     "agirlik": 2,
+     "js": "async () => { const g = async (y, b) => { const r = await fetch(y, b === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b)}); if (!r.ok) throw new Error(y + ' ' + r.status); return r.json(); }; const sec = d => d[window.__r(d.length)]; const t = await g('/v1/baslangic'); const op = () => sec(t.kisiler.filter(k => k.rol === 'operator')).kod; const tek = () => sec(t.kisiler.filter(k => k.rol === 'teknisyen')).kod; const e = sec(t.ekipmanlar); const d = sec(t.arizaTurleri.filter(x => x.tip === e.tip)); await g('/v1/durus', {ekipman: e.kod, tur: d.kod, kisi: op(), sureDk: 5 + window.__r(90)}); return e.kod + ' ' + d.kod; }"
+    },
+    {
+     "ad": "süren duruş",
+     "agirlik": 2,
+     "js": "async () => { const g = async (y, b) => { const r = await fetch(y, b === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b)}); if (!r.ok) throw new Error(y + ' ' + r.status); return r.json(); }; const sec = d => d[window.__r(d.length)]; const t = await g('/v1/baslangic'); const op = () => sec(t.kisiler.filter(k => k.rol === 'operator')).kod; const tek = () => sec(t.kisiler.filter(k => k.rol === 'teknisyen')).kod; const e = t.ekipmanlar[window.__r(3)]; await g('/v1/durus', {ekipman: e.kod, tur: sec(t.arizaTurleri.filter(x => x.tip === e.tip)).kod, kisi: op(), devam: true}); (window.__suren ||= []).push(e.kod); return e.kod; }"
+    }
+   ],
+   "kurallar": [
+    {
+     "ad": "duran ekipman sayısı listede ve Özet'te aynı",
+     "js": "async () => { const g = async (y, b) => { const r = await fetch(y, b === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b)}); if (!r.ok) throw new Error(y + ' ' + r.status); return r.json(); }; const l = (await g('/v1/ekipman')).ekipmanlar.filter(e => e.duruyor || e.acikEtiket.durus).length; const o = (await g('/v1/ozet')).acik.durus; return l === o || `liste ${l}, özet ${o}`; }"
+    },
+    {
+     "ad": "etiketi olmayan emniyet sorunu olan ekipman duruyor",
+     "js": "async () => { const g = async (y, b) => { const r = await fetch(y, b === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b)}); if (!r.ok) throw new Error(y + ' ' + r.status); return r.json(); }; const t = await g('/v1/baslangic'); const acik = (await g('/v1/etiket?durum=acik')).etiketler; for (const e of (await g('/v1/ekipman')).ekipmanlar.filter(x => x.kontrol?.nokSayisi && !x.duruyor)) { const k = await g('/v1/ekipman/' + e.kod); const son = k.sonKontroller[0]; const em = t.kontrolListeleri[e.tip].filter(m => m.emniyet).map(m => m.kod); if (son && son.sonuc.some(s => s.durum === 'nok' && em.includes(s.madde)) && ![...acik, ...k.kapananEtiketler].some(x => x.ekipman === e.kod && em.includes(x.madde)) && !e.duruyor) return e.kod; } return true; }"
+    },
+    {
+     "ad": "ekipman başına en çok bir süren duruş",
+     "js": "async () => { const g = async (y, b) => { const r = await fetch(y, b === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b)}); if (!r.ok) throw new Error(y + ' ' + r.status); return r.json(); }; for (const kod of new Set(window.__suren || [])) { const n = (await g('/v1/ekipman/' + kod)).duruslar.filter(d => !d.bitis).length; if (n > 1) return kod + ': ' + n; } return true; }"
+    },
+    {
+     "ad": "duruş kayıpları kartla tutar, OEE bileşenlerin çarpımı",
+     "js": "async () => { const g = async (y, b) => { const r = await fetch(y, b === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b)}); if (!r.ok) throw new Error(y + ' ' + r.status); return r.json(); }; const v = await g('/v1/kayip?gun=30'); const d = v.oee.depo; const k = v.kayiplar.filter(x => !['hiz', 'kalite'].includes(x.kod)).reduce((t, x) => t + x.durusDk, 0); if (Math.abs(k - d.durusDk - (v.oeeDisiDurusDk || 0)) > 1) return `kayıplar ${k}, kart ${d.durusDk}`; return Math.abs(d.oee - d.kullanilabilirlik * d.performans * d.kalite) < 0.002 || 'çarpım tutmuyor'; }"
+    },
+    {
+     "ad": "geciken ya da ertelenen etiket Özet'te görünür",
+     "js": "async () => { const g = async (y, b) => { const r = await fetch(y, b === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b)}); if (!r.ok) throw new Error(y + ' ' + r.status); return r.json(); }; const acik = (await g('/v1/etiket?durum=acik')).etiketler; const o = (await g('/v1/ozet')).acik; const er = acik.filter(x => x.hedefIzi?.length || x.erteleme).length; return (o.geciken === acik.filter(x => x.gecikti).length && (o.ertelenen ?? 0) === er) || `geciken ${o.geciken}, ertelenen ${o.ertelenen}/${er}`; }"
+    }
+   ]
+  }
+ ]
+}

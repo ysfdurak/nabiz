@@ -35,6 +35,16 @@ except ImportError:
     beklenen_genislik = 1  # 1×1 JPEG küçültülmez
     foto.write_bytes(bytes.fromhex("ffd8ffe000104a46494600010100000100010000ffdb004300080606070605080707070909080a0c140d0c0b0b0c1912130f141d1a1f1e1d1a1c1c20242e2720222c231c1c2837292c30313434341f27393d38323c2e333432ffc0000b080001000101011100ffc4001f0000010501010101010100000000000000000102030405060708090a0bffda0008010100003f00d2cf20ffd9"))
 
+def etiketi_ac(s, ad, yine):
+    """Örnek veride o gün aynı madde için açık etiket olabilir: uygulama önce sorar, test yine de açar."""
+    s.get_by_role("button", name=ad, exact=True).click()
+    for _ in range(50):
+        if "#/etiket/" in s.url: return
+        if s.get_by_role("button", name=yine).count(): s.get_by_role("button", name=yine).click()
+        s.wait_for_timeout(100)
+    raise AssertionError("etiket açılmadı")
+
+
 hatalar = []
 with sync_playwright() as p:
     t = p.chromium.launch(executable_path=chrome) if chrome else p.chromium.launch()
@@ -42,7 +52,7 @@ with sync_playwright() as p:
         b = t.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2, color_scheme=tema, is_mobile=True, has_touch=True)
         s = b.new_page()
         # Bağlantısız adımda tarayıcının kendi "ERR_INTERNET_DISCONNECTED" kaydı beklenen sonuçtur, hata sayılmaz
-        s.on("console", lambda m: hatalar.append(f"{tema}: {m.text}") if m.type in ("error", "warning") and "ERR_INTERNET_DISCONNECTED" not in m.text else None)
+        s.on("console", lambda m: hatalar.append(f"{tema}: {m.text}") if m.type in ("error", "warning") and "ERR_INTERNET_DISCONNECTED" not in m.text and "409 (Conflict)" not in m.text else None)
         s.on("pageerror", lambda e: hatalar.append(f"{tema}: {e}"))
         ek = "" if tema == "light" else "-koyu"
         s.goto(adres)
@@ -79,7 +89,7 @@ with sync_playwright() as p:
         assert s.locator("#cagrilan option").count() >= 7, "kimseyi + 6 teknisyen + şef"
         s.select_option("#cagrilan", "K-MKAYA")
         s.screenshot(path=str(cikti / "etiket-ac.png"), full_page=True)
-        s.get_by_role("button", name="Etiketi aç").click()
+        etiketi_ac(s, "Etiketi aç", "Yine de yeni etiket aç")
         s.wait_for_selector("text=Bağlı sistemler")
         s.wait_for_selector("img.foto")
         assert s.locator("text=Benzetim").count() == 1, "yalnız Arıza Defteri gönderimi (benzetim)"
@@ -181,22 +191,36 @@ with sync_playwright() as p:
         assert kart["buVardiya"] and kart["buVardiya"]["sureSn"] >= 0, "kuyruktaki kontrol bu vardiyaya kaydedilmiş olmalı"
         # Kalıcı hata bildirimi düğmeyi örtmemeli (ajan, ortak gece yük testi 4–5 Aralık 2026): bağlantı yokken
         # "Etiketi aç" → kalıcı hata; kullanıcı aynı düğmeye yeniden dokunabilmeli (Playwright tıklaması örtülüyse düşer).
-        s.goto(adres + "#/etiket-ac/FL-03")
-        s.wait_for_selector("#aciklama")
-        s.fill("#aciklama", "Çatal ucunda çatlak")
+        # (Etiket artık kuyruğa girdiği için aynı düzen duruş formunda denenir.)
+        s.goto(adres + "#/durus/FL-03")
+        s.wait_for_selector("#tur")
+        s.select_option("#tur", "FL-HID"); s.fill("#sure", "5")
         b.set_offline(True)
-        s.evaluate("[...document.querySelectorAll('button')].find(x => x.textContent === 'Etiketi aç').scrollIntoView({block: 'end'})")
-        s.get_by_role("button", name="Etiketi aç").click()  # telefonda sayfanın sonundaki düğme
+        s.evaluate("[...document.querySelectorAll('button')].find(x => x.textContent === 'Kaydet').scrollIntoView({block: 'end'})")
+        s.get_by_role("button", name="Kaydet").click()  # telefonda sayfanın sonundaki düğme
         s.wait_for_selector(".bildirim.hata:not(.gizli)")
         assert "Bağlantı yok" in s.inner_text("#bildirim")
         # Düğme bildirimin üstüne kaydırılabilmeli: sayfa sonunda düğmenin altında en az bildirim yüksekliği kadar yer olmalı
-        bosluk, yukseklik = s.evaluate("""() => { const d = [...document.querySelectorAll('button')].find(x => x.textContent === 'Etiketi aç');
+        bosluk, yukseklik = s.evaluate("""() => { const d = [...document.querySelectorAll('button')].find(x => x.textContent === 'Kaydet');
           const alt = d.getBoundingClientRect().bottom + scrollY, b = document.getElementById('bildirim').getBoundingClientRect();
           return [document.documentElement.scrollHeight - alt, innerHeight - b.top]; }""")
-        assert bosluk >= yukseklik, f"kalıcı hata bildirimi 'Etiketi aç' düğmesini örtüyor ({bosluk} < {yukseklik} px)"
+        assert bosluk >= yukseklik, f"kalıcı hata bildirimi 'Kaydet' düğmesini örtüyor ({bosluk} < {yukseklik} px)"
         b.set_offline(False)
-        s.get_by_role("button", name="Etiketi aç").click(timeout=5000)
-        s.wait_for_url("**#/etiket/*")
+        s.get_by_role("button", name="Kaydet").click(timeout=5000)
+        s.wait_for_url("**#/e/FL-03")
+        # Bağlantısız etiket (17 Aralık 2026): kontrol gibi telefonda saklanır, bağlantı gelince bir kez açılır
+        s.goto(adres + "#/etiket-ac/FL-03")
+        s.wait_for_selector("#aciklama")
+        s.fill("#aciklama", "Bağlantısız açılan etiket")
+        b.set_offline(True)
+        s.get_by_role("button", name="Etiketi aç").click()
+        s.wait_for_selector("text=Bağlantı yok: etiket telefonda saklandı")
+        assert "1 etiket" in s.inner_text("#bekleyen-serit")
+        b.set_offline(False)
+        s.evaluate("window.dispatchEvent(new Event('online'))")
+        s.wait_for_selector("text=FL-03 etiketi gönderildi.")
+        kart = s.evaluate("fetch('/v1/ekipman/FL-03').then(r => r.json())")
+        assert sum(e["aciklama"] == "Bağlantısız açılan etiket" for e in kart["acikEtiketler"]) == 1
         s.goto(adres + "#/qr")
         s.wait_for_selector(".qr img")
         for _ in range(50):  # wait_for_function CSP'li sayfada çalışmaz (dizeyi eval eder); evaluate ile yokla
@@ -224,8 +248,7 @@ with sync_playwright() as p:
     s.get_by_text("Open red tag").click()
     s.wait_for_selector("#aciklama")
     s.fill("#aciklama", "Yağ izi")
-    s.get_by_role("button", name="Open the tag").click()
-    s.wait_for_url("**#/etiket/*")
+    etiketi_ac(s, "Open the tag", "Open a new tag anyway")
     s.wait_for_selector("text=Owner and target")
     # Kişi adları Arıza Defteri'nden gelir: izin listesine sunucudaki ana veriden eklenir
     IZINLI_T = sorted(set(IZINLI) | {x for ad in s.evaluate("fetch('v1/baslangic').then(r => r.json()).then(v => v.kisiler.map(k => k.ad))") for x in (ad, *ad.split())}, key=len, reverse=True)

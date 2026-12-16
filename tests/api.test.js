@@ -142,7 +142,7 @@ test('sorumlu ve hedef tarih: kurallar, atama yetkisi, gecikme, filtreler ve öz
   try {
     const a = tarayici();
     await a('/v1/baslangic');
-    const ac = (g) => a('/v1/etiket', { json: { ekipman: 'SR-01', renk: 'kirmizi', aciklama: 'klape geç açılıyor', kisi: 'K-O01', ...g } });
+    const ac = (g) => a('/v1/etiket', { json: { yineDeAc: true, ekipman: 'SR-01', renk: 'kirmizi', aciklama: 'klape geç açılıyor', kisi: 'K-O01', ...g } });
     assert.equal((await ac({ sorumlu: 'K-O02' })).durum, 400, 'kırmızının sorumlusu teknisyen olmalı');
     assert.equal((await ac({ sorumlu: 'K-AKOC' })).durum, 400, 'şef sorumlu yapılmaz');
     assert.equal((await ac({ hedefTarih: '2026-11-23' })).durum, 400, 'geçmiş tarih olmaz');

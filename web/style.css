@@ -183,7 +183,7 @@ svg .eksen { fill: var(--soluk); font-size: 11px; font-family: inherit; }
 .durus p, .tur-satir p, .aralik-oneri p { margin: 4px 0 0; font-size: 0.88rem; }
 .satir-form { display: flex; gap: 8px; margin-top: 8px; }
 .satir-form input { flex: 1; font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--cizgi); background: var(--kart); color: var(--yazi); min-height: 40px; }
-input[type=number], input[type=text] { font: inherit; width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--cizgi); background: var(--kart); color: var(--yazi); min-height: 46px; }
+input[type=number], input[type=text], input[type=date], input[type=datetime-local] { font: inherit; width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--cizgi); background: var(--kart); color: var(--yazi); min-height: 46px; }
 .onay.notr { background: var(--gri-acik); color: var(--yazi); }
 .onay.notr input { accent-color: var(--mavi); }
 .aralik-sayi { font-variant-numeric: tabular-nums; }
@@ -240,9 +240,18 @@ details.grup > summary { cursor: pointer; font-weight: 700; padding: 6px 0; }
 .adimlar .adim.gecti { border-left-color: var(--yesil); }
 .adimlar .adim.devam { border-left-color: var(--turuncu); }
 .adimlar .adim.bekliyor, .adimlar .adim.olculmuyor { opacity: 0.75; }
-.uyari-kutu { border-left: 4px solid var(--turuncu); background: #fdf3ec; padding: .6rem .8rem; border-radius: 6px; }
-.bekleyen-serit { margin: 0; padding: .5rem 1rem; background: #fdf3ec; border-bottom: 1px solid var(--turuncu); font-size: .9rem; }
+.uyari-kutu { border-left: 4px solid var(--turuncu); background: var(--turuncu-acik); padding: .6rem .8rem; border-radius: 6px; }
+.bekleyen-serit { margin: 0; padding: .5rem 1rem; background: var(--turuncu-acik); border-bottom: 1px solid var(--turuncu); font-size: .9rem; }
 .metin-dugme { background: none; border: 0; color: var(--mavi); font: inherit; padding: 12px 4px; min-height: 44px; cursor: pointer; text-align: left; }
+
+/* Çok gözlü tarama (Aralık 2026) */
+@media (min-width: 640px) { .kpiler.dort { grid-template-columns: repeat(4, 1fr); } }
+.ipucu.ara { margin-top: 12px; }
+.uyari-kutu p { margin: 0; }
+.alan .hata-metin:empty { display: none; }
+/* Metin içindeki bağlantılar da parmakla tutulabilsin (en az 24 px; tabloda satır yüksekliği kadar) */
+td a, .tur-ust a, .tur-kisa a, .dene a, .alt a { display: inline-block; padding: 4px 0; min-height: 28px; }
+td a { padding: 6px 8px 6px 0; min-width: 44px; }
 
 /* Azaltılmış hareket (Aralık 2026, ortak arayüz): işletim sisteminde animasyonu kapatan kullanıcıya kayan, dönen ve kayarak açılan öğe gösterilmez. */
 @media (prefers-reduced-motion: reduce) {

@@ -8,6 +8,9 @@
 import '../../server/i18n.js';
 const gunAy = (g) => `${g.slice(8, 10)}.${g.slice(5, 7)}`;
 
+/** Uzun açıklama kelime sınırında kesilir ve kesildiği belli olur. */
+export const kisalt = (t, n = 60) => (t.length <= n ? t : `${t.slice(0, n).replace(/\s+\S*$/, '')}…`);
+
 /**
  * @param {{ gecikenler: object[], sorumsuzKirmizilar: object[], sorumluYuku: {ad: string, acik: number, geciken: number}[] }} v
  * @param {{ bugun: string, uygulamaUrl?: string }} o
@@ -26,7 +29,7 @@ export function sabahOzeti({ gecikenler, sorumsuzKirmizilar, sorumluYuku, gecike
     satirlar.push(__('{0} geciken etiket:', [n]));
     // En çok geciken üstte: hedefi en eski olan
     for (const e of [...gecikenler].sort((a, b) => a.hedef.localeCompare(b.hedef)).slice(0, 5)) {
-      satirlar.push(__('• {0} {1} · {2} · {3} gün', [e.ekipman, e.aciklama.slice(0, 50), e.sorumluAd ?? __('sorumlu yok'), e.gecikmeGun]));
+      satirlar.push(__('• {0} {1} · {2} · {3} gün', [e.ekipman, kisalt(e.aciklama), e.sorumluAd ?? __('sorumlu yok'), e.gecikmeGun]));
     }
     if (n > 5) satirlar.push(__('• … ve {0} etiket daha', [n - 5]));
   }

@@ -12,7 +12,7 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -47,6 +47,14 @@ jobs:
           ARIZA_DEFTERI_URL=http://localhost:8091 ANALIZ_URL=http://localhost:8093 npm run start:dev > sunucu.log 2>&1 &
           for i in $(seq 1 30); do curl -fs http://localhost:8081/healthz && break; sleep 1; done
           python3 tests/tarayici/duman_test.py "$(which google-chrome)" http://localhost:8081/
+      # Ekran testleri (ysfdurak.com/sablonlar/ekran-testleri): her deneme yeni deneme alanı açar, bu yüzden ayrı sunucu ve geniş sınır.
+      - name: Ekran testleri (aynı sayı her ekranda aynı mı, TR/EN, geçersiz giriş, taslak, rastgele kullanım)
+        run: |
+          python3 -m playwright install --with-deps chromium
+          DATA_DIR=./tmp/ekran PORT=8082 APP_URL=http://localhost:8082/ ARIZA_DEFTERI_URL=http://localhost:8091 ANALIZ_URL=http://localhost:8093 \
+            DAKIKALIK_ISTEK=1000 IP_GUNLUK_ALAN=1000 DEMO_AZAMI_ALAN=1000 npm start > ekran.log 2>&1 &
+          for i in $(seq 1 60); do curl -fs http://localhost:8082/healthz && break; sleep 1; done
+          python3 tests/ekran/ekran_testleri.py --adres http://localhost:8082/ --ayar tests/ekran/ekran.json
       - name: Hata olursa servis kayıtları
         if: failure()
-        run: tail -n 40 sunucu.log ../ariza.log ../analiz.log || true
+        run: tail -n 40 sunucu.log ekran.log ../ariza.log ../analiz.log || true

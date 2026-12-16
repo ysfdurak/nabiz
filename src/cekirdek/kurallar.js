@@ -81,7 +81,8 @@ export function kontrolUyumu(kontroller, ekipmanlar, tipler, { bugun, simdi, gun
   }
   const beklenen = satirlar.reduce((t, s) => t + s.beklenen, 0);
   const yapilanToplam = satirlar.reduce((t, s) => t + s.yapilan, 0);
-  return { oran: beklenen ? Math.round((yapilanToplam / beklenen) * 1000) / 1000 : null, beklenen, yapilan: yapilanToplam, ekipmanlar: satirlar };
+  // Oran yuvarlanmadan döner: 19/21 önce 0,905'e, sonra %91'e yuvarlanıyordu (doğrusu %90). Yuvarlama yalnız gösterimde.
+  return { oran: beklenen ? yapilanToplam / beklenen : null, beklenen, yapilan: yapilanToplam, ekipmanlar: satirlar };
 }
 
 /** Bu vardiyada bu ekipmanın kontrolü yapıldı mı? */
@@ -89,5 +90,33 @@ export const buVardiyaKontrolu = (kontroller, ekipman, simdi) => {
   const v = vardiyaBul(simdi);
   return kontroller.find((k) => k.ekipman === ekipman && k.gun === v.gun && k.vardiya === v.no) || null;
 };
+
+/**
+ * Kontrolde "Sorun var" denmiş ama etiketi açılmamış maddeler (tek ekipman). Etiket açılmadan çıkılan sorun kaybolmasın.
+ *   emniyet maddesi : 7 gün boyunca izlenir; yalnız etiketle ya da teknisyen/şefin "Tamam" dediği kontrolle kalkar. Operatörün
+ *                     sonraki kontrolü silmez (kırmızı etiketi de yalnız teknisyen ve şef kapatır).
+ *   diğer maddeler  : yalnız bu vardiyanın kontrolü; sonraki "Tamam" kaldırır.
+ * @param {object[]} kontroller  ekipmanın kontrolleri (sonuc maddeleriyle)
+ * @param {object[]} etiketler   ekipmanın etiketleri (açık ve kapalı)
+ * @param {object[]} liste       ekipman tipinin kontrol listesi
+ * @param {(kod: string) => ({rol: string}|undefined)} kisiBul
+ */
+export const EMNIYET_IZLEME_GUN = 7;
+export function etiketsizSorunlar({ kontroller, etiketler, liste, kisiBul, simdi }) {
+  const v = vardiyaBul(simdi);
+  const acik = new Map();
+  for (const k of [...kontroller].sort((a, b) => a.bitis - b.bitis)) {
+    for (const s of k.sonuc) {
+      const m = liste.find((x) => x.kod === s.madde);
+      if (!m) continue;
+      if (s.durum === 'nok') {
+        if (m.emniyet || (k.gun === v.gun && k.vardiya === v.no)) acik.set(m.kod, { madde: m.kod, metin: m.metin, renk: m.renk, emniyet: m.emniyet === true, kontrol: k.id, kisi: k.kisi, bitis: k.bitis });
+      } else if (!m.emniyet || ['teknisyen', 'sef'].includes(kisiBul(k.kisi)?.rol)) acik.delete(m.kod);
+    }
+  }
+  return [...acik.values()].filter((x) => !etiketler.some((e) => e.madde === x.madde
+    && (e.durum === 'acik' || e.kontrol === x.kontrol || e.olusturma >= x.bitis || e.kapanis >= x.bitis)))
+    .sort((a, b) => Number(b.emniyet) - Number(a.emniyet));
+}
 
 export const vardiyaSirasi = (a, b) => SIRA[a] - SIRA[b];

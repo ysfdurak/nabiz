@@ -23,7 +23,7 @@ export function createMcpHandler({ servis, log = () => {} }) {
   const ARACLAR = [
     ['ekipman_durumu', 'Bu vardiyada her ekipmanın kontrolü yapıldı mı, sorunlu madde sayısı ve açık kırmızı/beyaz etiketleri.', {},
       () => servis.ekipmanlar(KUM)],
-    ['etiketleri_listele', 'Etiketler (yeniden eskiye): sorumlu, hedef tarih ve gecikme dahil. Filtreler isteğe bağlı; "geciken" ile yalnız hedefi geçmiş açık etiketler.', {
+    ['etiketleri_listele', 'Etiketler (açıklarda geciken önce, sonra yeniden eskiye; kapalılarda son kapanan önce): sorumlu, hedef tarih ve gecikme dahil. Filtreler isteğe bağlı; "geciken" ile yalnız hedefi geçmiş açık etiketler.', {
       durum: z.enum(['acik', 'kapali']).optional(),
       renk: z.enum(['kirmizi', 'beyaz']).optional(),
       ekipman: z.string().max(10).optional().describe('Ekipman kodu, ör. RT-03.'),
@@ -41,7 +41,7 @@ export function createMcpHandler({ servis, log = () => {} }) {
     }, (a) => servis.ozet(KUM, { gun: a.gun })],
     ['oee_ve_kayiplar', 'OEE (kullanılabilirlik × performans × kalite) depo, tip, ekipman ve gün bazında; 6 büyük kayıp; arıza Pareto\'su. Veri Arıza Defteri\'nden (sentetik).', {
       gun: z.union([z.literal(7), z.literal(30), z.literal(90)]).optional().describe('Dönem: 7, 30 ya da 90 gün. Varsayılan 30.'),
-    }, (a) => servis.kayipAnalizi({ gun: a.gun })],
+    }, (a) => servis.kayipAnalizi(KUM, { gun: a.gun })],
     ['guvenilirlik', 'Nabız Analiz (Python) raporu: arıza türü başına güç yasası β (aşınma/rastgele/erken, güven aralığıyla) ve ekipman tipi başına bakım aralığı önerisi.', {
       tip: z.enum(['forklift', 'reach_truck', 'konveyor', 'sorter', 'strec']).optional(),
     }, async (a) => {

@@ -10,17 +10,20 @@
 //   durus   : elle kaydedilen duruşlar (V2: 6 büyük kayıp; Arıza Defteri'ne de gider)
 //   giden   : Arıza Defteri'ne gidecek istekler (kuyruk; hata olursa yeniden denenir). Bir etikete ya da duruşa bağlıdır.
 //   sayac   : günlük kullanım sınırları
+//   hedef_iz: etiketin hedef tarihi her değiştiğinde eski ve yeni hedef, değiştiren kişi (erteleme görünür kalsın)
 //   oturum  : kurum modunda giriş oturumları (anahtarın kendisi değil, özeti)
 import { DatabaseSync } from 'node:sqlite';
 import { randomBytes } from 'node:crypto';
 
 const kimlik = (onek) => `${onek}-${randomBytes(6).toString('hex')}`;
-const ETIKET_SUTUNLARI = 'id, kum, ekipman, renk, madde, tur, aciklama, kisi, olusturma, durus, durum, kapatan, kapanis, kapatma_notu, foto, sorumlu, hedef, ariza_id, kontrol, cagrilan';
+const ETIKET_SUTUNLARI = 'id, kum, ekipman, renk, madde, tur, aciklama, kisi, olusturma, durus, durum, kapatan, kapanis, kapatma_notu, foto, sorumlu, hedef, ariza_id, kontrol, cagrilan, '
+  + '(SELECT COUNT(*) FROM hedef_iz h WHERE h.etiket = etiket.id AND h.yeni > h.eski) AS erteleme, (SELECT h.eski FROM hedef_iz h WHERE h.etiket = etiket.id ORDER BY h.id LIMIT 1) AS ilk_hedef';
 
 const etiketNesnesi = (s) => s && ({
   id: s.id, ekipman: s.ekipman, renk: s.renk, madde: s.madde, tur: s.tur, aciklama: s.aciklama, kisi: s.kisi,
   olusturma: s.olusturma, durus: !!s.durus, durum: s.durum, kapatan: s.kapatan, kapanis: s.kapanis, kapatmaNotu: s.kapatma_notu,
   foto: !!s.foto, sorumlu: s.sorumlu, hedef: s.hedef, arizaId: s.ariza_id, kontrol: s.kontrol, cagrilan: s.cagrilan ?? null,
+  erteleme: s.erteleme, ilkHedef: s.ilk_hedef ?? null,
 });
 const kontrolNesnesi = (s) => s && ({
   id: s.id, ekipman: s.ekipman, kisi: s.kisi, gun: s.gun, vardiya: s.vardiya, baslangic: s.baslangic, bitis: s.bitis,
@@ -68,6 +71,10 @@ export function openStore(dosya) {
     CREATE TABLE IF NOT EXISTS kisi_pin (kisi TEXT PRIMARY KEY, tuz TEXT NOT NULL, ozet TEXT NOT NULL, guncelleme INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS iz (id INTEGER PRIMARY KEY AUTOINCREMENT, zaman INTEGER NOT NULL, kaydeden TEXT NOT NULL, adina TEXT, islem TEXT NOT NULL, hedef TEXT);
     CREATE INDEX IF NOT EXISTS iz_zaman ON iz (zaman);
+    CREATE TABLE IF NOT EXISTS hedef_iz (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, etiket TEXT NOT NULL REFERENCES etiket(id) ON DELETE CASCADE,
+      zaman INTEGER NOT NULL, kisi TEXT NOT NULL, eski TEXT, yeni TEXT);
+    CREATE INDEX IF NOT EXISTS hedef_iz_etiket ON hedef_iz (etiket);
   `);
   // Eski kurulumlar: oturuma kişi sütunu (kişiye özel giriş, GH-011).
   if (!db.prepare('PRAGMA table_info(oturum)').all().some((c) => c.name === 'kisi')) db.exec('ALTER TABLE oturum ADD COLUMN kisi TEXT');
@@ -75,6 +82,9 @@ export function openStore(dosya) {
   if (!db.prepare('PRAGMA table_info(kontrol)').all().some((c) => c.name === 'istemci_id')) db.exec('ALTER TABLE kontrol ADD COLUMN istemci_id TEXT');
   // Operatörün "kimi çağırdım" notu (Aralık 2026): sorumlu ve hedef bakımda kalır, çağrılan kişi kayda geçer.
   if (!db.prepare('PRAGMA table_info(etiket)').all().some((c) => c.name === 'cagrilan')) db.exec('ALTER TABLE etiket ADD COLUMN cagrilan TEXT');
+  // Bağlantısız etiket (Aralık 2026): kontrol kuyruğuyla aynı düzen, tekrar gönderilen etiket iki kez açılmasın.
+  if (!db.prepare('PRAGMA table_info(etiket)').all().some((c) => c.name === 'istemci_id')) db.exec('ALTER TABLE etiket ADD COLUMN istemci_id TEXT');
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS etiket_istemci ON etiket (kum, istemci_id) WHERE istemci_id IS NOT NULL');
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS kontrol_istemci ON kontrol (kum, istemci_id) WHERE istemci_id IS NOT NULL');
   db.prepare("INSERT OR IGNORE INTO kum (id, olusturma, son) VALUES ('ana', 0, 0)").run();
 
@@ -91,8 +101,8 @@ export function openStore(dosya) {
   }
 
   const kontrolYaz = db.prepare('INSERT INTO kontrol (id, kum, ekipman, kisi, gun, vardiya, baslangic, bitis, sonuc, nok_sayisi, istemci_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
-  const etiketYaz = db.prepare(`INSERT INTO etiket (id, kum, ekipman, renk, madde, tur, aciklama, kisi, olusturma, durus, durum, kapatan, kapanis, kapatma_notu, kontrol, sorumlu, hedef, cagrilan)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+  const etiketYaz = db.prepare(`INSERT INTO etiket (id, kum, ekipman, renk, madde, tur, aciklama, kisi, olusturma, durus, durum, kapatan, kapanis, kapatma_notu, kontrol, sorumlu, hedef, cagrilan, istemci_id)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
   const kontrolEkle = (kum, k) => {
     const id = kimlik('K');
     kontrolYaz.run(id, kum, k.ekipman, k.kisi, k.gun, k.vardiya, k.baslangic, k.bitis, JSON.stringify(k.sonuc), k.sonuc.filter((s) => s.durum === 'nok').length, k.istemciId ?? null);
@@ -101,7 +111,7 @@ export function openStore(dosya) {
   const etiketEkle = (kum, e) => {
     const id = kimlik('E');
     etiketYaz.run(id, kum, e.ekipman, e.renk, e.madde ?? null, e.tur ?? null, e.aciklama, e.kisi, e.olusturma, e.durus ? 1 : 0, e.durum ?? 'acik',
-      e.kapatan ?? null, e.kapanis ?? null, e.kapatmaNotu ?? null, e.kontrol ?? null, e.sorumlu ?? null, e.hedef ?? null, e.cagrilan ?? null);
+      e.kapatan ?? null, e.kapanis ?? null, e.kapatmaNotu ?? null, e.kontrol ?? null, e.sorumlu ?? null, e.hedef ?? null, e.cagrilan ?? null, e.istemciId ?? null);
     return id;
   };
 
@@ -142,13 +152,19 @@ export function openStore(dosya) {
     /** Ekipman listesi için hafif sürüm: sonuç maddeleri (JSON) okunmaz, ayrıştırılmaz. */
     kontrolOzetleri: (kum, bas) => db.prepare('SELECT id, ekipman, kisi, gun, vardiya, baslangic, bitis, nok_sayisi FROM kontrol WHERE kum = ? AND baslangic >= ? ORDER BY baslangic DESC LIMIT 5000')
       .all(kum, bas).map((s) => ({ id: s.id, ekipman: s.ekipman, kisi: s.kisi, gun: s.gun, vardiya: s.vardiya, baslangic: s.baslangic, bitis: s.bitis, nokSayisi: s.nok_sayisi })),
+    /** Sorunlu kontroller (nok'lu): etiketi açılmamış sorunları bulmak için. */
+    sorunluKontroller: (kum, bas) => db.prepare('SELECT * FROM kontrol WHERE kum = ? AND baslangic >= ? AND nok_sayisi > 0 ORDER BY baslangic DESC LIMIT 2000').all(kum, bas).map(kontrolNesnesi),
+    /** Alandaki ilk kontrolün günü: uyumun paydası bundan önceki günleri saymaz. */
+    ilkKontrolGunu: (kum) => db.prepare('SELECT MIN(gun) AS gun FROM kontrol WHERE kum = ?').get(kum)?.gun ?? null,
     kontrolBul: (kum, id) => kontrolNesnesi(db.prepare('SELECT * FROM kontrol WHERE kum = ? AND id = ?').get(kum, id)),
     kontrolIstemcidenBul: (kum, istemciId) => kontrolNesnesi(db.prepare('SELECT * FROM kontrol WHERE kum = ? AND istemci_id = ?').get(kum, istemciId)),
 
     // --- etiketler -----------------------------------------------------------------------------
     etiketEkle,
     etiketBul: (kum, id) => etiketNesnesi(db.prepare(`SELECT ${ETIKET_SUTUNLARI} FROM etiket WHERE kum = ? AND id = ?`).get(kum, id)),
-    etiketler(kum, { durum, renk, ekipman, bas, sorumlu, gecikenBugun, limit = 500 } = {}) {
+    etiketIstemcidenBul: (kum, istemciId) => etiketNesnesi(db.prepare(`SELECT ${ETIKET_SUTUNLARI} FROM etiket WHERE kum = ? AND istemci_id = ?`).get(kum, istemciId)),
+    /** oncelikBugun: açıklar için geciken (en eski hedef) üstte; kapalılarda sıra son kapanana göredir. */
+    etiketler(kum, { durum, renk, ekipman, bas, sorumlu, gecikenBugun, oncelikBugun, limit = 500 } = {}) {
       const k = ['kum = ?'];
       const d = [kum];
       if (durum) { k.push('durum = ?'); d.push(durum); }
@@ -157,7 +173,9 @@ export function openStore(dosya) {
       if (bas != null) { k.push('olusturma >= ?'); d.push(bas); }
       if (sorumlu) { k.push('sorumlu = ?'); d.push(sorumlu); }
       if (gecikenBugun) { k.push("durum = 'acik' AND hedef < ?"); d.push(gecikenBugun); }
-      return db.prepare(`SELECT ${ETIKET_SUTUNLARI} FROM etiket WHERE ${k.join(' AND ')} ORDER BY olusturma DESC LIMIT ${Math.min(2000, Math.max(1, limit))}`).all(...d).map(etiketNesnesi);
+      let sira = durum === 'kapali' ? 'kapanis DESC, ' : '';
+      if (durum === 'acik' && oncelikBugun) { sira = 'CASE WHEN hedef < ? THEN hedef ELSE \'9999\' END, '; d.push(oncelikBugun); }
+      return db.prepare(`SELECT ${ETIKET_SUTUNLARI} FROM etiket WHERE ${k.join(' AND ')} ORDER BY ${sira}olusturma DESC LIMIT ${Math.min(2000, Math.max(1, limit))}`).all(...d).map(etiketNesnesi);
     },
     /** Yalnız açık etiket kapanır; döner: değişen satır sayısı (0 = zaten kapalı ya da yok). */
     etiketKapat: (kum, id, { kapatan, kapanis, not }) => Number(db.prepare(
@@ -167,9 +185,15 @@ export function openStore(dosya) {
       db.prepare('UPDATE etiket SET ariza_id = ? WHERE kum = ? AND id = ?').run(arizaId, kum, id);
     },
     /** Yalnız açık etiketin sorumlusu ve hedefi değişir; döner: değişen satır sayısı. */
-    etiketAta: (kum, id, { sorumlu, hedef }) => Number(db.prepare(
-      "UPDATE etiket SET sorumlu = ?, hedef = ? WHERE kum = ? AND id = ? AND durum = 'acik'",
-    ).run(sorumlu, hedef, kum, id).changes),
+    etiketAta: (kum, id, { sorumlu, hedef, kisi, zaman }) => islem(() => {
+      const onceki = db.prepare("SELECT hedef FROM etiket WHERE kum = ? AND id = ? AND durum = 'acik'").get(kum, id);
+      if (!onceki) return 0;
+      db.prepare('UPDATE etiket SET sorumlu = ?, hedef = ? WHERE kum = ? AND id = ?').run(sorumlu, hedef, kum, id);
+      if (onceki.hedef !== hedef) db.prepare('INSERT INTO hedef_iz (etiket, zaman, kisi, eski, yeni) VALUES (?, ?, ?, ?, ?)').run(id, zaman, kisi, onceki.hedef, hedef);
+      return 1;
+    }),
+    /** Etiketin hedef tarihi değişiklikleri, eskiden yeniye. */
+    hedefIzi: (kum, id) => db.prepare('SELECT h.zaman, h.kisi, h.eski, h.yeni FROM hedef_iz h JOIN etiket e ON e.id = h.etiket WHERE e.kum = ? AND h.etiket = ? ORDER BY h.id').all(kum, id),
 
     // --- fotoğraf ------------------------------------------------------------------------------
     fotoYaz(kum, etiket, veri) {
@@ -188,11 +212,12 @@ export function openStore(dosya) {
       return id;
     },
     durusBul: (kum, id) => db.prepare('SELECT * FROM durus WHERE kum = ? AND id = ?').get(kum, id) ?? null,
-    duruslar(kum, { ekipman, acik, limit = 200 } = {}) {
+    duruslar(kum, { ekipman, acik, bas, limit = 200 } = {}) {
       const k = ['kum = ?'];
       const d = [kum];
       if (ekipman) { k.push('ekipman = ?'); d.push(ekipman); }
       if (acik) k.push('bitis IS NULL');
+      if (bas != null) { k.push('baslangic >= ?'); d.push(bas); }
       return db.prepare(`SELECT * FROM durus WHERE ${k.join(' AND ')} ORDER BY baslangic DESC LIMIT ${Math.min(1000, Math.max(1, limit))}`).all(...d);
     },
     /** Yalnız devam eden duruş bitirilir; döner: değişen satır sayısı. */

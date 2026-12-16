@@ -294,7 +294,7 @@ export function createApp({ config, store, ana, ariza, analiz, log = () => {}, s
     if (path === '/v1/kontrol' && yazma) return json(res, 201, servis.kontrolKaydet(kum, await govde()));
     if (path === '/v1/etiket' && yazma) {
       const e = servis.etiketAc(kum, await govde());
-      if (kum === 'ana') kanca.gonder('etiket_acildi', { id: e.id, ekipman: e.ekipman, renk: e.renk, durus: e.durus, emniyet: e.emniyet, sorumlu: e.sorumlu, hedef: e.hedef });
+      if (kum === 'ana' && !e.tekrar) kanca.gonder('etiket_acildi', { id: e.id, ekipman: e.ekipman, renk: e.renk, durus: e.durus, emniyet: e.emniyet, sorumlu: e.sorumlu, hedef: e.hedef });
       return json(res, 201, e);
     }
     if (path === '/v1/etiket' && !yazma) return json(res, 200, servis.etiketler(kum, q));
@@ -307,12 +307,12 @@ export function createApp({ config, store, ana, ariza, analiz, log = () => {}, s
     m = /^\/v1\/durus\/(D-[0-9a-f]{12})(\/bitir)?$/.exec(path);
     if (m && m[2] && yazma) return json(res, 200, servis.durusBitir(kum, m[1], await govde()));
     if (m && !m[2] && !yazma) return json(res, 200, servis.durusDetay(kum, m[1]));
-    if (path === '/v1/kayip' && !yazma) return json(res, 200, await servis.kayipAnalizi(q));
+    if (path === '/v1/kayip' && !yazma) return json(res, 200, await servis.kayipAnalizi(kum, q));
     // Excel'de açılan dışa aktarma (formül önlemli CSV; sablonlar/kurum-paketi/node/csv.js)
     if ((path === '/v1/disa/etiketler.csv' || path === '/v1/disa/oee.csv') && !yazma) {
       const etiketMi = path.endsWith('etiketler.csv');
-      const { basliklar, satirlar } = etiketMi ? servis.disaEtiketler(kum, q) : await servis.disaOee(q);
-      return csvGonder(res, `nabiz-${etiketMi ? 'etiketler' : 'oee'}-${istanbulGunu(simdi())}.csv`, csv(basliklar, satirlar));
+      const { basliklar, satirlar } = etiketMi ? servis.disaEtiketler(kum, q) : await servis.disaOee(kum, q);
+      return csvGonder(res, `nabiz-${etiketMi ? (globalThis.I18N_DIL() === 'en' ? 'tags' : 'etiketler') : 'oee'}-${istanbulGunu(simdi())}.csv`, csv(basliklar, satirlar));
     }
     if (path === '/v1/guvenilirlik' && !yazma) return json(res, 200, await servis.guvenilirlik());
     m = /^\/v1\/a3\/([A-Z]{2}-[A-Z]{3})$/.exec(path);
@@ -384,7 +384,7 @@ export function createApp({ config, store, ana, ariza, analiz, log = () => {}, s
       return res.end(req.method === 'HEAD' ? undefined : dosya.icerik);
     } catch (err) {
       if (res.headersSent) return res.end();
-      if (err instanceof KuralHatasi) return json(res, err.durum, { hata: err.message, kod: err.kod, ...(err.girisModu ? { girisModu: err.girisModu } : {}) });
+      if (err instanceof KuralHatasi) return json(res, err.durum, { hata: err.message, kod: err.kod, ...(err.girisModu ? { girisModu: err.girisModu } : {}), ...(err.ek ?? {}) });
       log(`Beklenmeyen hata: ${err?.stack || err}`);
       return json(res, 500, { hata: __('İstek işlenemedi.') });
     }
