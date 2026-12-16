@@ -81,7 +81,14 @@ with sync_playwright() as p:
         s.get_by_text("Kırmızı etiket aç").click()
         s.wait_for_selector("#aciklama")
         s.fill("#aciklama", "Direkte yağ izi var")
-        s.set_input_files("#foto", str(foto))
+        assert s.get_attribute("#foto", "capture") and s.get_attribute("#foto-sec", "capture") is None, "çek kamerayı, seç galeriyi açar"
+        with s.expect_file_chooser() as secici:
+            s.get_by_role("button", name="Galeriden seç").click()
+        secici.value.set_files(str(foto))
+        s.wait_for_selector(".onizleme:not(.gizli)")
+        with s.expect_file_chooser() as secici:
+            s.get_by_role("button", name="Fotoğraf çek").click()
+        secici.value.set_files(str(foto))
         s.wait_for_selector(".onizleme:not(.gizli)")
         s.check("#durus")
         # Operatör kırmızıda sorumlu/hedef seçmez (bakım belirler); "kimi çağırdın" notu düşer

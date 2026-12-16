@@ -752,5 +752,119 @@
     }
    ]
   }
+ ],
+ "duzen": [
+  "#/",
+  "#/ozet",
+  "#/kayip",
+  "#/etiketler",
+  "#/olgunluk",
+  "#/a3/RT-HID",
+  {
+   "sayfa": "#/bakim",
+   "adimlar": [
+    {
+     "ac_hepsi": 1
+    }
+   ]
+  },
+  {
+   "sayfa": "#/e/FL-02",
+   "adimlar": [
+    {
+     "js": "async () => { const t = await (await fetch('/v1/baslangic')).json(); localStorage.setItem('nabiz_kisi', t.kisiler.find(k => k.rol === 'operator').kod); window.dispatchEvent(new HashChangeEvent('hashchange')) }"
+    },
+    {
+     "bekle": 700
+    },
+    {
+     "ac_hepsi": 1
+    }
+   ]
+  },
+  {
+   "sayfa": "#/kontrol/FL-06",
+   "adimlar": [
+    {
+     "js": "async () => { const t = await (await fetch('/v1/baslangic')).json(); localStorage.setItem('nabiz_kisi', t.kisiler.find(k => k.rol === 'operator').kod); window.dispatchEvent(new HashChangeEvent('hashchange')) }"
+    },
+    {
+     "bekle": 700
+    },
+    {
+     "ac_hepsi": 1
+    }
+   ]
+  },
+  {
+   "sayfa": "#/durus/FL-02",
+   "adimlar": [
+    {
+     "js": "async () => { const t = await (await fetch('/v1/baslangic')).json(); localStorage.setItem('nabiz_kisi', t.kisiler.find(k => k.rol === 'operator').kod); window.dispatchEvent(new HashChangeEvent('hashchange')) }"
+    },
+    {
+     "bekle": 700
+    },
+    {
+     "ac_hepsi": 1
+    }
+   ]
+  },
+  {
+   "sayfa": "#/etiket-ac/FL-03",
+   "adimlar": [
+    {
+     "js": "async () => { const t = await (await fetch('/v1/baslangic')).json(); localStorage.setItem('nabiz_kisi', t.kisiler.find(k => k.rol === 'operator').kod); window.dispatchEvent(new HashChangeEvent('hashchange')) }"
+    },
+    {
+     "bekle": 700
+    },
+    {
+     "ac_hepsi": 1
+    }
+   ]
+  }
+ ],
+ "bos": [
+  {
+   "ad": "Etiket",
+   "sayfa": "#/etiket-ac/FL-03",
+   "adimlar": [
+    {
+     "js": "async () => { const t = await (await fetch('/v1/baslangic')).json(); localStorage.setItem('nabiz_kisi', t.kisiler.find(k => k.rol === 'operator').kod); window.dispatchEvent(new HashChangeEvent('hashchange')) }"
+    },
+    {
+     "bekle": 700
+    }
+   ],
+   "gonder": "#icerik form [type=submit]",
+   "degismez": "async () => (await (await fetch('/v1/etiket')).text()).length"
+  },
+  {
+   "ad": "Duruş",
+   "sayfa": "#/durus/FL-02",
+   "adimlar": [
+    {
+     "js": "async () => { const t = await (await fetch('/v1/baslangic')).json(); localStorage.setItem('nabiz_kisi', t.kisiler.find(k => k.rol === 'operator').kod); window.dispatchEvent(new HashChangeEvent('hashchange')) }"
+    },
+    {
+     "bekle": 700
+    }
+   ],
+   "gonder": "#icerik form [type=submit]",
+   "degismez": "async () => (await (await fetch('/v1/kayip?gun=7')).text()).length"
+  }
+ ],
+ "dosya": [
+  {
+   "ad": "OEE dökümü",
+   "sayfa": "#/kayip",
+   "indir": "a[href*='oee.csv']"
+  },
+  {
+   "ad": "Etiket dökümü",
+   "sayfa": "#/etiketler",
+   "indir": "a[href*='etiketler.csv']"
+  }
  ]
 }

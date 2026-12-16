@@ -817,7 +817,13 @@ function etiketAcSayfasi(kod, q) {
   const durus = el('input', { type: 'checkbox', id: 'durus' });
   const turSec = el('select', { id: 'tur' }, el('option', { value: '' }, __('Arıza türü seç')), ...turler.map((t) => el('option', { value: t.kod }, t.ad)));
   const turAlani = el('div', { class: 'alan gizli' }, el('label', { for: 'tur' }, __('Arıza türü')), turSec);
-  const foto = el('input', { type: 'file', id: 'foto', accept: 'image/*', capture: 'environment' });
+  const foto = el('input', { type: 'file', id: 'foto', accept: 'image/*', capture: 'environment', hidden: true });
+  // capture olan alan telefonda yalnız kamerayı açar; önceden çekilmiş fotoğraf için ikinci alan
+  const fotoSec = el('input', { type: 'file', id: 'foto-sec', accept: 'image/*', hidden: true });
+  fotoSec.addEventListener('change', () => { if (!fotoSec.files.length) return; const d = new DataTransfer(); d.items.add(fotoSec.files[0]); foto.files = d.files; fotoSec.value = ''; foto.dispatchEvent(new Event('change')); });
+  const fotoDugmeleri = el('div', { class: 'dugmeler', role: 'group', 'aria-labelledby': 'foto-baslik' },
+    el('button', { type: 'button', class: 'dugme kucuk', onclick: () => foto.click() }, __('Fotoğraf çek')),
+    el('button', { type: 'button', class: 'dugme kucuk', onclick: () => fotoSec.click() }, __('Galeriden seç')));
   const onizleme = el('img', { class: 'onizleme gizli', alt: __('Seçilen fotoğraf') });
   const fotoHata = el('small', { class: 'hata-metin', role: 'alert', id: 'foto-hata' });
   const durusAlani = el('label', { class: 'onay' }, durus, el('span', {}, __('Ekipman çalışamıyor (kırmızı etiket açılır, Arıza Defteri\'ne arıza olarak da düşer)')));
@@ -958,7 +964,7 @@ function etiketAcSayfasi(kod, q) {
   el('fieldset', { class: 'renkler' }, el('legend', {}, __('Etiket rengi')), ...renkSecimi),
   el('div', { class: 'alan' }, el('label', { for: 'madde' }, __('Kontrol maddesi')), maddeSec),
   el('div', { class: 'alan' }, el('label', { for: 'aciklama' }, __('Açıklama')), aciklama),
-  el('div', { class: 'alan' }, el('label', { for: 'foto' }, __('Fotoğraf (isteğe bağlı)')), foto, fotoHata, onizleme),
+  el('div', { class: 'alan' }, el('span', { class: 'etiket-yazi', id: 'foto-baslik' }, __('Fotoğraf (isteğe bağlı)')), fotoDugmeleri, foto, fotoSec, fotoHata, onizleme),
   durusAlani, turAlani, sorumluAlani, hedefAlani, cagrilanAlani, benzerYeri, gonder);
 
   sayfa(geri(`#/e/${kod}`, e.kod), el('h1', {}, __('{0} için etiket', [e.kod])), el('p', { class: 'ipucu' }, __('Beyaz etiketi kendin giderip kapatırsın; kırmızı etiket bakım ekibinin iş listesine düşer, sorumlusunu ve hedef tarihini bakım belirler.')), form);
@@ -1234,6 +1240,9 @@ window.addEventListener('online', kuyruguGonder);
 setInterval(() => { if (kuyruk.oku().length) kuyruguGonder(); }, 60_000);
 bekleyenSerit();
 basla().then(kuyruguGonder);
+
+// Sayı alanı odaktayken sayfa kaydırılırsa tarayıcı değeri değiştirir; kullanıcı fark etmeden başka sayı kaydedilirdi.
+document.addEventListener('wheel', (e) => { if (e.target === document.activeElement && e.target.type === 'number') e.target.blur(); }, { passive: true });
 
 // Gizlilik bağlantısı (Aralık 2026): yalnız canlı demoda (*.ysfdurak.com) görünür; ölçüm de yalnız orada yapılır.
 // Kurum kurulumunda görünmez: kurumun çalışanı ölçülmez, aydınlatmayı kurum kendisi yapar.
