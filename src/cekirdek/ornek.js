@@ -91,13 +91,15 @@ export function ornekGecmis(ana, simdi, gunSayisi = 7) {
           const acilis = bas + ra.tam(60, 400) * 60_000;
           if (acilis <= simdi) {
             const kapali = ra.sayi() < 0.85 && acilis + 4 * 3600e3 <= simdi;
-            etiketler.push({
+            const et = {
               ekipman: e.kod, renk: 'kirmizi', madde: null, tur: m.tur, aciklama: __('Çalışırken fark edildi: {0}', [ra.sec(ACIKLAMALAR[m.kod] || [__('anormal ses')])]).slice(0, 300),
               kisi: kisi.kod, olusturma: acilis, durus: ra.sayi() < 0.3, sorumlu: e.tip === 'sorter' ? 'K-MKAYA' : ra.sec(teknisyen).kod,
-              hedef: varsayilanHedef('kirmizi', false, istanbulGunu(acilis)),
+              hedef: null,
               durum: kapali ? 'kapali' : 'acik', kapatan: kapali ? (e.tip === 'sorter' ? 'K-MKAYA' : ra.sec(teknisyen).kod) : null, kapanis: kapali ? acilis + ra.tam(60, 600) * 60_000 : null,
               kapatmaNotu: kapali ? __('Onarıldı, test edildi') : null,
-            });
+            };
+            et.hedef = varsayilanHedef('kirmizi', et.durus, istanbulGunu(acilis)); // ekipman duruyorsa ertesi gün (kural ile aynı)
+            etiketler.push(et);
           }
         }
       }

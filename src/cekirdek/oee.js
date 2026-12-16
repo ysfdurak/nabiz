@@ -5,9 +5,12 @@
 //   Kullanılabilirlik (A): çalışma / P
 //   Performans (Pf)      : (iş adedi × ideal çevrim süresi) / çalışma          ← hız kaybı ve kayıt dışı küçük duruşlar
 //   Kalite (K)           : (iş adedi − hatalı) / iş adedi                       ← hata ve hasar
+//                          tipler toplanırken adet değil ideal süre ağırlığıyla: koli ile palet hareketi toplanamaz, ayrıca
+//                          A × Pf × K ancak böyle OEE'ye eşit çıkar (tek tipte iki yol aynı sonucu verir)
 //   OEE                  : A × Pf × K = iyi iş adedi × ideal çevrim süresi / P
 // Birden çok vardiya ya da ekipman toplanırken oranların ortalaması alınmaz: süreler ve adetler toplanır, oran sonra
 // hesaplanır (uzun vardiya kısa vardiyadan ağır basar). Ekipman tipleri arası toplam ise planlı süreyle ağırlıklıdır.
+import { vardiyaBasi, vardiyaBul } from './kurallar.js';
 
 const oran = (pay, payda) => (payda > 0 ? Math.round((pay / payda) * 1000) / 1000 : null);
 
@@ -29,14 +32,49 @@ export function oeeTopla(satirlar, tipler) {
   const perf = calisma > 0 ? idealDk / calisma : null;
   return {
     uyari: perf != null && perf > 1.001 ? 'performans_100_ustu' : null,
-    planliDk: P, durusDk: D, uretilen, hatali,
+    planliDk: Math.round(P), durusDk: Math.round(D), uretilen, hatali,
     kullanilabilirlik: oran(calisma, P),
     performans: oran(idealDk, calisma),
-    kalite: oran(uretilen - hatali, uretilen),
+    kalite: oran(iyiIdealDk, idealDk),
     oee: oran(iyiIdealDk, P),
     // Kayıpların dakika karşılığı (şelale): planlı süre → duruş → hız → kalite → değerli süre
-    kayipDk: { durus: D, hiz: Math.round(calisma - idealDk), kalite: Math.round(idealDk - iyiIdealDk), deger: Math.round(iyiIdealDk) },
+    kayipDk: { durus: Math.round(D), hiz: Math.round(calisma - idealDk), kalite: Math.round(idealDk - iyiIdealDk), deger: Math.round(iyiIdealDk) },
   };
+}
+
+/** Duruş süresine giren kayıplar; hız ve kalite süreye değil performans ve kalite oranına yansır (Arıza Defteri ile aynı kural). */
+export const DURUS_KAYIPLARI = new Set(['ariza', 'ayar', 'kucuk_durus', 'baslangic']);
+
+/**
+ * Nabız'da girilip Arıza Defteri'ne gitmeyen (deneme alanı) bitmiş duruşları vardiya satırlarına ekler; girdi değişmez.
+ * Duruş, sürdüğü vardiyalara bölünür ve her vardiyada planlı süreyle sınırlanır. Süren vardiyanın üretim satırı henüz yoktur:
+ * o dilim için yalnız duruş kadar planlı süre eklenir. İş adedi ölçülmüş değerdir, değişmez (kayıtsız duruş zaten hız
+ * kaybında görünüyordu; kaydedilince duruşa geçer).
+ */
+export function durusEkle(satirlar, duruslar, { ekipmanlar, tipler, simdi }) {
+  const anahtar = (gun, v, e) => `${gun}|${v}|${e}`;
+  const yeni = satirlar.map((s) => ({ ...s }));
+  const dizin = new Map(yeni.map((s) => [anahtar(s.gun, s.vardiya, s.ekipman), s]));
+  for (const d of duruslar) {
+    if (!d.bitis || !DURUS_KAYIPLARI.has(d.kayip)) continue;
+    const tip = ekipmanlar.find((e) => e.kod === d.ekipman)?.tip;
+    if (!tip) continue;
+    for (let t = d.baslangic; t < d.bitis;) {
+      const v = vardiyaBul(t);
+      const son = vardiyaBasi(v.gun, v.no) + 8 * 3600e3;
+      const dk = (Math.min(son, d.bitis) - t) / 60_000;
+      t = son;
+      const k = anahtar(v.gun, v.no, d.ekipman);
+      const s = dizin.get(k);
+      if (s && !s.suren) s.durus_dk += Math.min(dk, Math.max(0, s.planli_dk - s.durus_dk));
+      else if (s) { s.planli_dk += dk; s.durus_dk += dk; } else if (son > simdi && tipler[tip]?.vardiyalar.includes(v.no)) {
+        const satir = { gun: v.gun, vardiya: v.no, ekipman: d.ekipman, tip, planli_dk: dk, durus_dk: dk, uretilen: 0, hatali: 0, suren: true };
+        yeni.push(satir);
+        dizin.set(k, satir);
+      }
+    }
+  }
+  return yeni;
 }
 
 /** Ekipman başına, tip başına, gün başına ve depo toplamı. */

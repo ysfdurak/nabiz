@@ -14,6 +14,7 @@
 //                                     (sorun, ekipman bozulmadan muayenede yakalanıyor)
 //   5 Otonom muayene · 6 Standardizasyon · 7 Otonom yönetim: ölçülmüyor
 import '../../server/i18n.js';
+import { yuzde } from './bicim.js';
 import { geciktiMi, hizliKontrolMu, kontrolUyumu } from './kurallar.js';
 import { listeBul } from './kontrol-listeleri.js';
 import { istanbulGunu } from './zaman.js';
@@ -28,7 +29,6 @@ export const ADIMLAR = [
   { no: 7, ad: __n('Otonom yönetim') },
 ];
 const EN_AZ = { kontrol: 10, beyaz: 5, kirmizi: 5 };
-const yuzde = (x) => `%${Math.round(x * 100)}`;
 
 /**
  * @param {object} v

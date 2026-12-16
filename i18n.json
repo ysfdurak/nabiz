@@ -55,6 +55,15 @@
   "veri/ana-veriler.json"
  ],
  "harici_metin": [
+  "pazartesi",
+  "salı",
+  "çarşamba",
+  "perşembe",
+  "cuma",
+  "cumartesi",
+  "pazar",
+  "{0}: \"{1}\" arızalarının {2}/{3} tanesi {4} günü (beklenen yaklaşık {5}). Bu güne özgü bir neden aranmalı.",
+  "{0} onarımlarında en büyük pay tek kişide: {1} (%{2}). Bu kişi izne çıktığında ya da ayrıldığında ekipman uzun süre durabilir; yedek kişi yetiştirilmeli.",
   "Akü kablosu ve pabucu yenilendi",
   "Akü kablosu yenilendi",
   "Akü soketi / kablosu hasarlı",
