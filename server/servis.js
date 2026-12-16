@@ -480,6 +480,11 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
         if (!devam && baslangic + sure * 60_000 > an) throw new KuralHatasi(__('Duruş gelecekte bitemez: başlangıcı ya da süreyi düzelt (sürüyorsa "devam ediyor" seç).'));
       }
       const bitis = devam ? null : baslangic + sure * 60_000;
+      // Ekipman aynı dakikada iki kez duramaz: iki kişi aynı arızayı girince süre iki kez sayılıyordu.
+      const cakisan = store.duruslar(kum, { ekipman: e.kod, limit: 1000 }).find((d) => d.baslangic < (bitis ?? Infinity) && (d.bitis ?? Infinity) > baslangic);
+      if (cakisan) {
+        throw new KuralHatasi(__('{0} için bu saatlerde kayıtlı bir duruş var ({1} – {2}). Aynı duruşsa yeniden girme; değilse başlangıç saatini düzelt.', [e.kod, isoTr(cakisan.baslangic).slice(5, 16).replace('T', ' '), cakisan.bitis ? isoTr(cakisan.bitis).slice(11, 16) : __('sürüyor')]), { durum: 409, kod: 'cakisiyor', ek: { durus: cakisan.id } });
+      }
       hak(kum, 'durus');
       const id = store.durusEkle(kum, { ekipman: e.kod, tur: t.kod, kayip: t.kayip, kisi: kisi.kod, baslangic, bitis, aciklama, olusturma: an });
       kuyruk(kum, null, 'ariza_bildir', { ekipman: e.kod, tur: t.kod, bildiren: kisi.kod, aciklama: __('Nabız duruş kaydı {0}{1}', [id, aciklama ? `: ${aciklama}` : '']).slice(0, 300), baslangic: isoTr(baslangic) }, id);

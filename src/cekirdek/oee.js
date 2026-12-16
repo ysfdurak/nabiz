@@ -32,7 +32,7 @@ export function oeeTopla(satirlar, tipler) {
   const perf = calisma > 0 ? idealDk / calisma : null;
   return {
     uyari: perf != null && perf > 1.001 ? 'performans_100_ustu' : null,
-    planliDk: Math.round(P), durusDk: Math.round(D), uretilen, hatali,
+    planliDk: Math.round(P), durusDk: Math.round(D), uretilen: Math.round(uretilen), hatali: Math.round(hatali),
     kullanilabilirlik: oran(calisma, P),
     performans: oran(idealDk, calisma),
     kalite: oran(iyiIdealDk, idealDk),
@@ -48,8 +48,8 @@ export const DURUS_KAYIPLARI = new Set(['ariza', 'ayar', 'kucuk_durus', 'baslang
 /**
  * Nabız'da girilip Arıza Defteri'ne gitmeyen (deneme alanı) bitmiş duruşları vardiya satırlarına ekler; girdi değişmez.
  * Duruş, sürdüğü vardiyalara bölünür ve her vardiyada planlı süreyle sınırlanır. Süren vardiyanın üretim satırı henüz yoktur:
- * o dilim için yalnız duruş kadar planlı süre eklenir. İş adedi ölçülmüş değerdir, değişmez (kayıtsız duruş zaten hız
- * kaybında görünüyordu; kaydedilince duruşa geçer).
+ * o dilim için yalnız duruş kadar planlı süre eklenir. İş adedi çalışılan süreyle birlikte azalır: örnek verinin
+ * adedi bu duruşu bilmez, olduğu gibi kalırsa duran makine daha hızlı görünür (performans %100'ü geçiyordu).
  */
 export function durusEkle(satirlar, duruslar, { ekipmanlar, tipler, simdi }) {
   const anahtar = (gun, v, e) => `${gun}|${v}|${e}`;
@@ -66,7 +66,13 @@ export function durusEkle(satirlar, duruslar, { ekipmanlar, tipler, simdi }) {
       t = son;
       const k = anahtar(v.gun, v.no, d.ekipman);
       const s = dizin.get(k);
-      if (s && !s.suren) s.durus_dk += Math.min(dk, Math.max(0, s.planli_dk - s.durus_dk));
+      if (s && !s.suren) {
+        const once = s.planli_dk - s.durus_dk;
+        s.durus_dk += Math.min(dk, Math.max(0, once));
+        const pay = once > 0 ? (s.planli_dk - s.durus_dk) / once : 1;
+        s.uretilen *= pay;
+        s.hatali *= pay;
+      }
       else if (s) { s.planli_dk += dk; s.durus_dk += dk; } else if (son > simdi && tipler[tip]?.vardiyalar.includes(v.no)) {
         const satir = { gun: v.gun, vardiya: v.no, ekipman: d.ekipman, tip, planli_dk: dk, durus_dk: dk, uretilen: 0, hatali: 0, suren: true };
         yeni.push(satir);

@@ -127,16 +127,30 @@ async function kuyruguGonder() {
  * Yarım kalan form ve kontrol: yenileme, geri tuşu, dil ve kişi değişimi ekranı yeniden çizer; yazılan kaybolmasın. Yalnız bu
  * sekmede (sessionStorage) ve en çok 2 saat durur; kaydedilince silinir. Fotoğraf yalnız bellekte tutulur, yenilemede gider.
  */
+// Taslak yazan kişinindir: ortak telefonda Cem'in işaretlediği emniyet maddesi Derya'nın adıyla kaydedilmesin. Kişi seçmeden
+// yazılan form ("-") sahipsizdir; ilk seçilen kişiye geçer.
 const taslak = {
   fotolar: new Map(),
+  anahtar: (ad, kim = kisi()?.kod || '-') => `nabiz_taslak:${kim}:${ad}`,
   oku(ad, omurMs = 2 * 3_600_000) {
     try {
-      const x = JSON.parse(sessionStorage.getItem(`nabiz_taslak:${ad}`));
+      const x = JSON.parse(sessionStorage.getItem(this.anahtar(ad)) ?? sessionStorage.getItem(this.anahtar(ad, '-')));
       return x && Date.now() - x.zaman < omurMs ? x.veri : null;
     } catch { return null; }
   },
-  yaz(ad, veri) { try { sessionStorage.setItem(`nabiz_taslak:${ad}`, JSON.stringify({ zaman: Date.now(), veri })); } catch { /* depolama kapalı */ } },
-  sil(ad) { this.fotolar.delete(ad); try { sessionStorage.removeItem(`nabiz_taslak:${ad}`); } catch { /* depolama kapalı */ } },
+  yaz(ad, veri) {
+    try {
+      sessionStorage.setItem(this.anahtar(ad), JSON.stringify({ zaman: Date.now(), veri }));
+      if (kisi()) sessionStorage.removeItem(this.anahtar(ad, '-'));
+    } catch { /* depolama kapalı */ }
+  },
+  sil(ad) {
+    this.fotoSil(ad);
+    try { sessionStorage.removeItem(this.anahtar(ad)); sessionStorage.removeItem(this.anahtar(ad, '-')); } catch { /* depolama kapalı */ }
+  },
+  foto(ad) { return this.fotolar.get(this.anahtar(ad)) ?? this.fotolar.get(this.anahtar(ad, '-')) ?? null; },
+  fotoYaz(ad, b) { this.fotolar.set(this.anahtar(ad), b); },
+  fotoSil(ad) { this.fotolar.delete(this.anahtar(ad)); this.fotolar.delete(this.anahtar(ad, '-')); },
   /** Tek alanlı form (kapatma notu): eski değeri koyar, yazdıkça saklar. */
   bagla(ad, alan) { alan.value = this.oku(ad) || ''; alan.addEventListener('input', () => this.yaz(ad, alan.value)); return alan; },
 };
@@ -867,14 +881,14 @@ function etiketAcSayfasi(kod, q) {
   };
   foto.addEventListener('change', () => {
     fotoBlob = null;
-    taslak.fotolar.delete(ad);
+    taslak.fotoSil(ad);
     onizleme.classList.add('gizli');
     fotoDurumu('');
     const dosya = foto.files[0];
     fotoIsi = dosya ? (async () => {
       try {
         fotoBlob = await fotoHazirla(dosya);
-        taslak.fotolar.set(ad, fotoBlob);
+        taslak.fotoYaz(ad, fotoBlob);
         fotoGoster(fotoBlob);
       } catch {
         // Tarayıcının ham iletisi ("The source image could not be decoded") yerine ne yapılacağı; alan boşaltılır
@@ -962,7 +976,7 @@ function etiketAcSayfasi(kod, q) {
   alanlariGuncelle();
   if (es?.sorumlu) sorumluSec.value = es.sorumlu;
   if (sorumluSec.selectedIndex < 0) sorumluSec.value = '';
-  fotoBlob = taslak.fotolar.get(ad) ?? null;
+  fotoBlob = taslak.foto(ad);
   if (fotoBlob) fotoGoster(fotoBlob); else if (es?.foto) fotoHata.textContent = __('Sayfa yenilendi: fotoğrafı yeniden seç.');
 }
 

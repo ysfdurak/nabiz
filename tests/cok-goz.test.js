@@ -271,3 +271,24 @@ test('sabah bildirimi açıklamayı kelime ortasında kesmez', () => {
   assert.ok(parca.endsWith('…'));
   assert.ok(uzun.startsWith(`${parca.slice(0, -1)} `), parca);
 });
+
+// --- Yeniden denetim (düzeltmeyi yapmamış ajan): düzeltmelerin getirdiği üç hata ---
+
+dene('aynı ekipmanda çakışan duruş iki kez kaydedilmez', {}, async ({ servis }) => {
+  const g = (ek) => servis.durusKaydet('ana', { ekipman: 'FL-02', tur: 'FL-FRN', kisi: 'K-O01', sureDk: 60, ...ek });
+  const saat = (dk) => new Date(SIMDI - dk * 60e3 + 3 * 3600e3).toISOString().slice(0, 16);
+  g({ baslangic: saat(300) });
+  for (const ek of [{ baslangic: saat(300) }, { baslangic: saat(270) }, { baslangic: saat(330) }, { baslangic: saat(310), devam: true }]) assert.throws(() => g(ek), { kod: 'cakisiyor' });
+  g({ baslangic: saat(240) });   // uç uca iki ayrı duruş olur
+});
+
+test('girilen duruş performansı şişirmez: duran makine üretmez', () => {
+  const gun = '2026-11-24';
+  const hiz = 20, tipler = { forklift: { idealHiz: hiz, vardiyalar: [1, 2, 3] } };
+  const satir = { gun, vardiya: 1, ekipman: 'FL-01', tip: 'forklift', planli_dk: 400, durus_dk: 0, uretilen: (400 / 60) * hiz * 0.8, hatali: 2 };
+  const y = oee.durusEkle([satir], [{ ekipman: 'FL-01', kayip: 'ariza', baslangic: anMs(gun, 9), bitis: anMs(gun, 14) }], { ekipmanlar: ana.ekipmanlar, tipler, simdi: anMs(gun, 23) });
+  const [once, sonra] = [oee.oeeTopla([satir], tipler), oee.oeeTopla(y, tipler)];
+  assert.equal(sonra.performans, once.performans);
+  assert.equal(sonra.kalite, once.kalite);
+  assert.ok(sonra.oee < once.oee && sonra.uyari === null);
+});

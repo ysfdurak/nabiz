@@ -776,5 +776,7 @@ window.I18N_EN = {
  "β, bakımdan sonra arıza sıklığının zamanla nasıl değiştiğini gösterir. β > 1 aşınma: bakımdan uzaklaştıkça arıza sıklaşır, planlı bakım önler. β ≈ 1 rastgele: zamandan bağımsız, bakım sıklığı etkilemez. β < 1 erken dönem: bakımdan hemen sonra arıza artar, bakım işinin kalitesine bakılmalı. Grafikte nokta β tahmini, çizgi %90 güven aralığı, dikey çizgi β = 1; aralık 1'i kesiyorsa tür rastgele sayılır ve bakım aralığı hesabında β = 1 alınır.": "β shows how failure frequency changes over time after maintenance. β > 1 wear-out: the further from maintenance, the more often it fails; planned maintenance prevents it. β ≈ 1 random: independent of time, maintenance frequency does not help. β < 1 early life: failures rise right after maintenance; check the quality of the maintenance work. In the chart the dot is the β estimate, the line the 90% confidence interval, the vertical line β = 1; if the interval crosses 1 the type counts as random and β = 1 is used for the maintenance interval.",
  "• {0} {1} · {2} · {3} gün": "• {0} {1} · {2} · {3, plural, one {# day} other {# days}}",
  "• … ve {0} etiket daha": "• … and {0} more tags",
- "← Rol değiştir": "← Change role"
+ "← Rol değiştir": "← Change role",
+ "{0} için bu saatlerde kayıtlı bir duruş var ({1} – {2}). Aynı duruşsa yeniden girme; değilse başlangıç saatini düzelt.": "{0} already has a stop recorded at this time ({1} – {2}). If it is the same stop, do not enter it again; otherwise correct the start time.",
+ "sürüyor": "ongoing"
 };

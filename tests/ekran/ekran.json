@@ -561,6 +561,20 @@
      "js": "() => 1"
     }
    ]
+  },
+  {
+   "ad": "Yarım form başka kişiye geçmez (ortak telefon)",
+   "kaynaklar": [
+    {
+     "ad": "beklenen harf",
+     "js": "() => 0"
+    },
+    {
+     "ad": "ikinci kişide",
+     "sayfa": "#/etiket-ac/KV-02",
+     "js": "async () => { const sec = async i => { const b = s => new Promise(r => setTimeout(r, s)); document.getElementById('kisi-penceresi')?.close(); document.getElementById('kisi-dugme').click(); await b(400); document.querySelector('#kisi-listesi button').click(); await b(400); document.querySelectorAll('#kisi-listesi button')[i].click(); await b(900); }; await sec(0); const a = document.getElementById('aciklama'); a.value = 'Cem yazdı'; a.dispatchEvent(new Event('input', { bubbles: true })); await sec(1); return document.getElementById('aciklama').value.length; }"
+    }
+   ]
   }
  ],
  "dil_yoksay": [
