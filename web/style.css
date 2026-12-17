@@ -268,3 +268,16 @@ td a { padding: 6px 8px 6px 0; min-width: 44px; }
 .dil-dugmesi { margin-left: auto; min-height: 40px; font: inherit; font-size: 0.82rem; padding: 0 12px; border: 1px solid currentColor; border-radius: 999px; background: transparent; color: inherit; cursor: pointer; }
 .dil-dugmesi:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .alan .etiket-yazi { font-weight: 600; font-size: 0.92rem; }
+/* Bakım (17 Aralık 2026 kör testi): madde madde özet, takvim, bilgi satırları */
+.sonuc.maddeli { padding-left: 30px; }
+.sonuc.maddeli li { margin: 3px 0; }
+.takvim > li { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: 4px 12px; padding: 10px 12px; align-items: start; }
+.takvim > li.gecmis .takvim-gun strong { color: var(--kirmizi); }
+.takvim > li.bugun { background: var(--sari-acik); }
+.takvim-gun { display: flex; flex-direction: column; }
+.takvim .liste.sade li { padding: 1px 0; }
+.bilgi-satirlari { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; margin: 6px 0; }
+.bilgi-satirlari dt { color: var(--soluk); }
+.bilgi-satirlari dd { margin: 0; }
+.sapma p { margin: 4px 0; }
+@media (max-width: 420px) { .takvim > li { grid-template-columns: 1fr; } }

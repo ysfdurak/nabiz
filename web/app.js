@@ -608,11 +608,11 @@ async function analizSayfasi() {
   const say = (s) => (r?.turler || []).filter((t) => t.sinif === s).length;
   // "forklift, konveyör hattı ve sorter": ad katalogdan çevrilir, bağlaç Intl.ListFormat'tan (İngilizcede "and")
   const liste = (l) => new Intl.ListFormat('tr', { type: 'conjunction' }).format(l.map((t) => window.__d(t.ad).toLocaleLowerCase(window.DIL === 'en' ? 'en' : 'tr')));
-  const sonuc = [
+  const sonucMaddeleri = [
     kisalt.length ? __('{0} için bakım sıklaştırılmalı ({1} gün).', [liste(kisalt), kisalt.map((t) => `${sayi(t.mevcut_gun)} → ${Math.round(t.onerilen_gun)}`).join(', ')]) : __('Hiçbir tipte bakımı sıklaştırmak gerekmiyor.'),
     uzat.length ? __('{0} için aralık uzatılabilir; bu yalnız arıza duruşu hesabıdır, emniyet muayenesi ve üretici talimatı ayrıca bakılmalı.', [liste(uzat)]).replace(/^./, (h) => h.toLocaleUpperCase('tr-TR')) : '',
     __('{0} arıza türü aşınıyor (planlı bakımla önlenir), {1} tür rastgele (bakım sıklığı etkilemez; kontrol listesi ve kök neden analizi azaltır){2}.', [say('asinma'), say('rastgele'), say('erken') ? __(', {0} türde bakımdan hemen sonra arıza artıyor (bakım işinin kalitesine bakılmalı)', [say('erken')]) : '']),
-  ].filter(Boolean).join(' ').replace(/^./, (h) => h.toLocaleUpperCase('tr-TR'));
+  ].filter(Boolean).map((m) => m.replace(/^./, (h) => h.toLocaleUpperCase('tr-TR')));
   const turKarti = (t) => el('li', { class: 'tur-satir' },
     el('div', { class: 'tur-ust' }, el('a', { href: `#/a3/${t.tur}` }, el('strong', {}, t.tur)), ' ', t.ad, ' ', rozet(SINIF[t.sinif][1], SINIF[t.sinif][0])),
     el('div', { class: 'tur-alt' }, betaCubugu(t), el('span', { class: 'soluk' }, __('β {0} · {1} arıza · ort. {2} dk', [t.beta == null ? '–' : sayi(t.beta, 2), t.n, sayi(t.ortSureDk)]))));
@@ -627,7 +627,31 @@ async function analizSayfasi() {
     b.sayilar.gecikti ? __('{0} ekipmanın planlı bakımı takvime göre gecikti.', [b.sayilar.gecikti]) : __('Takvime göre geciken bakım yok.'),
     b.sayilar.yaklasiyor ? __('{0} bakım 3 gün içinde.', [b.sayilar.yaklasiyor]) : '',
     b.sayilar.oneriyeGore ? __('{0} ekipman analizin önerdiği aralığı aştı (takvim henüz gelmedi).', [b.sayilar.oneriyeGore]) : '',
-  ].filter(Boolean).join(' ') : __('Bakım takvimi alınamadı (Arıza Defteri).');
+    b.sapma?.length ? __('{0} ekipman tipinden belirgin sık arıza yapıyor: {1}.', [b.sapma.length, b.sapma.map((x) => x.kod).join(', ')]) : '',
+  ].filter(Boolean) : [__('Bakım takvimi alınamadı (Arıza Defteri).')];
+  // Takvim (17 Aralık 2026 kör testi): önümüzdeki 6 haftanın bakımları gün gün; sonrakiler tipin aralığıyla tahmin
+  const gunAdi = (g) => new Date(`${g}T12:00:00Z`).toLocaleDateString(window.DIL === 'en' ? 'en-GB' : 'tr-TR', { weekday: 'short', day: '2-digit', month: '2-digit', timeZone: 'UTC' });
+  const takvimBolumu = (t) => el('section', { class: 'grup' }, el('h2', {}, __('Bakım takvimi (önümüzdeki 6 hafta)')),
+    t.gunler.length ? takvimListesi(t.gunler.filter((g) => g.kalanGun <= 14)) : null,
+    t.gunler.some((g) => g.kalanGun > 14) ? el('details', {}, el('summary', {}, __('Sonraki 4 hafta ({0} gün)', [t.gunler.filter((g) => g.kalanGun > 14).length])), takvimListesi(t.gunler.filter((g) => g.kalanGun > 14))) : null,
+    !t.gunler.length ? el('p', { class: 'soluk' }, __('Bu dönemde planlı bakım yok.')) : null,
+    el('p', { class: 'ipucu' }, __('Sıradaki bakım tarihi Arıza Defteri\'nden; sonrakiler tipin bakım aralığıyla hesaplandı ("aralığa göre"). Gecikmiş bakım kendi gününde kalır.')));
+  function takvimListesi(gunler) {
+    return el('ol', { class: 'liste takvim' }, ...gunler.map((g) => el('li', { class: g.kalanGun < 0 ? 'gecmis' : g.kalanGun === 0 ? 'bugun' : '' },
+      el('div', { class: 'takvim-gun' }, el('strong', {}, gunAdi(g.gun)), el('small', { class: 'soluk' }, g.kalanGun < 0 ? __('{0} gün geçti', [-g.kalanGun]) : g.kalanGun === 0 ? __('bugün') : __('{0} gün sonra', [g.kalanGun]))),
+      el('ul', { class: 'liste sade' }, ...g.bakimlar.map((x) => el('li', {}, el('a', { href: `#/e/${x.kod}` }, el('strong', {}, x.kod)), ' ', __d(x.ad).replace(/\s*\(.*\)$/, ''),
+        x.gecikti ? [' ', rozet('kirmizi', __('Gecikti'))] : x.tahmini ? el('span', { class: 'soluk' }, ` · ${__('aralığa göre')}`) : null))))));
+  }
+  // Melez aralık: öneri tip düzeyinde; tipinden belirgin ayrışan ekipman ayrıca gösterilir
+  const sapmaBolumu = (l, gun) => el('section', { class: 'grup' }, el('h2', {}, __('Tipinden sapan ekipman')),
+    l.length ? el('ul', { class: 'liste' }, ...l.map((x) => el('li', { class: 'sapma' },
+      el('div', {}, el('a', { href: `#/oee/${x.kod}` }, el('strong', {}, x.kod)), ' ', __d(x.ad), ' ', rozet('turuncu', __('{0} kat', [sayi(x.kat, 1)]))),
+      el('p', {}, __('Son {0} günde {1} arıza; aynı tipteki diğerlerinin arıza hızıyla beklenen {2}.', [gun, x.ariza, sayi(x.beklenen, 1)])),
+      x.enSikTur ? el('p', { class: 'soluk' }, __('En sık tür: '), el('a', { href: `#/a3/${x.enSikTur.kod}` }, `${x.enSikTur.kod} ${__d(x.enSikTur.ad)}`), ` (${x.enSikTur.adet})`) : null,
+      el('p', { class: 'ipucu' }, __('Tipin bakım aralığı bu ekipmana yetmeyebilir: önce kök nedene (A3) bak; sürüyorsa bu ekipmana ayrı, daha kısa aralık tanımla.')))))
+      : el('p', { class: 'soluk' }, __('Son {0} günde tipinden belirgin sık arıza yapan ekipman yok.', [gun])),
+    el('details', { class: 'yontem' }, el('summary', {}, __('Nasıl belirleniyor?')),
+      el('p', {}, __('Bakım aralığı tip düzeyinde önerilir: tek ekipmanın birkaç arızası aralık hesaplamaya yetmez. Ama bir ekipman aynı tipteki diğerlerinden belirgin sık arıza yapıyorsa burada çıkar. Kıyas planlı süreye göredir; üç koşul birden aranır: en az 3 arıza, beklenenin en az 1,5 katı ve bu kadar arızanın şansla görülme olasılığı %5\'ten az (Poisson).'))));
   const sayacSatiri = (t) => (t.sayac ? el('p', { class: 'soluk' },
     (__('Sayaç: takvimle bir döngü {0}-{1} çalışma saati (yoğun sezonda uzun). Sayaç önerisi {2} saat (≈ {3} gün).', [sayi(t.sayac.donem_saat_alt), sayi(t.sayac.donem_saat_ust), sayi(t.sayac.onerilen_saat), Math.round(t.sayac.onerilen_saat / t.sayac.gunluk_saat)]) + ' '),
     Math.abs(t.sayac.kazanc) < 0.02 ? __('Takvimden sayaca geçmenin kazancı %2\'den az: takvim yeterli.') : __('Sayaca geçmenin kazancı {0}.', [yuzde(t.sayac.kazanc)])) : null);
@@ -636,11 +660,12 @@ async function analizSayfasi() {
     // Servislerden biri düştüyse kullanıcı eksik bölümün nedenini görsün (Aralık 2026 taraması: bölüm sessizce kayboluyordu)
     !b ? el('p', { class: 'durum sari', role: 'status' }, __('Bakım takvimi şu an alınamıyor (Arıza Defteri\'ne ulaşılamadı). Birkaç dakika sonra sayfayı yenile.')) : null,
     !r ? el('p', { class: 'durum sari', role: 'status' }, __('Bakım aralığı önerisi şu an alınamıyor (Nabız Analiz servisine ulaşılamadı). Bakım takvimi aşağıda.')) : null,
-    el('p', { class: 'sonuc' }, bakimOzet),
-    r ? el('p', { class: 'sonuc' }, sonuc) : null,
+    el('ul', { class: 'sonuc maddeli' }, ...[...bakimOzet, ...(r ? sonucMaddeleri : [])].map((m) => el('li', {}, m))),
     r?.uyari ? el('p', { class: 'durum sari' }, r.uyari) : null,
     r?.veriKaynagi && !r.veriKaynagi.kalibre ? el('p', { class: 'durum sari' }, __('Kalibre edilmedi: {0}', [r.veriKaynagi.not])) : null, // GH-015
-    b ? el('section', { class: 'grup' }, el('h2', {}, __('Bakım takvimi')),
+    b?.takvim ? takvimBolumu(b.takvim) : null,
+    b?.sapma ? sapmaBolumu(b.sapma, b.sapmaDonemGun) : null,
+    b ? el('section', { class: 'grup' }, el('h2', {}, __('Ekipman bakım durumu')),
       dikkat.length ? el('ul', { class: 'liste' }, ...dikkat.map(bakimSatiri)) : el('p', { class: 'soluk' }, __('Dikkat isteyen bakım yok.')),
       normal.length ? el('details', {}, el('summary', {}, __('Zamanında olan {0} ekipman', [normal.length])), el('ul', { class: 'liste' }, ...normal.map(bakimSatiri))) : null,
       el('p', { class: 'ipucu' }, b.sayilar.oneriyeGore ? __('Takvim ve sayaç Arıza Defteri\'nden. "Önerilen aralık aşıldı": takvim gelmedi ama veri daha sık bakım diyor; bu bir gecikme değil, karar konusu.') : __('Takvim ve sayaç Arıza Defteri\'nden.')))
@@ -649,10 +674,13 @@ async function analizSayfasi() {
       el('ul', { class: 'liste sade' }, ...r.tipler.map((t) => el('li', { class: 'aralik-oneri' },
         el('div', { class: 'baslik-satir' }, el('strong', {}, t.ad), el('span', { class: 'aralik-sayi' }, (__('{0} gün →', [sayi(t.mevcut_gun)]) + ' '), el('b', {}, aralikMetni(t)))),
         el('p', {}, t.gerekce),
-        el('p', { class: 'soluk' }, __('Duruş maliyeti (dk/gün, ekipman başına): {0} → {1}{2}. Aralığı belirleyen aşınan türler: {3}.', [sayi(t.maliyet_mevcut, 1), sayi(t.maliyet_onerilen, 1), t.maliyet_mevcut ? ` (${__('{0} az', [yuzde(1 - t.maliyet_onerilen / t.maliyet_mevcut)])})` : '', t.asinanTurler.join(', ') || __('yok')])),
-        // Aralık uzayınca duruş azalsa da arıza sayısı artabilir: ikisi birlikte okunmalı
-        t.ariza_yil_mevcut != null && t.ariza_yil_onerilen != null ? el('p', { class: 'soluk' }, __('Beklenen arıza (yılda, ekipman başına): {0} → {1}.', [sayi(t.ariza_yil_mevcut, 1), sayi(t.ariza_yil_onerilen, 1)])) : null,
-        sayacSatiri(t))))) : el('p', { class: 'durum sari' }, __('Nabız Analiz\'e ulaşılamadı: {0}', [rs.reason?.message || ''])),
+        // Kör test (17 Aralık 2026): bilgiler tek paragrafta değil, her biri kendi satırında
+        el('dl', { class: 'bilgi-satirlari' },
+          el('dt', {}, __('Duruş maliyeti')), el('dd', {}, __('{0} → {1} dk/gün{2}', [sayi(t.maliyet_mevcut, 1), sayi(t.maliyet_onerilen, 1), t.maliyet_mevcut ? ` (${__('{0} az', [yuzde(1 - t.maliyet_onerilen / t.maliyet_mevcut)])})` : '']), el('small', { class: 'soluk' }, ` ${__('ekipman başına')}`)),
+          // Aralık uzayınca duruş azalsa da arıza sayısı artabilir: ikisi birlikte okunmalı
+          t.ariza_yil_mevcut != null && t.ariza_yil_onerilen != null ? [el('dt', {}, __('Beklenen arıza')), el('dd', {}, __('{0} → {1} / yıl', [sayi(t.ariza_yil_mevcut, 1), sayi(t.ariza_yil_onerilen, 1)]))] : null,
+          el('dt', {}, __('Aralığı belirleyen')), el('dd', {}, t.asinanTurler.length ? t.asinanTurler.flatMap((k, i) => [i ? ', ' : '', el('a', { href: `#/a3/${k}` }, k)]) : __('aşınan tür yok'))),
+        t.sayac ? el('details', {}, el('summary', {}, __('Sayaçla bakım')), sayacSatiri(t)) : null)))) : el('p', { class: 'durum sari' }, __('Nabız Analiz\'e ulaşılamadı: {0}', [rs.reason?.message || ''])),
     r ? el('section', { class: 'grup' }, el('h2', {}, __('Arıza türleri')),
       el('p', { class: 'ipucu' }, __('Kartta yalnız bakımla ilgisi olanlar (aşınma, erken dönem) gösterilir; rastgele türler adıyla listelenir. Bir türe dokun: A3 taslağı açılır.')),
       ...Object.keys(S.tipler).map((tip) => {
