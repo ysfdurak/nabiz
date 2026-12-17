@@ -256,7 +256,7 @@
        ]
       }
      ],
-     "js": "async () => { await new Promise(r => setTimeout(r, 900)); return (document.querySelector('input[name=renk]:checked').value === 'kirmizi' && document.getElementById('durus').checkVisibility()) ? 1 : 0; }"
+     "js": "async () => { await new Promise(r => setTimeout(r, 900)); return (document.querySelector('input[name=renk]:checked').value === 'kirmizi' && document.querySelector('fieldset.durus-soru').checkVisibility()) ? 1 : 0; }"
     },
     {
      "ad": "beklenen",
@@ -265,7 +265,7 @@
    ]
   },
   {
-   "ad": "Beyaz maddede de 'Ekipman çalışamıyor' bildirilebilir",
+   "ad": "Beyaz maddede de duran ekipman bildirilebilir: Kırmızı seçilince 'çalışabiliyor mu?' sorusu çıkar",
    "kaynaklar": [
     {
      "ad": "ekran",
@@ -278,10 +278,10 @@
        ]
       },
       {
-       "js": "() => { const d = document.getElementById('durus'); if (d.checkVisibility()) d.click() }"
+       "js": "() => { document.querySelector('input[name=renk][value=kirmizi]').click(); document.querySelector('input[name=durus][value=hayir]').click() }"
       }
      ],
-     "js": "async () => { await new Promise(r => setTimeout(r, 900)); return (document.getElementById('durus').checked && document.querySelector('input[name=renk]:checked').value === 'kirmizi') ? 1 : 0; }"
+     "js": "async () => { await new Promise(r => setTimeout(r, 900)); return (document.querySelector('input[name=durus][value=hayir]').checked && document.querySelector('input[name=renk]:checked').value === 'kirmizi') ? 1 : 0; }"
     },
     {
      "ad": "beklenen",
@@ -426,6 +426,9 @@
         "#aciklama",
         "yağ var"
        ]
+      },
+      {
+       "js": "() => { document.querySelector('input[name=durus][value=evet]').click() }"
       },
       {
        "js": "() => { document.querySelector('form.form [type=submit]').click() }"

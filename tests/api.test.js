@@ -439,3 +439,28 @@ test('MCP varsayılan kapalı: MCP_ENABLED yazılmamışsa /mcp 404 (kurum kurul
     } finally { await kapat(); }
   }
 });
+
+test('kör test (17 Aralık 2026): atanmış etiketi başka teknisyen kapatamaz; arıza duruşunu operatör bitiremez, bitiren kaydedilir', async () => {
+  const { tarayici, kapat } = await kur();
+  try {
+    const a = tarayici();
+    await a('/v1/baslangic');
+    const e = await a('/v1/etiket', { json: { yineDeAc: true, ekipman: 'SR-01', renk: 'kirmizi', aciklama: 'klape geç açılıyor', kisi: 'K-O01' } });
+    assert.equal(e.durum, 201);
+    assert.equal((await a(`/v1/etiket/${e.govde.id}/ata`, { json: { kisi: 'K-AKOC', sorumlu: 'K-MKAYA' } })).durum, 200);
+    const yanlis = await a(`/v1/etiket/${e.govde.id}/kapat`, { json: { kisi: 'K-SAYDIN', not: 'ayarlandı' } });
+    assert.equal(yanlis.durum, 403, 'sorumlusu başkası olan etiketi kapatamaz');
+    assert.equal((await a(`/v1/etiket/${e.govde.id}/kapat`, { json: { kisi: 'K-MKAYA', not: 'ayarlandı' } })).durum, 200);
+    const beyaz = await a('/v1/etiket', { json: { yineDeAc: true, ekipman: 'FL-01', renk: 'beyaz', aciklama: 'soket gevşek', kisi: 'K-O01' } });
+    assert.equal((await a(`/v1/etiket/${beyaz.govde.id}/kapat`, { json: { kisi: 'K-SAYDIN', not: 'sıktım' } })).durum, 403, 'operatörün kendi beyazını teknisyen kapatamaz');
+    assert.equal((await a(`/v1/etiket/${beyaz.govde.id}/kapat`, { json: { kisi: 'K-AKOC', not: 'sıkıldı' } })).durum, 200, 'şef kapatır');
+    const d = await a('/v1/durus', { json: { ekipman: 'FL-02', tur: 'FL-HID', kisi: 'K-MKAYA', devam: true } });
+    assert.equal(d.durum, 201);
+    assert.equal((await a(`/v1/durus/${d.govde.id}/bitir`, { json: { kisi: 'K-O01', not: 'çalıştı' } })).durum, 403, 'arıza duruşunu operatör bitiremez');
+    const b = await a(`/v1/durus/${d.govde.id}/bitir`, { json: { kisi: 'K-SAYDIN', not: 'hortum değişti' } });
+    assert.equal(b.durum, 200);
+    assert.equal(b.govde.bitiren, 'K-SAYDIN');
+    const d2 = await a('/v1/durus', { json: { ekipman: 'FL-03', tur: 'FL-FRN', kisi: 'K-MKAYA', devam: true } });
+    assert.equal((await a(`/v1/durus/${d2.govde.id}/bitir`, { json: { kisi: 'K-O01', not: 'ayar bitti' } })).durum, 200, 'ayar duruşunu operatör bitirir');
+  } finally { await kapat(); }
+});

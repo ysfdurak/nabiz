@@ -77,9 +77,10 @@ with sync_playwright() as p:
         s.locator(".madde").nth(1).get_by_role("button", name="Sorun var").click()
         s.screenshot(path=str(cikti / "kontrol.png"), full_page=True)
         s.get_by_role("button", name="Kaydet").click()
-        s.wait_for_selector("text=Kontrol kaydedildi, sorun var")
-        s.get_by_text("Kırmızı etiket aç").click()
+        # Sorun varsa kayıttan sonra doğrudan etiket formu açılır, madde seçili ve açıklama dolu gelir (17 Aralık 2026 kör testi)
         s.wait_for_selector("#aciklama")
+        assert s.input_value("#aciklama").startswith("Uygun değil"), "açıklama sorun metniyle dolu gelir"
+        assert s.input_value("#madde"), "madde seçili gelir"
         s.fill("#aciklama", "Direkte yağ izi var")
         assert s.get_attribute("#foto", "capture") and s.get_attribute("#foto-sec", "capture") is None, "çek kamerayı, seç galeriyi açar"
         with s.expect_file_chooser() as secici:
@@ -90,7 +91,8 @@ with sync_playwright() as p:
             s.get_by_role("button", name="Fotoğraf çek").click()
         secici.value.set_files(str(foto))
         s.wait_for_selector(".onizleme:not(.gizli)")
-        s.check("#durus")
+        # Kırmızıda tek soru: "Ekipman çalışabiliyor mu?" (varsayılan yok)
+        s.locator("fieldset.durus-soru label", has_text="Hayır").click()
         # Operatör kırmızıda sorumlu/hedef seçmez (bakım belirler); "kimi çağırdın" notu düşer
         assert s.locator("#sorumlu").is_hidden() and s.locator("#hedef").is_hidden()
         assert s.locator("#cagrilan option").count() >= 7, "kimseyi + 6 teknisyen + şef"
@@ -165,7 +167,7 @@ with sync_playwright() as p:
         s.goto(adres + "#/etiket-ac/KV-01?madde=acil")
         s.wait_for_selector("#aciklama")
         assert s.locator("input[name=renk][value=beyaz]").is_disabled()
-        assert s.locator("#durus").is_checked() and s.locator("#durus").is_disabled()
+        assert s.locator("input[name=durus][value=hayir]").is_checked() and s.locator("input[name=durus][value=evet]").is_disabled()
         assert s.get_by_text("Emniyet maddesi: ekipmanı kullanma").is_visible()
         s.screenshot(path=str(cikti / "etiket-emniyet.png"))
         s.goto(adres + "#/ozet")
@@ -251,10 +253,9 @@ with sync_playwright() as p:
         s.locator(".madde").nth(i).get_by_role("button", name="OK").click()
     s.locator(".madde").nth(1).get_by_role("button", name="Problem").click()
     s.get_by_role("button", name="Save").click()
-    s.wait_for_selector("text=Check saved, problem found")
-    s.get_by_text("Open red tag").click()
     s.wait_for_selector("#aciklama")
     s.fill("#aciklama", "Yağ izi")
+    s.locator("fieldset.durus-soru label", has_text="Yes").click()
     etiketi_ac(s, "Open the tag", "Open a new tag anyway")
     s.wait_for_selector("text=Owner and target")
     # Kişi adları Arıza Defteri'nden gelir: izin listesine sunucudaki ana veriden eklenir

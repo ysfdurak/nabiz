@@ -84,6 +84,8 @@ export function openStore(dosya) {
   if (!db.prepare('PRAGMA table_info(etiket)').all().some((c) => c.name === 'cagrilan')) db.exec('ALTER TABLE etiket ADD COLUMN cagrilan TEXT');
   // Bağlantısız etiket (Aralık 2026): kontrol kuyruğuyla aynı düzen, tekrar gönderilen etiket iki kez açılmasın.
   if (!db.prepare('PRAGMA table_info(etiket)').all().some((c) => c.name === 'istemci_id')) db.exec('ALTER TABLE etiket ADD COLUMN istemci_id TEXT');
+  // Duruşu kimin bitirdiği (17 Aralık 2026 kör testi: teknisyenin açtığı duruşu operatör bitirebiliyordu, iz yoktu).
+  if (!db.prepare('PRAGMA table_info(durus)').all().some((c) => c.name === 'bitiren')) db.exec('ALTER TABLE durus ADD COLUMN bitiren TEXT');
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS etiket_istemci ON etiket (kum, istemci_id) WHERE istemci_id IS NOT NULL');
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS kontrol_istemci ON kontrol (kum, istemci_id) WHERE istemci_id IS NOT NULL');
   // Ekipman kartının "duruyor mu, etiketsiz sorun var mı" soruları (gece yük testi, 17 Aralık 2026): küçük kısmi dizinler
@@ -244,7 +246,7 @@ export function openStore(dosya) {
     cakisanDurus: (kum, ekipman, baslangic, bitis) => db.prepare('SELECT * FROM durus WHERE kum = ? AND ekipman = ? AND baslangic < ? AND (bitis IS NULL OR bitis > ?) ORDER BY baslangic DESC LIMIT 1')
       .get(kum, ekipman, bitis ?? Number.MAX_SAFE_INTEGER, baslangic) ?? null,
     /** Yalnız devam eden duruş bitirilir; döner: değişen satır sayısı. */
-    durusBitir: (kum, id, bitis) => Number(db.prepare('UPDATE durus SET bitis = ? WHERE kum = ? AND id = ? AND bitis IS NULL').run(bitis, kum, id).changes),
+    durusBitir: (kum, id, bitis, bitiren = null) => Number(db.prepare('UPDATE durus SET bitis = ?, bitiren = ? WHERE kum = ? AND id = ? AND bitis IS NULL').run(bitis, bitiren, kum, id).changes),
     durusBaglanti: (kum, id, arizaId) => db.prepare('UPDATE durus SET ariza_id = ? WHERE kum = ? AND id = ?').run(arizaId, kum, id),
 
     // --- giden kutusu --------------------------------------------------------------------------
