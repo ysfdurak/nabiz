@@ -496,21 +496,98 @@ function durusSayfasi(kod) {
 }
 
 /** Günlük OEE çizgisi (SVG). Değerler 0-1; dünya sınıfı %85 çizgisi kesik. */
-function oeeCizgisi(gunler) {
+function oeeCizgisi(gunler, ad = null) {
   // Çizim genişliği ekranınkiyle aynı: sabit 640 birim telefonda küçülüyor, 11 px'lik eksen yazısı 6 px'e iniyordu
   const G = Math.max(280, Math.min(720, icerik.clientWidth - 46)), Y = 160, sol = 40, alt = 22, ust = 10;
   const x = (i) => sol + (i * (G - sol - 8)) / Math.max(1, gunler.length - 1);
   const y = (v) => ust + (1 - v) * (Y - ust - alt);
   const nokta = gunler.map((g, i) => `${x(i)},${y(g.oee ?? 0)}`).join(' ');
   return el('figure', { class: 'grafik' },
-    svg('svg', { viewBox: `0 0 ${G} ${Y}`, role: 'img', 'aria-label': __('Günlük depo OEE') },
+    svg('svg', { viewBox: `0 0 ${G} ${Y}`, role: 'img', 'aria-label': ad || __('Günlük depo OEE') },
       ...[0.5, 0.75, 1].map((v) => [svg('line', { x1: sol, x2: G - 8, y1: y(v), y2: y(v), class: 'izgara' }), svg('text', { x: 2, y: y(v) + 4, class: 'eksen' }, yuzdeIsareti(v * 100))]),
       svg('line', { x1: sol, x2: G - 8, y1: y(0.85), y2: y(0.85), class: 'hedef' }),
       svg('polyline', { points: nokta, class: 'cizgi' }),
       ...gunler.map((g, i) => svg('circle', { cx: x(i), cy: y(g.oee ?? 0), r: 2.5, class: 'nokta' }, svg('title', {}, `${g.gun}: ${yuzde1(g.oee)}`))),
       svg('text', { x: sol, y: Y - 4, class: 'eksen' }, gunler[0]?.gun.slice(5).split('-').reverse().join('.') ?? ''),
       svg('text', { x: G - 8, y: Y - 4, class: 'eksen', 'text-anchor': 'end' }, gunler.at(-1)?.gun.slice(5).split('-').reverse().join('.') ?? '')),
-    el('figcaption', { class: 'soluk' }, __('Günlük depo OEE. Kesik çizgi: dünya sınıfı %85 (yol gösterici).')));
+    el('figcaption', { class: 'soluk' }, __('{0}. Kesik çizgi: dünya sınıfı %85 (yol gösterici).', [ad || __('Günlük depo OEE')])));
+}
+
+/**
+ * "Nasıl hesaplandı?" (17 Aralık 2026 kör testi): oranlar formülle birlikte, ekrandaki sayılarla açılır. Bütün girdiler
+ * oeeTopla'nın kayıp dakikalarından gelir: ideal süre = değerli iş + kalite kaybı, çalışma = planlı − duruş.
+ */
+function oeeHesabi(o, h = null) {
+  const k = o.kayipDk, idealDk = k.deger + k.kalite, calisma = o.planliDk - o.durusDk;
+  const satir = (ad, formul, deger) => el('li', {}, el('strong', {}, ad), ' = ', formul, ' = ', el('strong', {}, deger));
+  return el('details', { class: 'yontem' }, el('summary', {}, __('Bu sayılar nasıl hesaplandı?')),
+    el('ul', { class: 'liste sade hesap' },
+      el('li', {}, __('Planlı süre {0} (vardiya süresi, planlı bakım düşülmüş); duruş {1}; çalışılan süre {2}.', [saatDk(o.planliDk), saatDk(o.durusDk), saatDk(calisma)])),
+      h?.idealHiz ? el('li', {}, __('İdeal hız saatte {0} {1}, yani bir iş {2} sn. Yapılan {3} işin ideal süresi {4}; {5} tanesi hatalı.', [sayi(h.idealHiz), __d(h.birim), sayi(h.cevrimSn, 1), sayi(o.uretilen), saatDk(idealDk), sayi(o.hatali)]))
+        : el('li', {}, __('Yapılan işin ideal hızdaki süresi {0}; hatalı iş {1} adet.', [saatDk(idealDk), sayi(o.hatali)])),
+      satir(__('Kullanılabilirlik'), __('çalışılan ÷ planlı = {0} ÷ {1}', [saatDk(calisma), saatDk(o.planliDk)]), yuzde1(o.kullanilabilirlik)),
+      satir(__('Performans'), __('ideal süre ÷ çalışılan = {0} ÷ {1}', [saatDk(idealDk), saatDk(calisma)]), yuzde1(o.performans)),
+      satir(__('Kalite'), __('hatasız işin ideal süresi ÷ ideal süre = {0} ÷ {1}', [saatDk(k.deger), saatDk(idealDk)]), yuzde1(o.kalite)),
+      satir('OEE', __('kullanılabilirlik × performans × kalite = değerli iş ÷ planlı = {0} ÷ {1}', [saatDk(k.deger), saatDk(o.planliDk)]), yuzde1(o.oee))),
+    el('p', { class: 'soluk kucuk-yazi' }, __('Oranların ortalaması alınmaz: vardiyaların süreleri ve adetleri toplanır, oran sonra hesaplanır.')));
+}
+
+/** Türkiye günü (YYYY-AA-GG), n gün önce. */
+const trGunu = (n = 0) => new Date(Date.now() + 3 * 3600e3 - n * 86400e3).toISOString().slice(0, 10);
+
+/**
+ * Ekipman OEE ayrıntısı (17 Aralık 2026 kör testi): tarih aralığı ve vardiya seçilir; o dönemin oranları, nasıl
+ * hesaplandığı, günlük seyir, vardiya kıyası, arıza/duruş kayıtları ve kontrol sonuçları.
+ */
+async function oeeEkipmanSayfasi(kod, q) {
+  const p = new URLSearchParams();
+  for (const k of ['bas', 'bit', 'vardiya']) if (q.get(k)) p.set(k, q.get(k));
+  const v = await api(`/v1/oee/${encodeURIComponent(kod)}?${p}`);
+  const o = v.ozet;
+  const bugun = trGunu();
+  const adres = (bas, bit, vardiya) => `#/oee/${encodeURIComponent(kod)}?bas=${bas}&bit=${bit}${vardiya ? `&vardiya=${vardiya}` : ''}`;
+  const basG = el('input', { type: 'date', value: v.bas, max: bugun, 'aria-label': __('Başlangıç') });
+  const bitG = el('input', { type: 'date', value: v.bit, max: bugun, 'aria-label': __('Bitiş') });
+  const kpi = (ad, x, not) => el('div', { class: 'kpi' }, el('span', {}, ad), el('strong', {}, yuzde1(x)), el('small', {}, not), x != null ? cubuk(x) : null);
+  const durusTur = v.turler.filter((t) => !['hiz', 'kalite', 'planli'].includes(t.kayip));
+  const tarih = (g) => g.split('-').reverse().join('.');
+  sayfa(
+    geri('#/kayip', __('Kayıp ve OEE')),
+    el('div', { class: 'baslik-satir' }, el('h1', {}, `${v.ekipman.kod} · ${__d(v.ekipman.ad)}`), el('a', { class: 'dugme kucuk', href: `#/e/${v.ekipman.kod}` }, __('Ekipman kartı'))),
+    el('form', { class: 'donem-sec', onsubmit: (ev) => { ev.preventDefault(); location.hash = adres(basG.value || v.bas, bitG.value || v.bit, v.vardiya); } },
+      el('span', { class: 'filtreler' }, ...[[7, __('Son 7 gün')], [30, __('Son 30 gün')], [90, __('Son 90 gün')]].map(([n, ad]) => {
+        const sec = v.bit === bugun && v.bas === trGunu(n - 1);
+        return el('a', { class: 'filtre' + (sec ? ' secili' : ''), 'aria-current': sec ? 'true' : null, href: adres(trGunu(n - 1), bugun, v.vardiya) }, ad);
+      })),
+      el('div', { class: 'satir-alanlar' }, el('label', {}, __('Başlangıç'), ' ', basG), el('label', {}, __('Bitiş'), ' ', bitG), el('button', { type: 'submit', class: 'dugme kucuk' }, __('Göster'))),
+      el('span', { class: 'filtreler' }, ...[['', __('Bütün vardiyalar')], ['3', __('3. vardiya (00-08)')], ['1', __('1. vardiya (08-16)')], ['2', __('2. vardiya (16-24)')]].map(([no, ad]) => {
+        const sec = String(v.vardiya ?? '') === no;
+        return el('a', { class: 'filtre' + (sec ? ' secili' : ''), 'aria-current': sec ? 'true' : null, href: adres(v.bas, v.bit, no) }, ad);
+      }))),
+    el('p', { class: 'sonuc' }, o.planliDk
+      ? __('{0} – {1}{2}: {3} vardiyada OEE {4}. Planlı sürenin {5} duruşa, {6} hıza, {7} kaliteye gitti.', [tarih(v.bas), tarih(v.bit), v.vardiya ? ` · ${__('{0}. vardiya', [v.vardiya])}` : '', v.hesap.vardiyaSayisi, yuzde1(o.oee), yuzde1(o.kayipDk.durus / o.planliDk), yuzde1(o.kayipDk.hiz / o.planliDk), yuzde1(o.kayipDk.kalite / o.planliDk)])
+      : __('Bu dönemde bitmiş vardiya verisi yok.')),
+    o.uyari ? el('p', { class: 'uyari-kutu', role: 'alert' }, __('Performans %100\'ü geçiyor: ideal hız düşük tanımlanmış ya da iş adedi yanlış sayılmış.')) : null,
+    el('div', { class: 'kpiler dort' },
+      kpi('OEE', o.oee, __('dünya sınıfı %85')),
+      kpi(__('Kullanılabilirlik'), o.kullanilabilirlik, __('{0} duruş', [saatDk(o.durusDk)])),
+      kpi(__('Performans'), o.performans, __('ideal hıza göre')),
+      kpi(__('Kalite'), o.kalite, __('{0} hatalı iş', [sayi(o.hatali)]))),
+    o.planliDk ? oeeHesabi(o, v.hesap) : null,
+    v.gunluk.length > 1 ? el('section', { class: 'grup' }, el('h2', {}, __('Günlük OEE')), oeeCizgisi(v.gunluk, __('{0} günlük OEE', [v.ekipman.kod]))) : null,
+    v.vardiyalar.length > 1 ? el('section', { class: 'grup' }, el('h2', {}, __('Vardiyalara göre')),
+      el('div', { class: 'tablo-kap' }, el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, __('Vardiya')), el('th', { class: 'sag' }, 'OEE'), el('th', { class: 'sag' }, __('Kullanılabilirlik')), el('th', { class: 'sag' }, __('Performans')), el('th', { class: 'sag' }, __('Kalite')), el('th', { class: 'sag' }, __('Duruş')))),
+        el('tbody', {}, ...v.vardiyalar.map((x) => el('tr', {}, el('td', {}, el('a', { href: adres(v.bas, v.bit, x.no), 'aria-current': x.no === v.vardiya ? 'true' : null }, __('{0}. vardiya', [x.no]))),
+          el('td', { class: 'sag' }, yuzde1(x.oee)), el('td', { class: 'sag' }, yuzde1(x.kullanilabilirlik)), el('td', { class: 'sag' }, yuzde1(x.performans)), el('td', { class: 'sag' }, yuzde1(x.kalite)), el('td', { class: 'sag' }, saatDk(x.durusDk)))))))) : null,
+    el('section', { class: 'grup' }, el('h2', {}, __('Bu dönemin arıza ve duruşları')),
+      durusTur.length ? el('ul', { class: 'liste sade' }, ...durusTur.map((t) => el('li', {}, el('a', { href: `#/a3/${t.kod}` }, el('strong', {}, t.kod), ' ', __d(t.ad)), ' · ', __('{0} kez · {1}', [t.adet, saatDk(t.sureDk)]))))
+        : el('p', { class: 'soluk' }, __('Bu dönemde arıza ya da duruş kaydı yok.')),
+      v.kayitlar.length ? el('details', {}, el('summary', {}, __('Kayıtlar ({0})', [v.kayitSayisi])),
+        el('ul', { class: 'liste sade' }, ...v.kayitlar.map((x) => el('li', {}, `${String(x.baslangic).slice(0, 16).replace('T', ' ')} · `, __('{0}. vardiya', [x.vardiya]), ' · ', el('strong', {}, x.tur.kod), ' ', __d(x.tur.ad), ` · ${saatDk(x.sure_dk)}`, x.yerel ? el('span', { class: 'soluk' }, ` · ${__('burada kaydedildi')}`) : null))),
+        v.kayitSayisi > v.kayitlar.length || v.kayitKesildi ? el('p', { class: 'soluk kucuk-yazi' }, __('Son 50 kayıt gösteriliyor.')) : null) : null),
+    el('section', { class: 'grup' }, el('h2', {}, __('Vardiya kontrolleri')),
+      el('p', {}, v.kontrol.toplam ? __('Bu dönemde {0} kontrol yapıldı; {1} tanesinde sorun işaretlendi.', [v.kontrol.toplam, v.kontrol.sorunlu]) : __('Bu dönemde kontrol kaydı yok.'))),
+  );
 }
 
 /** Kayıp sayfasının tek cümlelik sonucu: yönetici "bu ne diyor?" diye sorar. */
@@ -560,8 +637,7 @@ async function kayipSayfasi(q) {
         el('li', {}, el('i', { class: 'hiz' }), __('Hız {0}', [yuzde1(d.kayipDk.hiz / toplamDk)])),
         el('li', {}, el('i', { class: 'kalite' }), __('Kalite {0}', [yuzde1(d.kayipDk.kalite / toplamDk)])))),
     v.oee.gun.length > 1 ? el('section', { class: 'grup' }, el('h2', {}, __('Günlük OEE')), oeeCizgisi(v.oee.gun)) : null,
-    el('details', { class: 'yontem' }, el('summary', {}, __('OEE nasıl hesaplanıyor?')),
-      el('p', {}, __('OEE = kullanılabilirlik × performans × kalite. Kullanılabilirlik: planlı sürenin duruş dışında kalan payı. Performans: çalışılan sürede yapılan işin ideal hıza oranı. Kalite: hatasız işin payı. Oranların ortalaması alınmaz; süreler ve adetler toplanır, oran sonra hesaplanır. Veri: Arıza Defteri vardiya üretimi (sentetik).'))),
+    oeeHesabi(d),
     el('section', { class: 'grup' }, el('h2', {}, __('6 büyük kayıp')),
       el('p', { class: 'ipucu' }, __('Duruş kayıpları (kullanılabilirliği düşürür), toplam {0}:', [saatDk(duranlar.reduce((t, k) => t + k.sureDk, 0))])),
       el('ul', { class: 'liste sade cubuklu' }, ...duranlar.map((k) => kayipSatiri(k, enBuyuk))),
@@ -575,11 +651,11 @@ async function kayipSayfasi(q) {
         cubuk(p.durusDk / paretoEnBuyuk),
         el('span', { class: 'satir-yan soluk' }, __('{0} · {1} kez · kümülatif {2}', [saatDk(p.durusDk), p.adet, yuzde(p.kumulatif)]))))))),
     el('section', { class: 'grup' }, el('h2', {}, __('Ekipman OEE (en düşükten)')),
-      el('div', { class: 'tablo-kap' }, el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, __('Ekipman')), el('th', { class: 'sag' }, 'OEE'), el('th', { class: 'sag' }, __c('oee', 'K')), el('th', { class: 'sag' }, __c('oee', 'P')), el('th', { class: 'sag' }, __c('oee', 'Ka')))),
-        el('tbody', {}, ...v.oee.ekipman.map((x) => el('tr', {}, el('td', {}, el('a', { href: `#/e/${x.kod}` }, x.kod)),
+      el('div', { class: 'tablo-kap' }, el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, __('Ekipman')), el('th', { class: 'sag' }, 'OEE'), el('th', { class: 'sag' }, __('Kullanılabilirlik')), el('th', { class: 'sag' }, __('Performans')), el('th', { class: 'sag' }, __('Kalite')))),
+        el('tbody', {}, ...v.oee.ekipman.map((x) => el('tr', {}, el('td', {}, el('a', { href: `#/oee/${x.kod}?bas=${trGunu(Number(gun) - 1)}&bit=${trGunu()}` }, x.kod)),
           el('td', { class: 'sag' }, x.oee != null && x.oee < 0.6 ? rozet('turuncu', yuzde1(x.oee)) : yuzde1(x.oee)),
           el('td', { class: 'sag' }, yuzde1(x.kullanilabilirlik)), el('td', { class: 'sag' }, x.uyari ? rozet('turuncu', yuzde1(x.performans)) : yuzde1(x.performans)), el('td', { class: 'sag' }, yuzde1(x.kalite))))))),
-      el('p', { class: 'soluk kucuk-yazi' }, __('K: kullanılabilirlik · P: performans · Ka: kalite'))),
+      el('p', { class: 'soluk kucuk-yazi' }, __('Bir ekipmana dokun: tarih aralığı ve vardiya seçerek ayrıntısını gör.'))),
   );
 }
 
@@ -1287,7 +1363,7 @@ async function yonlendir() {
   const q = new URLSearchParams(sorgu);
   const p = (yol || '/').split('/').filter(Boolean);
   olc('ekran', p[0] || 'ekipman');
-  const sekme = p[0] === 'etiketler' || p[0] === 'etiket' ? 'etiketler' : ['ozet', 'qr', 'olgunluk'].includes(p[0]) ? 'ozet' : p[0] === 'kayip' || p[0] === 'a3' ? 'kayip' : p[0] === 'analiz' || p[0] === 'bakim' ? 'bakim' : 'ekipman';
+  const sekme = p[0] === 'etiketler' || p[0] === 'etiket' ? 'etiketler' : ['ozet', 'qr', 'olgunluk'].includes(p[0]) ? 'ozet' : p[0] === 'kayip' || p[0] === 'a3' || p[0] === 'oee' ? 'kayip' : p[0] === 'analiz' || p[0] === 'bakim' ? 'bakim' : 'ekipman';
   document.querySelectorAll('.sekmeler a').forEach((a) => (a.dataset.sekme === sekme ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
   if (p[0] === 'giris') return girisSayfasi();
   if (!S) return;
@@ -1303,6 +1379,7 @@ async function yonlendir() {
     else if (p[0] === 'pin') await pinSayfasi();
     else if (p[0] === 'durus' && p[1]) durusSayfasi(p[1]);
     else if (p[0] === 'kayip') await kayipSayfasi(q);
+    else if (p[0] === 'oee' && p[1]) await oeeEkipmanSayfasi(p[1], q);
     else if (p[0] === 'analiz' || p[0] === 'bakim') await analizSayfasi(); // eski adres (#/analiz) bozulmasın
     else if (p[0] === 'olgunluk') await olgunlukSayfasi();
     else if (p[0] === 'a3' && p[1]) await a3Sayfasi(p[1]);

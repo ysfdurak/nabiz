@@ -268,3 +268,9 @@ td a { padding: 6px 8px 6px 0; min-width: 44px; }
 .dil-dugmesi { margin-left: auto; min-height: 40px; font: inherit; font-size: 0.82rem; padding: 0 12px; border: 1px solid currentColor; border-radius: 999px; background: transparent; color: inherit; cursor: pointer; }
 .dil-dugmesi:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .alan .etiket-yazi { font-weight: 600; font-size: 0.92rem; }
+/* Ekipman OEE ayrıntısı: dönem ve vardiya seçimi (17 Aralık 2026) */
+.donem-sec { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 12px; }
+.donem-sec .satir-alanlar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.donem-sec input[type=date] { font: inherit; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--cizgi); background: var(--kart); color: var(--yazi); min-height: 40px; }
+.liste.hesap li { padding: 4px 0; line-height: 1.5; }
+.tablo-kap td:first-child { white-space: nowrap; }

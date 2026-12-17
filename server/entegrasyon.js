@@ -42,7 +42,9 @@ export function arizaDefteriIstemcisi({ url, anahtar, fetchImpl = fetch }) {
     anaVeriler: () => iste('/v1/ana-veriler'),
     arizalar: (ekipman, gun = 30, limit = 5) => iste(`/v1/arizalar?gun=${gun}&limit=${limit}&ekipman=${encodeURIComponent(ekipman)}`),
     ozet: (gun = 30) => iste(`/v1/ozet?gun=${gun}`),
-    uretim: (gun = 30) => iste(`/v1/uretim?gun=${gun}`),
+    uretim: (gun = 30, ekipman = null) => iste(`/v1/uretim?gun=${gun}${ekipman ? `&ekipman=${encodeURIComponent(ekipman)}` : ''}`),
+    /** Bir ekipmanın tarih aralığındaki kayıtları (bas/bit YYYY-AA-GG, bit dahil). */
+    arizalarDonem: (ekipman, bas, bit, limit = 1000) => iste(`/v1/arizalar?ekipman=${encodeURIComponent(ekipman)}&bas=${bas}&bit=${bit}&limit=${limit}`),
     turKayitlari: (tur, gun = 90) => iste(`/v1/arizalar?gun=${gun}&limit=2000&tur=${encodeURIComponent(tur)}`),
     bulgular: (gun = 90) => iste(`/v1/bulgular?gun=${gun}`),
     // tekrarAnahtari: aynı giden kaydı için hep aynı; yanıtı kaybolan istek tekrar gidince Arıza Defteri çift kayıt açmaz (GH-012).
