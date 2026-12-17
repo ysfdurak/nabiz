@@ -1183,7 +1183,7 @@ async function ozetSayfasi(q) {
   const [o, so] = await Promise.all([api(`/v1/ozet?gun=${encodeURIComponent(gun)}`), api('/v1/sabah-ozeti')]);
   const kpi = (ad, deger, not) => el('div', { class: 'kpi' }, el('span', {}, ad), el('strong', {}, deger), not ? el('small', {}, not) : null);
   sayfa(
-    el('div', { class: 'baslik-satir' }, el('h1', {}, __('TPM özeti')), el('span', { class: 'dugmeler-satir' }, el('a', { class: 'dugme kucuk', href: '#/olgunluk' }, __('7 adım')), el('a', { class: 'dugme kucuk', href: '#/qr' }, __('QR etiketleri')), S.girisModu === 'kisi' && oturumKisisi()?.rol === 'sef' ? el('a', { class: 'dugme kucuk', href: '#/pin' }, __('PIN ve iz')) : null),
+    el('div', { class: 'baslik-satir' }, el('h1', {}, __('TPM özeti')), el('span', { class: 'dugmeler-satir' }, el('a', { class: 'dugme kucuk', href: '#/olgunluk' }, __('7 adım')), el('a', { class: 'dugme kucuk', href: '#/qr' }, __('QR etiketleri')), el('a', { class: 'dugme kucuk', href: '#/tanimlar' }, __('Tanımlar')), S.girisModu === 'kisi' && oturumKisisi()?.rol === 'sef' ? el('a', { class: 'dugme kucuk', href: '#/pin' }, __('PIN ve iz')) : null),
       el('span', { class: 'filtreler' }, ...['1', '7', '30'].map((g) => el('a', { class: 'filtre' + (g === gun ? ' secili' : ''), 'aria-current': g === gun ? 'true' : null, href: `#/ozet?gun=${g}` }, __('{0} gün', [g]))))),
     el('div', { class: 'kpiler' },
       kpi(__('Bugün kontrol uyumu'), yuzde(o.bugunUyum.oran), __('başlamış vardiyalar')),
@@ -1281,13 +1281,109 @@ function kisiGirisSayfasi() {
 }
 
 // --- yönlendirme ---------------------------------------------------------------------------------
+/**
+ * Tanımlar (17 Aralık 2026 kör testi): kontrol maddeleri şefçe düzenlenir ve Excel'den (CSV) alınır. Ekipman, arıza
+ * türü ve kişiler Arıza Defteri'nden gelir (tek kaynak); burada yalnız gösterilir.
+ */
+async function tanimlarSayfasi(q) {
+  const v = await api('/v1/tanimlar');
+  const k = kisi();
+  const sef = k?.rol === 'sef';
+  const tipler = Object.keys(v.tipler);
+  const tip = tipler.includes(q.get('tip')) ? q.get('tip') : tipler[0];
+  const turler = v.arizaTurleri.filter((t) => t.tip === tip);
+  let liste = (v.kontrolListeleri[tip] || []).map((m) => ({ ...m }));
+  const satirlarYeri = el('ol', { class: 'liste tanim-liste' });
+  const pasifYeri = el('div', {});
+  const ciz = () => {
+    satirlarYeri.replaceChildren(...liste.map((m, i) => m.pasif ? null : el('li', { class: 'tanim-satir' },
+      el('textarea', { rows: 2, maxlength: 160, 'aria-label': __('Madde {0}', [i + 1]), disabled: !sef, oninput: (ev) => { m.metin = ev.target.value; } }, __d(m.metin)),
+      el('div', { class: 'satir-alanlar' },
+        el('select', { 'aria-label': __('Renk'), disabled: !sef || m.emniyet, onchange: (ev) => { m.renk = ev.target.value; } },
+          el('option', { value: 'kirmizi', selected: m.renk === 'kirmizi' }, __('Kırmızı')), el('option', { value: 'beyaz', selected: m.renk === 'beyaz' }, __('Beyaz'))),
+        el('select', { 'aria-label': __('Arıza türü'), disabled: !sef, onchange: (ev) => { m.tur = ev.target.value || null; } },
+          el('option', { value: '' }, __('Arıza türü yok')), ...turler.map((t) => el('option', { value: t.kod, selected: t.kod === m.tur }, `${t.kod} · ${__d(t.ad)}`))),
+        el('label', { class: 'onay notr' }, el('input', { type: 'checkbox', checked: !!m.emniyet, disabled: !sef, onchange: (ev) => { m.emniyet = ev.target.checked; if (m.emniyet) m.renk = 'kirmizi'; ciz(); } }), el('span', {}, __('Emniyet'))),
+        sef ? el('button', { type: 'button', class: 'dugme kucuk', onclick: () => { if (m.kod && v.kontrolListeleri[tip].some((x) => x.kod === m.kod)) m.pasif = true; else liste.splice(i, 1); ciz(); } }, __('Kaldır')) : null))));
+    const pasifler = liste.filter((m) => m.pasif);
+    pasifYeri.replaceChildren(pasifler.length ? el('details', {}, el('summary', {}, __('Kaldırılan maddeler ({0})', [pasifler.length])),
+      el('p', { class: 'soluk' }, __('Kaldırılan madde silinmez: eski kontrol ve etiketler metnini göstermeye devam eder, yeni kontrolde sorulmaz.')),
+      el('ul', { class: 'liste sade' }, ...pasifler.map((m) => el('li', {}, __d(m.metin), ' ', sef ? el('button', { type: 'button', class: 'metin-dugme', onclick: () => { delete m.pasif; ciz(); } }, __('Geri al')) : null)))) : '');
+  };
+  ciz();
+  const kaydet = async () => {
+    const kk = kisiZorunlu();
+    if (!kk) return;
+    try {
+      await api('/v1/tanimlar/kontrol', { method: 'POST', govde: { kisi: kk.kod, tip, liste: liste.map(({ kod, metin, renk, tur, emniyet, pasif }) => ({ kod, metin, renk, tur: tur || null, emniyet: !!emniyet, pasif: !!pasif })) } });
+      bildir(__('Kontrol listesi kaydedildi; yeni kontroller bu listeyle yapılır.'));
+      S = await api('/v1/baslangic');
+      tanimlarSayfasi(q);
+    } catch (err) { bildir(err.message, 'hata'); }
+  };
+  // Excel'den al: önce dene (özet), sonra uygula
+  const dosya = el('input', { type: 'file', accept: '.csv,text/csv', hidden: true });
+  const iceSonuc = el('div', {});
+  dosya.addEventListener('change', async () => {
+    const f = dosya.files[0];
+    if (!f) return;
+    const kk = kisiZorunlu();
+    if (!kk) return;
+    const metin = await f.text();
+    dosya.value = '';
+    try {
+      const d = await api('/v1/tanimlar/kontrol/ice', { method: 'POST', govde: { kisi: kk.kod, csv: metin, dene: true } });
+      iceSonuc.replaceChildren(el('div', { class: 'uyari-kutu', role: 'status' },
+        el('p', {}, __('Dosya okundu. Uygularsan bu tiplerin listesi dosyadakiyle değişir (dosyada olmayan tipler aynı kalır):')),
+        el('ul', {}, ...d.ozet.map((x) => el('li', {}, __('{0}: {1} aktif madde{2}', [__d(v.tipler[x.tip].ad), x.aktif, x.pasif ? __(', {0} pasif', [x.pasif]) : ''])))),
+        el('div', { class: 'dugmeler' }, el('button', { type: 'button', class: 'dugme birincil', onclick: async () => {
+          try {
+            await api('/v1/tanimlar/kontrol/ice', { method: 'POST', govde: { kisi: kk.kod, csv: metin } });
+            bildir(__('Excel\'den alınan liste uygulandı.'));
+            S = await api('/v1/baslangic');
+            tanimlarSayfasi(q);
+          } catch (err) { bildir(err.message, 'hata'); }
+        } }, __('Uygula')), el('button', { type: 'button', class: 'dugme', onclick: () => iceSonuc.replaceChildren() }, __('Vazgeç')))));
+    } catch (err) { iceSonuc.replaceChildren(el('div', { class: 'uyari-kutu', role: 'alert' }, el('p', {}, __('Dosyada hata var, hiçbir şey değişmedi:')), el('p', {}, err.message))); }
+  });
+  const tablo = (basliklar, satirlar) => el('div', { class: 'tablo-kap' }, el('table', { class: 'tablo' }, el('thead', {}, el('tr', {}, ...basliklar.map((b) => el('th', {}, b)))),
+    el('tbody', {}, ...satirlar.map((r) => el('tr', {}, ...r.map((x) => el('td', {}, x ?? '')))))));
+  sayfa(
+    geri('#/ozet', __('Özet')),
+    el('h1', {}, __('Tanımlar')),
+    el('section', { class: 'grup' }, el('h2', {}, __('Vardiya kontrol listeleri')),
+      el('p', { class: 'ipucu' }, sef ? __('Her ekipman tipinin vardiya başı kontrol maddeleri. Az madde: kontrol 1-2 dakikada bitmeli. Emniyet maddesi kırmızıdır; sorun varsa ekipman kullanılmaz.')
+        : __('Listeyi şef değiştirir. Kişi seçimini şef yaparak düzenleyebilirsin.')),
+      el('span', { class: 'filtreler' }, ...tipler.map((t) => el('a', { class: 'filtre' + (t === tip ? ' secili' : ''), 'aria-current': t === tip ? 'true' : null, href: `#/tanimlar?tip=${t}` }, __d(v.tipler[t].ad)))),
+      v.ozel.includes(tip) ? el('p', { class: 'soluk' }, __('Bu liste bu alanda değiştirildi.')) : el('p', { class: 'soluk' }, __('Hazır liste kullanılıyor.')),
+      satirlarYeri, pasifYeri,
+      sef ? el('div', { class: 'dugmeler' },
+        el('button', { type: 'button', class: 'dugme', onclick: () => { liste.push({ metin: '', renk: 'beyaz', tur: null }); ciz(); satirlarYeri.querySelector('li:last-child textarea')?.focus(); } }, __('Madde ekle')),
+        el('button', { type: 'button', class: 'dugme birincil', onclick: kaydet }, __('Kaydet')),
+        v.ozel.includes(tip) ? el('button', { type: 'button', class: 'dugme', onclick: async () => {
+          const kk = kisiZorunlu(); if (!kk) return;
+          try { await api('/v1/tanimlar/kontrol/varsayilan', { method: 'POST', govde: { kisi: kk.kod, tip } }); S = await api('/v1/baslangic'); bildir(__('Hazır listeye dönüldü.')); tanimlarSayfasi(q); } catch (err) { bildir(err.message, 'hata'); }
+        } }, __('Hazır listeye dön')) : null) : null),
+    el('section', { class: 'grup' }, el('h2', {}, __('Excel ile')),
+      el('p', { class: 'ipucu' }, __('Bütün listeleri Excel\'e aktar, Excel\'de düzenle, "CSV UTF-8" olarak kaydedip geri al. Sütunlar: Tip, Kod, Madde, Renk, Emniyet, Arıza türü, Durum. Kod boşsa yeni madde sayılır.')),
+      el('div', { class: 'dugmeler' }, el('a', { class: 'dugme kucuk', href: csvAdresi('/v1/disa/kontrol-listeleri.csv?'), download: '' }, __('Excel\'e aktar (CSV)')),
+        sef ? [el('button', { type: 'button', class: 'dugme kucuk', onclick: () => dosya.click() }, __('Excel\'den al (CSV)')), dosya] : null),
+      iceSonuc),
+    el('section', { class: 'grup' }, el('h2', {}, __('Ekipman, arıza türleri ve kişiler')),
+      el('p', { class: 'ipucu' }, __('Bu listeler Arıza Defteri\'nden gelir; Nabız, Emanet ve Nabız Analiz aynı listeyi kullanır. Ekleme ve değişiklik Arıza Defteri\'nde yapılır.')),
+      el('details', {}, el('summary', {}, __('Ekipmanlar ({0})', [v.ekipmanlar.length])), tablo([__('Kod'), __('Ekipman'), __('Tip'), __('Bölge')], v.ekipmanlar.map((e) => [e.kod, __d(e.ad), __d(v.tipler[e.tip]?.ad || e.tip), e.bolge ? __d(e.bolge) : '']))),
+      el('details', {}, el('summary', {}, __('Arıza ve duruş türleri ({0})', [v.arizaTurleri.length])), tablo([__('Kod'), __('Tür'), __('Tip'), __('Kayıp')], v.arizaTurleri.map((t) => [t.kod, __d(t.ad), __d(v.tipler[t.tip]?.ad || t.tip), KAYIP_AD[t.kayip] || t.kayip]))),
+      el('details', {}, el('summary', {}, __('Kişiler ({0})', [v.kisiler.length])), tablo([__('Kod'), __('Ad'), __('Rol'), __('Vardiya')], v.kisiler.map((x) => [x.kod, x.ad, ROL[x.rol] || x.rol, String(x.vardiya ?? '')])))),
+  );
+}
+
 async function yonlendir() {
   yonlendir.no = (yonlendir.no || 0) + 1;
   const [yol, sorgu = ''] = location.hash.replace(/^#/, '').split('?');
   const q = new URLSearchParams(sorgu);
   const p = (yol || '/').split('/').filter(Boolean);
   olc('ekran', p[0] || 'ekipman');
-  const sekme = p[0] === 'etiketler' || p[0] === 'etiket' ? 'etiketler' : ['ozet', 'qr', 'olgunluk'].includes(p[0]) ? 'ozet' : p[0] === 'kayip' || p[0] === 'a3' ? 'kayip' : p[0] === 'analiz' || p[0] === 'bakim' ? 'bakim' : 'ekipman';
+  const sekme = p[0] === 'etiketler' || p[0] === 'etiket' ? 'etiketler' : ['ozet', 'qr', 'olgunluk', 'tanimlar'].includes(p[0]) ? 'ozet' : p[0] === 'kayip' || p[0] === 'a3' ? 'kayip' : p[0] === 'analiz' || p[0] === 'bakim' ? 'bakim' : 'ekipman';
   document.querySelectorAll('.sekmeler a').forEach((a) => (a.dataset.sekme === sekme ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
   if (p[0] === 'giris') return girisSayfasi();
   if (!S) return;
@@ -1306,6 +1402,7 @@ async function yonlendir() {
     else if (p[0] === 'analiz' || p[0] === 'bakim') await analizSayfasi(); // eski adres (#/analiz) bozulmasın
     else if (p[0] === 'olgunluk') await olgunlukSayfasi();
     else if (p[0] === 'a3' && p[1]) await a3Sayfasi(p[1]);
+    else if (p[0] === 'tanimlar') await tanimlarSayfasi(q);
     else sayfa(hataKutusu(__('Sayfa bulunamadı.')), el('a', { href: '#/' }, __('Ekipman listesine dön')));
   } catch (err) {
     sayfa(hataKutusu(err.message || __('Bir hata oluştu.')), el('a', { href: '#/' }, __('Ekipman listesine dön')));

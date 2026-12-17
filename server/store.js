@@ -22,7 +22,7 @@ const ETIKET_SUTUNLARI = 'id, kum, ekipman, renk, madde, tur, aciklama, kisi, ol
 const etiketNesnesi = (s) => s && ({
   id: s.id, ekipman: s.ekipman, renk: s.renk, madde: s.madde, tur: s.tur, aciklama: s.aciklama, kisi: s.kisi,
   olusturma: s.olusturma, durus: !!s.durus, durum: s.durum, kapatan: s.kapatan, kapanis: s.kapanis, kapatmaNotu: s.kapatma_notu,
-  foto: !!s.foto, sorumlu: s.sorumlu, hedef: s.hedef, arizaId: s.ariza_id, kontrol: s.kontrol, cagrilan: s.cagrilan ?? null,
+  kum: s.kum, foto: !!s.foto, sorumlu: s.sorumlu, hedef: s.hedef, arizaId: s.ariza_id, kontrol: s.kontrol, cagrilan: s.cagrilan ?? null,
   erteleme: s.erteleme, ilkHedef: s.ilk_hedef ?? null,
   // Aşama (17 Aralık 2026 kör testi): açık/kapalı yetmiyordu; ne kadar beklendiği ve işin ne kadar sürdüğü görünmüyordu.
   // Eski kayıtta boştur: kapalıysa "kapali", sorumlusu varsa "atandi", yoksa "acik" sayılır.
@@ -96,6 +96,11 @@ export function openStore(dosya) {
     id INTEGER PRIMARY KEY AUTOINCREMENT, etiket TEXT NOT NULL REFERENCES etiket(id) ON DELETE CASCADE,
     zaman INTEGER NOT NULL, kisi TEXT NOT NULL, eski TEXT, yeni TEXT NOT NULL, neden TEXT, notu TEXT);
     CREATE INDEX IF NOT EXISTS asama_iz_etiket ON asama_iz (etiket);`);
+  // Kontrol listesi tanımları (17 Aralık 2026 kör testi: maddeler kodda sabitti, kurum kendi listesini giremiyordu).
+  // Alan (kum) başına: ziyaretçinin denemesi kurumun listesini değiştirmez. Satır yoksa koddaki varsayılan liste geçerli.
+  db.exec(`CREATE TABLE IF NOT EXISTS kontrol_tanim (
+    kum TEXT NOT NULL REFERENCES kum(id) ON DELETE CASCADE, tip TEXT NOT NULL, liste TEXT NOT NULL,
+    kisi TEXT NOT NULL, guncelleme INTEGER NOT NULL, PRIMARY KEY (kum, tip));`);
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS etiket_istemci ON etiket (kum, istemci_id) WHERE istemci_id IS NOT NULL');
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS kontrol_istemci ON kontrol (kum, istemci_id) WHERE istemci_id IS NOT NULL');
   // Ekipman kartının "duruyor mu, etiketsiz sorun var mı" soruları (gece yük testi, 17 Aralık 2026): küçük kısmi dizinler
@@ -153,6 +158,7 @@ export function openStore(dosya) {
         db.prepare('DELETE FROM kontrol WHERE kum = ?').run(kum);
         db.prepare('DELETE FROM etiket WHERE kum = ?').run(kum);
         db.prepare('DELETE FROM durus WHERE kum = ?').run(kum);
+        db.prepare('DELETE FROM kontrol_tanim WHERE kum = ?').run(kum);
         const kimlikler = kontroller.map((k) => kontrolEkle(kum, k));
         // Örnek etiket, kontrolün dizideki sırasını taşır (kontrolSira); kimlik ancak eklenince belli olur
         for (const { kontrolSira, ...e } of etiketler) etiketEkle(kum, { ...e, kontrol: kontrolSira != null ? kimlikler[kontrolSira] : e.kontrol ?? null });
@@ -233,6 +239,9 @@ export function openStore(dosya) {
       if (n) db.prepare("INSERT INTO asama_iz (etiket, zaman, kisi, eski, yeni, neden) VALUES (?, ?, ?, 'onay', 'mudahale', ?)").run(id, zaman, kisi, neden);
       return Number(n);
     }),
+    kontrolTanimlari: (kum) => Object.fromEntries(db.prepare('SELECT tip, liste FROM kontrol_tanim WHERE kum = ?').all(kum).map((r) => [r.tip, JSON.parse(r.liste)])),
+    kontrolTanimYaz: (kum, tip, liste, kisi, zaman) => db.prepare('INSERT INTO kontrol_tanim (kum, tip, liste, kisi, guncelleme) VALUES (?, ?, ?, ?, ?) ON CONFLICT(kum, tip) DO UPDATE SET liste = excluded.liste, kisi = excluded.kisi, guncelleme = excluded.guncelleme').run(kum, tip, JSON.stringify(liste), kisi, zaman),
+    kontrolTanimSil: (kum, tip) => db.prepare('DELETE FROM kontrol_tanim WHERE kum = ? AND tip = ?').run(kum, tip),
     asamaIzi: (kum, id) => db.prepare('SELECT a.zaman, a.kisi, a.eski, a.yeni, a.neden, a.notu FROM asama_iz a JOIN etiket e ON e.id = a.etiket WHERE e.kum = ? AND a.etiket = ? ORDER BY a.id').all(kum, id),
     /** Çok etiketin aşama izi tek sorguda (liste ve CSV süreleri için). */
     asamaIzleri: (kum, idler) => {

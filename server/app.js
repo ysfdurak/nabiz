@@ -317,6 +317,15 @@ export function createApp({ config, store, ana, ariza, analiz, log = () => {}, s
     if (path === '/v1/guvenilirlik' && !yazma) return json(res, 200, await servis.guvenilirlik());
     m = /^\/v1\/a3\/([A-Z]{2}-[A-Z]{3})$/.exec(path);
     if (m && !yazma) return json(res, 200, await servis.a3(m[1], q));
+    // Tanımlar (17 Aralık 2026 kör testi): kontrol listeleri şefçe düzenlenir, Excel'den aktarılır
+    if (path === '/v1/tanimlar' && !yazma) return json(res, 200, servis.tanimlar(kum));
+    if (path === '/v1/tanimlar/kontrol' && yazma) return json(res, 200, servis.kontrolTanimKaydet(kum, await govde()));
+    if (path === '/v1/tanimlar/kontrol/varsayilan' && yazma) return json(res, 200, servis.kontrolTanimVarsayilan(kum, await govde()));
+    if (path === '/v1/tanimlar/kontrol/ice' && yazma) return json(res, 200, servis.kontrolCsvIce(kum, await govde()));
+    if (path === '/v1/disa/kontrol-listeleri.csv' && !yazma) {
+      const { basliklar, satirlar } = servis.disaKontrolListeleri(kum);
+      return csvGonder(res, `nabiz-${globalThis.I18N_DIL() === 'en' ? 'checklists' : 'kontrol-listeleri'}.csv`, csv(basliklar, satirlar));
+    }
     m = /^\/v1\/etiket\/([^/]+)(\/kapat|\/ata|\/asama|\/foto)?$/.exec(path);
     if (m) {
       const [, id, alt] = m;
