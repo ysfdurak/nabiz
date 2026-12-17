@@ -308,6 +308,8 @@ export function createApp({ config, store, ana, ariza, analiz, log = () => {}, s
     if (m && m[2] && yazma) return json(res, 200, servis.durusBitir(kum, m[1], await govde()));
     if (m && !m[2] && !yazma) return json(res, 200, servis.durusDetay(kum, m[1]));
     if (path === '/v1/kayip' && !yazma) return json(res, 200, await servis.kayipAnalizi(kum, q));
+    m = /^\/v1\/oee\/([A-Za-z0-9-]{2,20})$/.exec(path);
+    if (m && !yazma) return json(res, 200, await servis.ekipmanOee(kum, m[1], q));
     // Excel'de açılan dışa aktarma (formül önlemli CSV; sablonlar/kurum-paketi/node/csv.js)
     if ((path === '/v1/disa/etiketler.csv' || path === '/v1/disa/oee.csv') && !yazma) {
       const etiketMi = path.endsWith('etiketler.csv');

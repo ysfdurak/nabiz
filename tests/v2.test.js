@@ -73,7 +73,7 @@ async function kur({ analizAcik = true, arizaAcik = true } = {}) {
   const store = openStore(join(config.dataDir, 'n.db'));
   const ariza = arizaAcik ? {
     acik: true, yazabilir: false,
-    arizalar: async () => ({ kayitlar: [] }), uretim: async () => URETIM, ozet: async () => OZET,
+    arizalar: async () => ({ kayitlar: [] }), arizalarDonem: async () => ({ kayitlar: [] }), uretim: async () => URETIM, ozet: async () => OZET,
     turKayitlari: async () => RTHID, bulgular: async () => BULGU,
   } : { acik: false, yazabilir: false };
   const analiz = analizAcik ? { acik: true, guvenilirlik: async () => GUV } : { acik: true, guvenilirlik: async () => { throw new DisServisHatasi("Nabız Analiz'e ulaşılamadı (bağlantı)."); } };
@@ -119,6 +119,35 @@ test('kayıp, güvenilirlik ve A3 uçları; analiz servisi yoksa 503 ama A3 yine
   try {
     assert.equal((await c.iste('/v1/kayip')).durum, 503);
   } finally { await c.kapat(); }
+});
+
+test('ekipman OEE ayrıntısı (17 Aralık 2026 kör testi): tarih aralığı ve vardiya süzülür, hesap girdileri oranları verir, hatalı girdi 400', async () => {
+  const { iste, kapat } = await kur();
+  try {
+    const t = await iste('/v1/oee/FL-01?bas=2026-11-20&bit=2026-11-25');
+    assert.equal(t.durum, 200, JSON.stringify(t.govde));
+    const v = t.govde;
+    const satir = URETIM.satirlar.filter((s) => s.ekipman === 'FL-01' && s.gun >= '2026-11-20' && s.gun <= '2026-11-25');
+    assert.equal(v.hesap.vardiyaSayisi, satir.length);
+    assert.equal(v.ozet.planliDk, Math.round(satir.reduce((x, s) => x + s.planli_dk, 0)));
+    assert.equal(v.gunSayisi, 6);
+    assert.ok(v.gunluk.every((g) => g.gun >= '2026-11-20' && g.gun <= '2026-11-25'));
+    // "Nasıl hesaplandı" ekranı oranları bu girdilerden yeniden kurar: sayılar ekrandakiyle aynı çıkmalı
+    const k = v.ozet.kayipDk, ideal = k.deger + k.kalite, calisma = v.ozet.planliDk - v.ozet.durusDk;
+    assert.ok(Math.abs(calisma / v.ozet.planliDk - v.ozet.kullanilabilirlik) < 0.002);
+    assert.ok(Math.abs(ideal / calisma - v.ozet.performans) < 0.002);
+    assert.ok(Math.abs(k.deger / v.ozet.planliDk - v.ozet.oee) < 0.002);
+    const v1 = (await iste('/v1/oee/FL-01?bas=2026-11-20&bit=2026-11-25&vardiya=1')).govde;
+    assert.equal(v1.vardiya, 1);
+    assert.equal(v1.hesap.vardiyaSayisi, satir.filter((s) => s.vardiya === 1).length);
+    assert.equal(v1.vardiyalar.length, v.vardiyalar.length, 'vardiya kıyası süzgeçten bağımsız');
+    for (const [q, kod] of [['bas=2026-11-25&bit=2026-11-20', 'kural'], ['bas=2025-01-01', 'kural'], ['vardiya=4', 'kural'], ['bas=20-11-2026', 'kural'], ['bit=2026-12-30', 'kural']]) {
+      const r = await iste(`/v1/oee/FL-01?${q}`);
+      assert.equal(r.durum, 400, q);
+      assert.equal(r.govde.kod, kod);
+    }
+    assert.equal((await iste('/v1/oee/YOK-99')).durum, 404);
+  } finally { await kapat(); }
 });
 
 test('duruş kaydı: süreli kayıt iki gönderim; devam eden kayıt sonra bitirilir; hatalı girdi 400', async () => {
