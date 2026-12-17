@@ -274,3 +274,8 @@ td a { padding: 6px 8px 6px 0; min-width: 44px; }
 .donem-sec input[type=date] { font: inherit; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--cizgi); background: var(--kart); color: var(--yazi); min-height: 40px; }
 .liste.hesap li { padding: 4px 0; line-height: 1.5; }
 .tablo-kap td:first-child { white-space: nowrap; }
+/* Tanımlar: kontrol maddesi satırı (17 Aralık 2026) */
+.tanim-satir { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; }
+.tanim-satir textarea { resize: vertical;  font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--cizgi); background: var(--kart); color: var(--yazi); min-height: 40px; }
+.tanim-satir select { font: inherit; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--cizgi); background: var(--kart); color: var(--yazi); min-height: 40px; max-width: 100%; min-width: 0; }
+.tanim-satir .satir-alanlar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
