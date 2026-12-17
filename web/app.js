@@ -162,7 +162,7 @@ const hedefRozeti = (t) => (t.durum !== 'acik' || !t.hedef ? null : t.gecikti ? 
 /** Hedefi ileri alınmış açık etiket: gecikme rozeti kalksa da ilk hedef görünür kalır. */
 const ertelemeRozeti = (t) => (t.durum === 'acik' && t.erteleme ? rozet('turuncu', __('Ertelendi · ilk hedef {0}', [hedefGun(t.ilkHedef)])) : null);
 /** Sorumlu olabilecekler: kırmızıda teknisyen, beyazda operatör ve teknisyen (kurallar.js ile aynı). */
-const sorumlular = (renk) => S.kisiler.filter((k) => (renk === 'kirmizi' ? k.rol === 'teknisyen' : ['operator', 'teknisyen'].includes(k.rol)));
+const sorumlular = (renk) => aktifKisiler().filter((k) => (renk === 'kirmizi' ? k.rol === 'teknisyen' : ['operator', 'teknisyen'].includes(k.rol)));
 /** datetime-local alanının değeri, Türkiye saatiyle (sunucu da öyle okur). */
 const yerelAn = (kaymaMs = 0) => new Date(Date.now() + kaymaMs + 3 * 3600e3).toISOString().slice(0, 16);
 const bugunGun = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' }).format(new Date());
@@ -206,6 +206,10 @@ const ROL = { operator: __('Operatör'), teknisyen: __('Teknisyen'), sef: __('Va
 const HEDEF = { ariza_bildir: __('Arıza Defteri: arıza bildir'), ariza_kapat: __('Arıza Defteri: arızayı kapat') };
 const GDURUM = { bekliyor: __('Gönderilecek'), gonderildi: __('Gönderildi'), hata: __('Gönderilemedi'), benzetim: __('Benzetim') };
 const ekipmanBul = (kod) => S.ekipmanlar.find((e) => e.kod === kod);
+/** Arıza Defteri Tanımlar'da pasife alınan kişi ve tür yeni işlemde seçilmez (eski kayıtlarda adı görünür). */
+const pasifAd = (ad, x) => (x.pasif ? `${ad} · ${__('pasif')}` : ad);
+const aktifKisiler = () => S.kisiler.filter((k) => !k.pasif);
+const aktifTurler = (tip) => S.arizaTurleri.filter((t) => t.tip === tip && !t.pasif);
 // GIRIS=kisi: kişi oturumdan gelir; şef vekaleten başka birini seçebilir (sunucu iz kaydı tutar).
 const oturumKisisi = () => (S?.oturumKisi ? S.kisiler.find((k) => k.kod === S.oturumKisi) || null : null);
 const kisi = () => {
@@ -304,11 +308,11 @@ function kisiSec(rolSecili, rolListesi) {
     $('kisi-listesi').replaceChildren(el('fieldset', {}, el('legend', {}, __('Rolün ne?')),
       ...['operator', 'teknisyen', 'sef'].map((r) => el('button', {
         type: 'button', class: 'kisi-secenek', onclick: () => kisiSec(r),
-      }, ROL[r], el('small', {}, __('{0} · {1} kişi', [ROL_ACIKLAMA[r], S.kisiler.filter((k) => k.rol === r).length]))))));
+      }, ROL[r], el('small', {}, __('{0} · {1} kişi', [ROL_ACIKLAMA[r], aktifKisiler().filter((k) => k.rol === r).length]))))));
   } else {
     $('kisi-listesi').replaceChildren(el('fieldset', {},
       el('legend', {}, ROL[rol]),
-      ...S.kisiler.filter((k) => k.rol === rol).map((k) => el('button', {
+      ...aktifKisiler().filter((k) => k.rol === rol).map((k) => el('button', {
         type: 'button', class: 'kisi-secenek' + (k.kod === kisi()?.kod ? ' secili' : ''),
         onclick: () => { depo.yaz('nabiz_kisi', k.kod); kisiDugmesi(); $('kisi-penceresi').close(); bildir(__('{0} olarak çalışıyorsun.', [k.ad])); yonlendir(); },
       }, k.ad, el('small', {}, __('{0}. vardiya', [k.vardiya]))))),
@@ -380,6 +384,7 @@ async function kartSayfasi(kod) {
   sayfa(
     geri('#/', __('Ekipman')),
     el('div', { class: 'kart-baslik' }, el('p', { class: 'soluk' }, `${e.tipAd} · ${e.bolge}`), el('h1', {}, `${e.kod} · ${e.ad}`)),
+    e.pasif ? el('p', { class: 'uyari-kutu', role: 'status' }, __('Bu ekipman pasife alınmış: yeni kontrol, etiket ya da duruş açılmaz.')) : null,
     v.duruyor ? el('p', { class: 'durum kirmizi' }, durmaCumlesi(v.duruyor)) : null,
     v.buVardiya
       ? el('p', { class: `durum ${v.buVardiya.nokSayisi ? 'sari' : 'yesil'}` }, __('Bu vardiyanın kontrolü yapıldı: {0}, {1}{2}', [saat(v.buVardiya.bitis), v.buVardiya.kisiAd, v.buVardiya.nokSayisi ? (' ' + __('· {0} sorunlu madde', [v.buVardiya.nokSayisi])) : (' ' + __('· sorun yok'))]))
@@ -451,7 +456,7 @@ function durusSatiri(d) {
 function durusSayfasi(kod) {
   const e = ekipmanBul(kod);
   if (!e) throw new Error(__('Ekipman bulunamadı.'));
-  const turler = S.arizaTurleri.filter((t) => t.tip === e.tip);
+  const turler = aktifTurler(e.tip);
   const sec = el('select', { id: 'tur', required: true }, el('option', { value: '' }, __('Tür seç')),
     ...Object.entries(KAYIP_AD).map(([k, ad]) => {
       const l = turler.filter((t) => t.kayip === k);
@@ -811,6 +816,13 @@ async function kontrolSayfasi(kod) {
   const e = ekipmanBul(kod);
   if (!e) throw new Error(__('Ekipman bulunamadı.'));
   const liste = S.kontrolListeleri[e.tip] || [];
+  // Arıza Defteri'nde yeni eklenen tipin listesi yoksa ya da ekipman pasifse kontrol açılmaz (sunucu da reddeder)
+  if (e.pasif || !liste.length) {
+    sayfa(geri(`#/e/${kod}`, e.kod), el('h1', {}, __('Vardiya kontrolü')),
+      el('p', { class: 'uyari-kutu', role: 'status' }, e.pasif ? __('Bu ekipman pasife alınmış: yeni kontrol, etiket ya da duruş açılmaz.') : __('Bu ekipman tipi için kontrol listesi tanımlı değil. Şef, Özet → Tanımlar\'dan ekler.')),
+      kisi()?.rol === 'sef' && !e.pasif ? el('a', { class: 'dugme', href: `#/tanimlar?tip=${encodeURIComponent(e.tip)}` }, __('Tanımlar')) : null);
+    return;
+  }
   const ad = `kontrol:${kod}`;
   // Yarım kalan kontrol 30 dakika durur (sunucu da kontrolün başlangıcını en çok 30 dakika geriye kabul eder)
   const eski = taslak.oku(ad);
@@ -932,7 +944,7 @@ function etiketAcSayfasi(kod, q) {
   if (!e) throw new Error(__('Ekipman bulunamadı.'));
   const liste = S.kontrolListeleri[e.tip] || [];
   const madde = liste.find((m) => m.kod === q.get('madde')) || null;
-  const turler = S.arizaTurleri.filter((t) => t.tip === e.tip);
+  const turler = aktifTurler(e.tip);
 
   const renkSecimi = ['kirmizi', 'beyaz'].map((r) => el('label', { class: `renk-secenek ${r}` },
     el('input', { type: 'radio', name: 'renk', value: r, checked: (madde?.renk || 'beyaz') === r }),
@@ -973,7 +985,7 @@ function etiketAcSayfasi(kod, q) {
   };
   // Kırmızı etikette sorumluyu ve hedefi bakım belirler; operatör yalnız "kimi çağırdım" notu düşer (sunucu da uygular).
   const cagrilanSec = el('select', { id: 'cagrilan' }, el('option', { value: '' }, __('Kimseyi çağırmadım')),
-    ...S.kisiler.filter((x) => ['teknisyen', 'sef'].includes(x.rol)).map((x) => el('option', { value: x.kod }, `${x.ad} (${ROL[x.rol]})`)));
+    ...aktifKisiler().filter((x) => ['teknisyen', 'sef'].includes(x.rol)).map((x) => el('option', { value: x.kod }, `${x.ad} (${ROL[x.rol]})`)));
   const cagrilanAlani = el('div', { class: 'alan gizli' }, el('label', { for: 'cagrilan' }, __('Kimi çağırdın? (isteğe bağlı)')), cagrilanSec,
     el('small', { class: 'soluk' }, __('Sorumluyu ve hedef tarihi bakım ekibi belirler; çağırdığın kişi etikette görünür.')));
   const operatorKirmizi = () => kisi()?.rol === 'operator' && renk() === 'kirmizi';
@@ -1474,10 +1486,11 @@ async function tanimlarSayfasi(q) {
         sef ? [el('button', { type: 'button', class: 'dugme kucuk', onclick: () => dosya.click() }, __('Excel\'den al (CSV)')), dosya] : null),
       iceSonuc),
     el('section', { class: 'grup' }, el('h2', {}, __('Ekipman, arıza türleri ve kişiler')),
-      el('p', { class: 'ipucu' }, __('Bu listeler Arıza Defteri\'nden gelir; Nabız, Emanet ve Nabız Analiz aynı listeyi kullanır. Ekleme ve değişiklik Arıza Defteri\'nde yapılır.')),
-      el('details', {}, el('summary', {}, __('Ekipmanlar ({0})', [v.ekipmanlar.length])), tablo([__('Kod'), __('Ekipman'), __('Tip'), __('Bölge')], v.ekipmanlar.map((e) => [e.kod, __d(e.ad), __d(v.tipler[e.tip]?.ad || e.tip), e.bolge ? __d(e.bolge) : '']))),
-      el('details', {}, el('summary', {}, __('Arıza ve duruş türleri ({0})', [v.arizaTurleri.length])), tablo([__('Kod'), __('Tür'), __('Tip'), __('Kayıp')], v.arizaTurleri.map((t) => [t.kod, __d(t.ad), __d(v.tipler[t.tip]?.ad || t.tip), KAYIP_AD[t.kayip] || t.kayip]))),
-      el('details', {}, el('summary', {}, __('Kişiler ({0})', [v.kisiler.length])), tablo([__('Kod'), __('Ad'), __('Rol'), __('Vardiya')], v.kisiler.map((x) => [x.kod, x.ad, ROL[x.rol] || x.rol, String(x.vardiya ?? '')])))),
+      el('p', { class: 'ipucu' }, __('Bu listeler Arıza Defteri\'nden gelir; Nabız, Emanet ve Nabız Analiz aynı listeyi kullanır. Ekleme, ad düzeltme ve pasife alma Arıza Defteri\'nin Tanımlar ekranında yapılır; Nabız değişikliği en geç bir saatte alır.')),
+      S.demo ? el('p', {}, el('a', { class: 'dugme kucuk', href: 'https://ariza.ysfdurak.com/tanimlar.html', rel: 'noopener' }, __('Arıza Defteri → Tanımlar'))) : null,
+      el('details', {}, el('summary', {}, __('Ekipmanlar ({0})', [v.ekipmanlar.filter((x) => !x.pasif).length])), tablo([__('Kod'), __('Ekipman'), __('Tip'), __('Bölge')], v.ekipmanlar.map((e) => [e.kod, pasifAd(__d(e.ad), e), __d(v.tipler[e.tip]?.ad || e.tip), e.bolge ? __d(e.bolge) : '']))),
+      el('details', {}, el('summary', {}, __('Arıza ve duruş türleri ({0})', [v.arizaTurleri.filter((x) => !x.pasif).length])), tablo([__('Kod'), __('Tür'), __('Tip'), __('Kayıp')], v.arizaTurleri.map((t) => [t.kod, pasifAd(__d(t.ad), t), __d(v.tipler[t.tip]?.ad || t.tip), KAYIP_AD[t.kayip] || t.kayip]))),
+      el('details', {}, el('summary', {}, __('Kişiler ({0})', [v.kisiler.filter((x) => !x.pasif).length])), tablo([__('Kod'), __('Ad'), __('Rol'), __('Vardiya')], v.kisiler.map((x) => [x.kod, pasifAd(x.ad, x), ROL[x.rol] || x.rol, String(x.vardiya ?? '')])))),
   );
 }
 

@@ -18,13 +18,14 @@ const SIFRE = 'kurum-sifresi-uzun-1';
 const MCP = 'm'.repeat(40);
 const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(300, 7), Buffer.from([0xff, 0xd9])]);
 
-async function kur(ek = {}) {
+async function kur(ek = {}, { anaSuz = null } = {}) {
   const config = loadConfig({ DATA_DIR: mkdtempSync(join(tmpdir(), 'nabiz-api-')), APP_URL: 'https://nabiz.ornek.test/', SITE_SIFRESI: SIFRE, MCP_ENABLED: 'true', MCP_ANAHTARLARI: MCP, ...ek });
   assert.deepEqual(config.errors, []);
   const store = openStore(join(config.dataDir, 'n.db'));
   const ariza = arizaDefteriIstemcisi({});
   const ana = anaVeriKaynagi({ store, ariza, kok });
-  const app = createApp({ config, store, ana: ana.al, ariza, simdi: () => SIMDI });
+  const anaAl = anaSuz ? (() => { const v = anaSuz(structuredClone(ana.al())); return () => v; })() : ana.al;
+  const app = createApp({ config, store, ana: anaAl, ariza, simdi: () => SIMDI });
   app.ornekKaynagi(() => ornekGecmis(ana.al(), SIMDI));
   const server = createServer(app.handle);
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -543,5 +544,34 @@ test('tanımlar (17 Aralık 2026): kontrol listesini şef değiştirir; kaldır�
     // varsayılana dönüş
     const v = await a('/v1/tanimlar/kontrol/varsayilan', { json: { kisi: 'K-AKOC', tip: 'forklift' } });
     assert.ok(v.govde.kontrolListeleri.forklift.some((m) => m.kod === 'ikaz' && !m.pasif));
+  } finally { await kapat(); }
+});
+
+test('Arıza Defteri Tanımlar (17 Aralık 2026): pasif ekipman ve kişi yeni işlemde kullanılmaz; listesi olmayan yeni tipte kontrol açılmaz', async () => {
+  const { tarayici, kapat } = await kur({}, { anaSuz: (a) => {
+    a.ekipmanlar.find((e) => e.kod === 'FL-02').pasif = true;
+    a.kisiler.find((k) => k.kod === 'K-O02').pasif = true;
+    a.tipler.transpalet = { ad: 'Transpalet', vardiyalar: [1, 2, 3], bakimGun: 60, idealHiz: 30, birim: 'palet', onek: 'TP' };
+    a.ekipmanlar.push({ kod: 'TP-01', ad: 'Transpalet 1', tip: 'transpalet', bolge: 'Mal kabul', tipAd: 'Transpalet' });
+    return a;
+  } });
+  try {
+    const a = tarayici();
+    const s = (await a('/v1/baslangic')).govde;
+    assert.equal(s.kisiler.find((k) => k.kod === 'K-O02').pasif, true, 'pasif bilgisi arayüze gider');
+    const liste = (await a('/v1/ekipman')).govde.ekipmanlar;
+    assert.equal(liste.some((e) => e.kod === 'FL-02'), false, 'pasif ekipman listede yok');
+    assert.ok(liste.some((e) => e.kod === 'TP-01'), 'yeni tipin ekipmanı listede');
+    const etiket = await a('/v1/etiket', { json: { ekipman: 'FL-02', renk: 'beyaz', aciklama: 'deneme', kisi: 'K-O01' } });
+    assert.equal(etiket.durum, 400);
+    assert.equal(etiket.govde.kod, 'pasif');
+    const kisi = await a('/v1/etiket', { json: { ekipman: 'FL-01', renk: 'beyaz', aciklama: 'deneme', kisi: 'K-O02' } });
+    assert.equal(kisi.durum, 403);
+    assert.equal(kisi.govde.kod, 'pasif');
+    const k = await a('/v1/kontrol', { json: { ekipman: 'TP-01', kisi: 'K-O01', sonuc: [] } });
+    assert.equal(k.durum, 400);
+    assert.equal(k.govde.kod, 'liste_yok');
+    // Eski kayıt okunur: pasif ekipmanın kartı açılır
+    assert.equal((await a('/v1/ekipman/FL-02')).durum, 200);
   } finally { await kapat(); }
 });
