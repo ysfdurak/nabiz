@@ -38,6 +38,8 @@ main { max-width: 760px; margin: 0 auto; padding: 14px 14px 24px; outline: none;
 /* Kalıcı hata bildirimi açıkken sayfanın sonu bildirimin üstüne kaydırılabilsin (son düğme altında kalmasın) */
 body:has(.bildirim.hata:not(.gizli)) main { padding-bottom: calc(140px + env(safe-area-inset-bottom)); }
 .yukleniyor { color: var(--soluk); }
+/* İlk ekran gelene kadar yeri ayrılır: alt bilgi önce ekranda görünüp liste çizilince aşağı itiliyordu (CLS 0,24; bütçe 0,25) */
+main:has(> .yukleniyor) { min-height: 100vh; }
 .baslik-satir { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
 .geri { display: inline-block; padding: 6px 0; text-decoration: none; font-weight: 600; }
 .kart-baslik p { margin: 0; }
