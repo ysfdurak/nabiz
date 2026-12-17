@@ -247,13 +247,15 @@ const bildirimKapat = () => { clearTimeout(bildir.z); $('bildirim').classList.ad
 // (Kullanıcı gibi deneyen ajan, ortak gece yük testi, Aralık 2026.)
 const BAGLANTI_OKU = __('Sunucuya ulaşılamıyor. İnternet bağlantını kontrol et; bağlantı gelince sayfayı yenile.');
 const BAGLANTI_YAZ = __('Bağlantı yok, kaydedilmedi. Bağlantı gelince tekrar dene; yazdıkların silinmedi.');
-async function api(yol, { method = 'GET', govde, ham, tur } = {}) {
+async function api(yol, { method = 'GET', govde, ham, tur, ekransiz = false } = {}) {
   const ayar = { method, headers: { Accept: 'application/json' } };
   if (govde) { ayar.headers['Content-Type'] = 'application/json'; ayar.body = JSON.stringify(govde); }
   if (ham) { ayar.headers['Content-Type'] = tur; ayar.body = ham; }
   // Okuma sürerken başka ekrana geçildiyse geç gelen yanıt yeni ekranın (yarım yazılmış formun) üstüne çizmesin: çağıran beklemede kalır
   const ekranNo = yonlendir.no;
-  const bayat = () => method === 'GET' && ekranNo !== yonlendir.no;
+  // ekransiz: yanıt bir ekrana değil uygulamaya aittir (/v1/baslangic), ekran değişse de beklenir. Girişte location.hash = '#/'
+  // ekran numarasını artırıyor, yanıt bayat sayılıyor ve giriş ekranı takılı kalıyordu (ortak gece yük testi, 17 Aralık 2026).
+  const bayat = () => !ekransiz && method === 'GET' && ekranNo !== yonlendir.no;
   const bekle = () => new Promise(() => {});
   let y;
   try { y = await fetch(yol, ayar); } catch (e) {
@@ -1219,7 +1221,7 @@ async function yonlendir() {
 
 async function basla() {
   try {
-    S = await api('/v1/baslangic');
+    S = await api('/v1/baslangic', { ekransiz: true });
   } catch (err) {
     if (err.kod === 'giris') { $('giris-baglanti').classList.add('gizli'); girisModuIpucu = err.girisModu || null; return girisSayfasi(); }
     return sayfa(hataKutusu(err.message));

@@ -8,6 +8,7 @@ gerçek bir durumdur (ekran "kontrol yapıldı" der, kullanıcı yine kaydedebil
 """
 import os
 import random
+from datetime import datetime, timedelta
 
 ROLLER = {"operator": 8, "teknisyen": 2, "sef": 1}
 ROL_EKRAN = {"operator": 390, "teknisyen": 390, "sef": 1280}
@@ -69,11 +70,19 @@ def etiket_ac(sayfa):
 
 
 def durus(sayfa):
+    """Her kayıt ayrı bir zaman dilimine: aynı ekipman aynı dakikada iki kez duramaz (409 "cakisiyor")."""
     git(sayfa, "#/durus/KV-02", "#tur")
+    simdi = datetime.fromisoformat(sayfa.get_attribute("#baslangic", "max"))
     sayfa.select_option("#tur", "KV-HIZ")
     sayfa.fill("#sure", str(random.randint(5, 40)))
     sayfa.fill("#aciklama", "Hat yavaşladı")
-    sayfa.get_by_role("button", name="Kaydet").click()
+    for _ in range(8):  # dilim doluysa kullanıcı gibi başlangıç saatini düzeltip yeniden dener
+        dilim = random.randint(1, 200)  # 45'er dakikalık dilimler, en çok 7 gün geri (6,25 gün)
+        sayfa.fill("#baslangic", (simdi - timedelta(minutes=45 * dilim)).strftime("%Y-%m-%dT%H:%M"))
+        with sayfa.expect_response(lambda r: r.url.endswith("/v1/durus") and r.request.method == "POST") as yanit:
+            sayfa.get_by_role("button", name="Kaydet").click()
+        if yanit.value.status != 409:
+            break
     sayfa.wait_for_selector(".durus")
 
 
