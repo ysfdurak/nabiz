@@ -89,7 +89,12 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
     const k = typeof kod === 'string' ? kisiBul(kod) : null;
     if (!k) throw new KuralHatasi(__('Kişi seçilmeli (kişi kodu tanınmıyor).'));
     if (!yetkiliMi(k, eylem, etiket)) {
-      const mesaj = { etiket_kapat: __('Kırmızı etiketi yalnız teknisyen ya da şef kapatabilir.'), etiket_ata: __('Sorumlu atamayı ve hedef tarihi yalnız teknisyen ya da şef değiştirebilir.') };
+      const mesaj = {
+        etiket_kapat: etiket?.sorumlu ? __('Bu etiketi yalnız sorumlusu ({0}) ya da şef kapatabilir.', [kisiBul(etiket.sorumlu)?.ad ?? etiket.sorumlu])
+          : etiket?.renk === 'beyaz' ? __('Beyaz etiketi açan kişi, bir teknisyen ya da şef kapatabilir.') : __('Kırmızı etiketi yalnız teknisyen ya da şef kapatabilir.'),
+        etiket_ata: __('Sorumlu atamayı ve hedef tarihi yalnız teknisyen ya da şef değiştirebilir.'),
+        durus_bitir: __('Arıza duruşunu yalnız teknisyen ya da şef bitirebilir.'),
+      };
       throw new KuralHatasi(mesaj[eylem] ?? __('Bu işlem için yetkin yok.'), { durum: 403, kod: 'yetki' });
     }
     return k;
@@ -146,6 +151,7 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
   const durusGorunumu = (d) => d && ({
     id: d.id, ekipman: d.ekipman, tur: d.tur, turAd: ana().arizaTurleri.find((t) => t.kod === d.tur)?.ad ?? d.tur, kayip: d.kayip,
     kisi: d.kisi, kisiAd: kisiBul(d.kisi)?.ad ?? d.kisi, baslangic: isoTr(d.baslangic), bitis: isoTr(d.bitis),
+    bitiren: d.bitiren ?? null, bitirenAd: d.bitiren ? kisiBul(d.bitiren)?.ad ?? d.bitiren : null,
     sureDk: d.bitis ? Math.round((d.bitis - d.baslangic) / 60_000) : null, aciklama: d.aciklama, arizaId: d.ariza_id,
   });
   /** Kontrolde işaretlenip etiketi açılmamış sorunlar: Map(ekipman → liste). Dizinli iki sorgu; aday yoksa gerisi okunmaz. */
@@ -496,10 +502,10 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
       if (!kimlikBicimi(id, 'D')) throw new KuralHatasi(__('Duruş kimliği geçersiz.'));
       const d = store.durusBul(kum, id);
       if (!d) throw new KuralHatasi(__('Duruş bulunamadı.'), { durum: 404, kod: 'yok' });
-      const kisi = kisiZorunlu(g.kisi, 'kontrol');
+      const kisi = kisiZorunlu(g.kisi, 'durus_bitir', d);
       const not = metin(g.not, __('Yapılan işlem'), { zorunlu: true });
       const an = simdi();
-      if (!store.durusBitir(kum, id, an)) throw new KuralHatasi(__('Duruş zaten bitmiş.'), { durum: 409, kod: 'kapali' });
+      if (!store.durusBitir(kum, id, an, kisi.kod)) throw new KuralHatasi(__('Duruş zaten bitmiş.'), { durum: 409, kod: 'kapali' });
       kuyruk(kum, null, 'ariza_kapat', { cozen: kisi.kod, islem: not, bitis: isoTr(an) }, id);
       return this.durusDetay(kum, id);
     },

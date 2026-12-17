@@ -420,8 +420,12 @@ function etiketListesi(liste) {
 function durusSatiri(d) {
   const li = el('li', { class: 'durus' },
     el('div', {}, el('strong', {}, d.turAd), ' ', rozet(d.bitis ? 'gri' : 'turuncu', d.bitis ? saatDk(d.sureDk) : __('Devam ediyor'))),
-    el('p', { class: 'soluk' }, `${gunSaat(d.baslangic)} · ${KAYIP_AD[d.kayip] || d.kayip} · ${d.kisiAd}${d.aciklama ? ` · ${d.aciklama}` : ''}`));
-  if (!d.bitis) {
+    el('p', { class: 'soluk' }, `${gunSaat(d.baslangic)} · ${KAYIP_AD[d.kayip] || d.kayip} · ${d.kisiAd}${d.bitirenAd && d.bitiren !== d.kisi ? ` → ${__('bitiren {0}', [d.bitirenAd])}` : ''}${d.aciklama ? ` · ${d.aciklama}` : ''}`));
+  // Arıza duruşunu teknisyen ya da şef bitirir; ayar, küçük duruş gibileri ekipmanı yeniden çalıştıran operatör de (kurallar.js)
+  const k = kisi();
+  const bitirebilir = !k || d.kayip !== 'ariza' || ['teknisyen', 'sef'].includes(k.rol);
+  if (!d.bitis && !bitirebilir) li.append(el('p', { class: 'soluk' }, __('Arıza duruşunu teknisyen ya da şef bitirir.')));
+  if (!d.bitis && bitirebilir) {
     const not = taslak.bagla(`bitir:${d.id}`, el('input', { type: 'text', maxlength: 300, placeholder: __('Ne yapıldı?'), required: true, 'aria-label': __('Yapılan işlem') }));
     li.append(el('form', { class: 'satir-form', onsubmit: async (ev) => {
       ev.preventDefault();
@@ -774,7 +778,17 @@ const sorunluListesi = (kod, sorunlu, kontrolId = null) => el('ul', { class: 'li
     el('span', { class: 'satir-ana' }, sorunMetni(m.metin)),
     el('span', { class: 'satir-yan' }, m.emniyet ? [rozet('kirmizi koyu', __('Emniyet: ekipmanı kullanma')), ' '] : null, rozet(m.renk, m.renk === 'kirmizi' ? __('Kırmızı etiket aç') : __('Beyaz etiket aç')))))));
 
+/** Kontrolde "Sorun var" denen maddeler sırayla etiket açmaya götürülür (17 Aralık 2026 kör testi: kaydet → listeden
+ *  maddeyi seç → formda aynı maddeyi yeniden seç üç adımdı). Kalan maddeler adreste taşınır; yenileme sırayı bozmaz. */
+const sorunSirasi = (kod, kodlar, kontrolId, adim, toplam) => `#/etiket-ac/${kod}?${new URLSearchParams({
+  madde: kodlar[0], ...(kontrolId ? { kontrol: kontrolId } : {}), ...(kodlar.length > 1 ? { sira: kodlar.slice(1).join(',') } : {}), adim: String(adim), toplam: String(toplam) })}`;
+
 function kontrolSonucu(kod, s) {
+  if (s.sorunlu.length) {
+    bildir(s.sorunlu.length > 1 ? __('Kontrol kaydedildi. {0} sorun için sırayla etiket aç.', [s.sorunlu.length]) : __('Kontrol kaydedildi. Sorun için etiketi aç.'));
+    location.hash = sorunSirasi(kod, s.sorunlu.map((m) => m.kod), s.kontrol.id, 1, s.sorunlu.length);
+    return;
+  }
   // "Vardiyaya hazır" yalnız ekipman durmuyorsa ve açık sorunu yoksa denir
   const temiz = !s.sorunlu.length && !s.duruyor && !s.etiketsiz.length && !s.acikEtiketler.length;
   const cumle = s.sorunlu.length ? __('{0} maddede sorun işaretledin; her biri için etiket aç.', [s.sorunlu.length])
@@ -816,7 +830,12 @@ function etiketAcSayfasi(kod, q) {
   const maddeSec = el('select', { id: 'madde' }, el('option', { value: '' }, __('Kontrol maddesiyle ilgili değil')),
     ...liste.map((m) => el('option', { value: m.kod, selected: m.kod === madde?.kod }, m.metin)));
   const aciklama = el('textarea', { id: 'aciklama', rows: 3, maxlength: 300, required: true, placeholder: __('Ne gördün? Ör. sol silindirin altında yağ damlası') });
-  const durus = el('input', { type: 'checkbox', id: 'durus' });
+  // Kırmızı etiket "bakım ekibi gerekir" demektir, "ekipman duruyor" değil: soru kırmızıda bir kez sorulur, varsayılanı yoktur
+  // (17 Aralık 2026 kör testi: renk ve kutu ayrı ayrı seçiliyordu; kırmızı = duruyor sayılsa kullanılabilirlik yanlış düşerdi).
+  const durusHayir = el('input', { type: 'radio', name: 'durus', value: 'hayir' });
+  const durusEvet = el('input', { type: 'radio', name: 'durus', value: 'evet' });
+  const duruyor = () => durusHayir.checked;
+  const durusCevaplandi = () => durusHayir.checked || durusEvet.checked;
   const turSec = el('select', { id: 'tur' }, el('option', { value: '' }, __('Arıza türü seç')), ...turler.map((t) => el('option', { value: t.kod }, t.ad)));
   const turAlani = el('div', { class: 'alan gizli' }, el('label', { for: 'tur' }, __('Arıza türü')), turSec);
   const foto = el('input', { type: 'file', id: 'foto', accept: 'image/*', capture: 'environment', hidden: true });
@@ -828,7 +847,9 @@ function etiketAcSayfasi(kod, q) {
     el('button', { type: 'button', class: 'dugme kucuk', onclick: () => fotoSec.click() }, __('Galeriden seç')));
   const onizleme = el('img', { class: 'onizleme gizli', alt: __('Seçilen fotoğraf') });
   const fotoHata = el('small', { class: 'hata-metin', role: 'alert', id: 'foto-hata' });
-  const durusAlani = el('label', { class: 'onay' }, durus, el('span', {}, __('Ekipman çalışamıyor (kırmızı etiket açılır, Arıza Defteri\'ne arıza olarak da düşer)')));
+  const durusAlani = el('fieldset', { class: 'renkler durus-soru gizli' }, el('legend', {}, __('Ekipman çalışabiliyor mu?')),
+    el('label', { class: 'renk-secenek' }, durusEvet, el('span', {}, el('strong', {}, __('Evet')), el('small', {}, __('Çalışıyor, bakım bekleyebilir')))),
+    el('label', { class: 'renk-secenek kirmizi' }, durusHayir, el('span', {}, el('strong', {}, __('Hayır')), el('small', {}, __('Duruyor; Arıza Defteri\'ne arıza olarak da düşer')))));
   const sorumluSec = el('select', { id: 'sorumlu' });
   const sorumluAlani = el('div', { class: 'alan' }, el('label', { for: 'sorumlu' }, __('Sorumlu (isteğe bağlı)')), sorumluSec);
   const hedefTarih = el('input', { type: 'date', id: 'hedef', min: bugunGun() });
@@ -852,6 +873,11 @@ function etiketAcSayfasi(kod, q) {
   let fotoIsi = null; // küçültme sürerken gönderilirse fotoğraf beklenir
   let kirmiziElle = false; // kullanıcı Kırmızı'yı kendisi seçti: madde seçimi bunu Beyaz'a indirmez
   const benzerYeri = el('div', {});
+  // Kontrolden gelindiyse: kaçıncı sorun, sıradaki hangisi
+  const sira = (q.get('sira') || '').split(',').filter((x) => liste.some((m) => m.kod === x));
+  const adim = Number(q.get('adim')) || 1;
+  const toplam = Number(q.get('toplam')) || 0;
+  const sonraki = () => (sira.length ? sorunSirasi(kod, sira, q.get('kontrol'), adim + 1, toplam) : null);
 
   const renk = () => document.querySelector('input[name=renk]:checked')?.value;
   const alanlariGuncelle = () => {
@@ -859,10 +885,11 @@ function etiketAcSayfasi(kod, q) {
     const emniyet = liste.find((x) => x.kod === maddeSec.value)?.emniyet === true;
     emniyetUyari.classList.toggle('gizli', !emniyet);
     renkSecimi.forEach((r) => { r.querySelector('input').disabled = emniyet && r.querySelector('input').value !== 'kirmizi'; });
-    if (emniyet) { document.querySelector('input[name=renk][value=kirmizi]').checked = true; durus.checked = true; }
-    durus.disabled = emniyet;
-    if (renk() !== 'kirmizi') durus.checked = false;
-    turAlani.classList.toggle('gizli', !(durus.checked && !maddeSec.value));
+    if (emniyet) { document.querySelector('input[name=renk][value=kirmizi]').checked = true; durusHayir.checked = true; }
+    durusEvet.disabled = emniyet;
+    if (renk() !== 'kirmizi') { durusHayir.checked = false; durusEvet.checked = false; }
+    durusAlani.classList.toggle('gizli', renk() !== 'kirmizi');
+    turAlani.classList.toggle('gizli', !(duruyor() && !maddeSec.value));
     sorumluDoldur();
     const ok = operatorKirmizi();
     sorumluAlani.classList.toggle('gizli', ok);
@@ -871,8 +898,7 @@ function etiketAcSayfasi(kod, q) {
   };
   const renkSec = (r) => { document.querySelector(`input[name=renk][value=${r}]`).checked = true; };
   renkSecimi.forEach((r) => r.querySelector('input').addEventListener('change', () => { kirmiziElle = renk() === 'kirmizi'; alanlariGuncelle(); }));
-  // Duran ekipman kırmızı etikettir: kutu hep görünür, işaretlenince renk Kırmızı olur (gizlenince duran ekipman bildirilemiyordu)
-  durus.addEventListener('change', () => { if (durus.checked) { renkSec('kirmizi'); kirmiziElle = true; } alanlariGuncelle(); });
+  [durusEvet, durusHayir].forEach((r) => r.addEventListener('change', alanlariGuncelle));
   maddeSec.addEventListener('change', () => {
     const m = liste.find((x) => x.kod === maddeSec.value);
     if (m && !(kirmiziElle && m.renk === 'beyaz')) renkSec(m.renk);
@@ -908,7 +934,7 @@ function etiketAcSayfasi(kod, q) {
 
   // Taslak: yenileme, dil ve kişi değişimi formu yeniden çizer
   const ad = `etiket:${kod}:${q.get('madde') || ''}`;
-  const sakla = () => taslak.yaz(ad, { renk: renk(), kirmiziElle, madde: maddeSec.value, aciklama: aciklama.value, durus: durus.checked, tur: turSec.value,
+  const sakla = () => taslak.yaz(ad, { renk: renk(), kirmiziElle, madde: maddeSec.value, aciklama: aciklama.value, durus: duruyor() ? 'hayir' : durusEvet.checked ? 'evet' : '', tur: turSec.value,
     sorumlu: sorumluSec.value, hedef: hedefTarih.value, cagrilan: cagrilanSec.value, foto: !!fotoBlob || !!foto.files[0] });
   const telefondaSakla = (govde) => {
     // Ağ yok: etiket kontrol gibi kuyruğa girer. Fotoğraf telefon deposuna sığmayabilir, saklanmaz (açıkça söylenir).
@@ -926,12 +952,17 @@ function etiketAcSayfasi(kod, q) {
   const gonderEtiket = async (yineDeAc = false) => {
     const k = kisiZorunlu();
     if (!k) return;
+    if (renk() === 'kirmizi' && !durusCevaplandi()) {
+      bildir(__('Ekipman çalışabiliyor mu? Evet ya da Hayır seç.'), 'hata');
+      durusEvet.focus();
+      return;
+    }
     gonder.disabled = true;
     benzerYeri.replaceChildren();
     await fotoIsi;
     const govde = {
       ekipman: kod, renk: renk(), madde: maddeSec.value || null, aciklama: aciklama.value, kisi: k.kod,
-      durus: durus.checked, tur: durus.checked && !maddeSec.value ? turSec.value || null : null, kontrol: q.get('kontrol') || null,
+      durus: duruyor(), tur: duruyor() && !maddeSec.value ? turSec.value || null : null, kontrol: q.get('kontrol') || null,
       ...(operatorKirmizi() ? (cagrilanSec.value ? { cagrilan: cagrilanSec.value } : {})
         : { ...(sorumluSec.value ? { sorumlu: sorumluSec.value } : {}), ...(hedefTarih.value ? { hedefTarih: hedefTarih.value } : {}) }),
     };
@@ -942,7 +973,7 @@ function etiketAcSayfasi(kod, q) {
       }
       taslak.sil(ad);
       bildir(__('Etiket açıldı.'));
-      location.hash = `#/etiket/${t.id}`;
+      location.hash = sonraki() ?? (toplam > 1 ? `#/e/${kod}` : `#/etiket/${t.id}`);
     } catch (err) {
       gonder.disabled = false;
       if (agHatasi(err)) {
@@ -953,7 +984,8 @@ function etiketAcSayfasi(kod, q) {
       if (err.kod === 'benzer') {
         benzerYeri.replaceChildren(el('div', { class: 'uyari-kutu', role: 'alert' }, el('p', {}, err.message),
           el('div', { class: 'dugmeler' }, el('a', { class: 'dugme', href: `#/etiket/${err.benzer.id}` }, __('Açık etikete git')),
-            el('button', { type: 'button', class: 'dugme', onclick: () => gonderEtiket(true) }, __('Yine de yeni etiket aç')))));
+            el('button', { type: 'button', class: 'dugme', onclick: () => gonderEtiket(true) }, __('Yine de yeni etiket aç')),
+            sonraki() ? el('a', { class: 'dugme', href: sonraki() }, __('Sıradaki soruna geç')) : null)));
         benzerYeri.scrollIntoView({ block: 'center' });
         return;
       }
@@ -964,23 +996,28 @@ function etiketAcSayfasi(kod, q) {
   const form = el('form', { class: 'form', oninput: sakla, onchange: sakla, onsubmit: (ev) => { ev.preventDefault(); gonderEtiket(); } },
   emniyetUyari,
   el('fieldset', { class: 'renkler' }, el('legend', {}, __('Etiket rengi')), ...renkSecimi),
+  durusAlani,
   el('div', { class: 'alan' }, el('label', { for: 'madde' }, __('Kontrol maddesi')), maddeSec),
   el('div', { class: 'alan' }, el('label', { for: 'aciklama' }, __('Açıklama')), aciklama),
   el('div', { class: 'alan' }, el('span', { class: 'etiket-yazi', id: 'foto-baslik' }, __('Fotoğraf (isteğe bağlı)')), fotoDugmeleri, foto, fotoSec, fotoHata, onizleme),
-  durusAlani, turAlani, sorumluAlani, hedefAlani, cagrilanAlani, benzerYeri, gonder);
+  turAlani, sorumluAlani, hedefAlani, cagrilanAlani, benzerYeri, gonder);
 
-  sayfa(geri(`#/e/${kod}`, e.kod), el('h1', {}, __('{0} için etiket', [e.kod])), el('p', { class: 'ipucu' }, __('Beyaz etiketi kendin giderip kapatırsın; kırmızı etiket bakım ekibinin iş listesine düşer, sorumlusunu ve hedef tarihini bakım belirler.')), form);
+  sayfa(geri(`#/e/${kod}`, e.kod), el('h1', {}, __('{0} için etiket', [e.kod])),
+    toplam > 1 ? el('p', { class: 'durum sari', role: 'status' }, __('Kontrol kaydedildi · sorun {0}/{1}', [adim, toplam])) : null,
+    el('p', { class: 'ipucu' }, __('Beyaz etiketi kendin giderip kapatırsın; kırmızı etiket bakım ekibinin iş listesine düşer, sorumlusunu ve hedef tarihini bakım belirler.')), form);
   const es = taslak.oku(ad);
   if (es) {
     kirmiziElle = es.kirmiziElle;
     maddeSec.value = es.madde;
     if (es.renk) renkSec(es.renk);
     aciklama.value = es.aciklama;
-    durus.checked = es.durus;
+    if (es.durus === 'hayir' || es.durus === true) durusHayir.checked = true;
+    else if (es.durus === 'evet') durusEvet.checked = true;
     turSec.value = es.tur;
     hedefTarih.value = es.hedef;
     cagrilanSec.value = es.cagrilan;
   }
+  if (!es && madde && q.get('kontrol')) aciklama.value = sorunMetni(madde.metin);
   alanlariGuncelle();
   if (es?.sorumlu) sorumluSec.value = es.sorumlu;
   if (sorumluSec.selectedIndex < 0) sorumluSec.value = '';
@@ -991,8 +1028,12 @@ function etiketAcSayfasi(kod, q) {
 async function etiketSayfasi(id) {
   const t = await api(`/v1/etiket/${encodeURIComponent(id)}`);
   const k = kisi();
-  const kapatabilir = t.durum === 'acik' && k && (t.renk === 'beyaz' || ['teknisyen', 'sef'].includes(k.rol));
+  // Sunucudaki kuralla aynı (kurallar.js yetkiliMi): atanmışsa yalnız sorumlu ya da şef kapatır
+  const kapatabilir = t.durum === 'acik' && k && (k.rol === 'sef' || (t.sorumlu ? k.kod === t.sorumlu
+    : t.renk === 'beyaz' ? k.rol === 'teknisyen' || (k.rol === 'operator' && k.kod === t.kisi) : k.rol === 'teknisyen'));
   const not = taslak.bagla(`kapat:${id}`, el('textarea', { rows: 2, maxlength: 300, required: true, 'aria-label': __('Yapılan işlem'), placeholder: __('Ne yaptın? Ör. hortum değiştirildi, test edildi') }));
+  // Enter etiketi kapatır, Shift+Enter yeni satır (17 Aralık 2026 kör testi)
+  not.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); not.form?.requestSubmit(); } });
   const kapatForm = t.durum === 'acik' ? el('form', { class: 'form kapat', onsubmit: async (ev) => {
     ev.preventDefault();
     const kk = kisiZorunlu();
@@ -1006,7 +1047,8 @@ async function etiketSayfasi(id) {
   } },
   el('h2', {}, __('Etiketi kapat')),
   kapatabilir ? [not, el('button', { type: 'submit', class: 'dugme birincil' }, __('Kapat'))]
-    : el('p', { class: 'soluk' }, t.renk === 'kirmizi' ? __('Kırmızı etiketi teknisyen ya da şef kapatır. Kişi seçimini değiştirerek deneyebilirsin.') : __('Kapatmak için kişi seç.'))) : null;
+    : el('p', { class: 'soluk' }, !k ? __('Kapatmak için kişi seç.') : t.sorumlu ? __('Bu etiketi sorumlusu ({0}) ya da şef kapatır.', [t.sorumluAd || t.sorumlu])
+      : t.renk === 'kirmizi' ? __('Kırmızı etiketi teknisyen ya da şef kapatır. Kişi seçimini değiştirerek deneyebilirsin.') : __('Beyaz etiketi açan kişi, bir teknisyen ya da şef kapatır.'))) : null;
 
   const atayabilir = t.durum === 'acik' && k && ['teknisyen', 'sef'].includes(k.rol);
   const ataSorumlu = el('select', { 'aria-label': __('Sorumlu') }, el('option', { value: '' }, __('Atanmadı')),
@@ -1024,7 +1066,9 @@ async function etiketSayfasi(id) {
   } },
   el('h2', {}, __('Sorumlu ve hedef')),
   t.cagrilanAd ? el('p', {}, __('Açan kişi sahada {0} adlı kişiyi çağırdı.', [t.cagrilanAd])) : null,
-  atayabilir ? [el('div', { class: 'satir-alanlar' }, ataSorumlu, ataHedef), el('button', { type: 'submit', class: 'dugme' }, __('Kaydet'))]
+  atayabilir ? [el('div', { class: 'satir-alanlar' }, ataSorumlu, ataHedef),
+    el('small', { class: 'soluk' }, __('Hedef tarih isteğe bağlı: değiştirmezsen ya da boşaltırsan kuralın verdiği tarih ({0}) kalır. Değişiklik ertelenme olarak kayda geçer.', [hedefGun(t.hedef) || '–'])),
+    el('button', { type: 'submit', class: 'dugme' }, __('Kaydet'))]
     : el('p', { class: 'soluk' }, __('Sorumluyu ve hedef tarihi teknisyen ya da şef değiştirir.'))) : null;
 
   sayfa(

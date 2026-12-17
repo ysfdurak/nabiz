@@ -20,14 +20,21 @@ const SIRA = { 3: 0, 1: 1, 2: 2 };
 /**
  * Kim ne yapabilir? Rol, Arıza Defteri'nin kişi listesinden gelir.
  *   kontrol ve etiket açma: herkes
- *   beyaz etiket kapatma: herkes (operatör kendisi giderir; TPM'in amacı)
- *   kırmızı etiket kapatma: teknisyen ve şef
+ *   etiket kapatma: şef her zaman; sorumlusu atanmışsa yalnız sorumlu (17 Aralık 2026 kör testi: başkasına atanmış işi
+ *     başka bir teknisyen kapatabiliyordu); atanmamışsa kırmızıyı teknisyen, beyazı açan operatör ya da teknisyen
  *   sorumlu atama ve hedef tarih değiştirme: teknisyen ve şef
+ *   arıza duruşunu bitirme: teknisyen ve şef (ayar, küçük duruş gibi diğer duruşları ekipmanı yeniden çalıştıran operatör de bitirir)
  */
 export function yetkiliMi(kisi, eylem, etiket = null) {
   if (!kisi) return false;
   if (eylem === 'kontrol' || eylem === 'etiket_ac') return ['operator', 'teknisyen', 'sef'].includes(kisi.rol);
-  if (eylem === 'etiket_kapat') return etiket?.renk === 'beyaz' ? ['operator', 'teknisyen', 'sef'].includes(kisi.rol) : ['teknisyen', 'sef'].includes(kisi.rol);
+  if (eylem === 'etiket_kapat') {
+    if (kisi.rol === 'sef') return true;
+    if (etiket?.sorumlu) return kisi.kod === etiket.sorumlu;
+    if (etiket?.renk === 'beyaz') return kisi.rol === 'teknisyen' || (kisi.rol === 'operator' && kisi.kod === etiket.kisi);
+    return kisi.rol === 'teknisyen';
+  }
+  if (eylem === 'durus_bitir') return etiket?.kayip === 'ariza' ? ['teknisyen', 'sef'].includes(kisi.rol) : ['operator', 'teknisyen', 'sef'].includes(kisi.rol);
   if (eylem === 'etiket_ata') return ['teknisyen', 'sef'].includes(kisi.rol);
   return false;
 }
