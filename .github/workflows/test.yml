@@ -57,6 +57,7 @@ jobs:
             DAKIKALIK_ISTEK=1000 IP_GUNLUK_ALAN=1000 DEMO_AZAMI_ALAN=1000 npm start > ekran.log 2>&1 &
           for i in $(seq 1 60); do curl -fs http://localhost:8082/healthz && break; sleep 1; done
           python3 tests/ekran/ekran_testleri.py --adres http://localhost:8082/ --ayar tests/ekran/ekran.json
+          python3 tests/ekran/kayma_testi.py http://localhost:8082/   # açılışta düzen kayması (yavaş ağ, telefon ve bilgisayar)
       - name: Hata olursa servis kayıtları
         if: failure()
         run: tail -n 40 sunucu.log ekran.log ../ariza.log ../analiz.log || true

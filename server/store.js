@@ -98,6 +98,12 @@ export function openStore(dosya) {
     CREATE INDEX IF NOT EXISTS asama_iz_etiket ON asama_iz (etiket);`);
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS etiket_istemci ON etiket (kum, istemci_id) WHERE istemci_id IS NOT NULL');
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS kontrol_istemci ON kontrol (kum, istemci_id) WHERE istemci_id IS NOT NULL');
+  // Ekipman kartının "duruyor mu, etiketsiz sorun var mı" soruları (gece yük testi, 17 Aralık 2026): küçük kısmi dizinler
+  db.exec(`CREATE INDEX IF NOT EXISTS kontrol_sorunlu ON kontrol (kum, ekipman, baslangic) WHERE nok_sayisi > 0;
+    CREATE INDEX IF NOT EXISTS etiket_madde ON etiket (kum, ekipman, olusturma) WHERE madde IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS etiket_duran ON etiket (kum, ekipman) WHERE durum = 'acik' AND durus = 1;
+    CREATE INDEX IF NOT EXISTS durus_suren ON durus (kum, ekipman) WHERE bitis IS NULL;
+    CREATE INDEX IF NOT EXISTS durus_ekipman ON durus (kum, ekipman, baslangic);`);
   db.prepare("INSERT OR IGNORE INTO kum (id, olusturma, son) VALUES ('ana', 0, 0)").run();
 
   function islem(fn) {
@@ -135,7 +141,8 @@ export function openStore(dosya) {
       return id;
     },
     kumVar: (id) => !!db.prepare('SELECT 1 FROM kum WHERE id = ?').get(id),
-    kumDokun: (id, zaman) => db.prepare('UPDATE kum SET son = ? WHERE id = ?').run(zaman, id),
+    /** Son kullanım dakikada bir yazılır: her istekte diske yazmak yük altında işlemcinin %12-33'üydü (alan 72 saat yaşar). */
+    kumDokun: (id, zaman) => db.prepare('UPDATE kum SET son = ? WHERE id = ? AND son < ?').run(zaman, id, zaman - 60_000),
     kumSayisi: () => db.prepare("SELECT COUNT(*) AS n FROM kum WHERE id != 'ana'").get().n,
     /** Son kullanımı sınırdan eski ziyaretçi alanlarını, içindeki her şeyle siler. */
     kumTemizle: (sinir) => Number(db.prepare("DELETE FROM kum WHERE id != 'ana' AND son < ?").run(sinir).changes),
@@ -164,8 +171,11 @@ export function openStore(dosya) {
     /** Ekipman listesi için hafif sürüm: sonuç maddeleri (JSON) okunmaz, ayrıştırılmaz. */
     kontrolOzetleri: (kum, bas) => db.prepare('SELECT id, ekipman, kisi, gun, vardiya, baslangic, bitis, nok_sayisi FROM kontrol WHERE kum = ? AND baslangic >= ? ORDER BY baslangic DESC LIMIT 5000')
       .all(kum, bas).map((s) => ({ id: s.id, ekipman: s.ekipman, kisi: s.kisi, gun: s.gun, vardiya: s.vardiya, baslangic: s.baslangic, bitis: s.bitis, nokSayisi: s.nok_sayisi })),
-    /** Sorunlu kontroller (nok'lu): etiketi açılmamış sorunları bulmak için. */
-    sorunluKontroller: (kum, bas) => db.prepare('SELECT * FROM kontrol WHERE kum = ? AND baslangic >= ? AND nok_sayisi > 0 ORDER BY baslangic DESC LIMIT 2000').all(kum, bas).map(kontrolNesnesi),
+    /** Sorunlu (nok'lu) kontrolü olan ekipmanlar; ilk: o ekipmandaki ilk sorunlu kontrolün başlangıcı (öncesi sonucu değiştirmez). */
+    sorunluEkipmanlar: (kum, bas, ekipman = null) => db.prepare(`SELECT ekipman, MIN(baslangic) AS ilk FROM kontrol WHERE kum = ? AND baslangic >= ? AND nok_sayisi > 0${ekipman ? ' AND ekipman = ?' : ''} GROUP BY ekipman`)
+      .all(...[kum, bas, ekipman].filter((x) => x != null)),
+    /** Bir ekipmanın kontrolleri, sonuç maddeleri ayrıştırılmadan (sonucMetni: JSON metni). */
+    kontrollerHam: (kum, ekipman, bas) => db.prepare('SELECT id, kisi, gun, vardiya, bitis, nok_sayisi AS nokSayisi, sonuc AS sonucMetni FROM kontrol WHERE kum = ? AND ekipman = ? AND baslangic >= ? ORDER BY baslangic DESC LIMIT 5000').all(kum, ekipman, bas),
     /** Alandaki ilk kontrolün günü: uyumun paydası bundan önceki günleri saymaz. */
     ilkKontrolGunu: (kum) => db.prepare('SELECT MIN(gun) AS gun FROM kontrol WHERE kum = ?').get(kum)?.gun ?? null,
     kontrolBul: (kum, id) => kontrolNesnesi(db.prepare('SELECT * FROM kontrol WHERE kum = ? AND id = ?').get(kum, id)),
@@ -189,6 +199,14 @@ export function openStore(dosya) {
       if (durum === 'acik' && oncelikBugun) { sira = 'CASE WHEN hedef < ? THEN hedef ELSE \'9999\' END, '; d.push(oncelikBugun); }
       return db.prepare(`SELECT ${ETIKET_SUTUNLARI} FROM etiket WHERE ${k.join(' AND ')} ORDER BY ${sira}olusturma DESC LIMIT ${Math.min(2000, Math.max(1, limit))}`).all(...d).map(etiketNesnesi);
     },
+    /** Açık etiketlerin sayım için gereken alanları (erteleme alt sorguları ve nesne kurma yok). */
+    acikOzet: (kum) => db.prepare("SELECT ekipman, renk, durus, hedef FROM etiket WHERE kum = ? AND durum = 'acik'").all(kum),
+    /** Bir ekipmanın açık etiketlerinde aynı sorunu aramak için. */
+    acikAciklamalar: (kum, ekipman) => db.prepare("SELECT id, madde, aciklama, olusturma FROM etiket WHERE kum = ? AND ekipman = ? AND durum = 'acik' ORDER BY olusturma DESC").all(kum, ekipman),
+    /** Bir ekipmanın kontrol maddesine bağlı etiketleri: açıklar ve bas'tan beri açılanlar. */
+    maddeEtiketleri: (kum, ekipman, bas) => db.prepare("SELECT madde, kontrol, durum, olusturma, kapanis FROM etiket WHERE kum = ? AND ekipman = ? AND madde IS NOT NULL AND (durum = 'acik' OR olusturma >= ?)").all(kum, ekipman, bas),
+    /** "Çalışamıyor" işaretli açık etiketi olan ekipman kodları. */
+    etiketleDuranlar: (kum) => db.prepare("SELECT DISTINCT ekipman FROM etiket WHERE kum = ? AND durum = 'acik' AND durus = 1").all(kum).map((x) => x.ekipman),
     /** Yalnız açık etiket kapanır; döner: değişen satır sayısı (0 = zaten kapalı ya da yok). */
     /** Kapatır. asama: 'onay' (açan onaylayacak) ya da 'kapali'. */
     etiketKapat: (kum, id, { kapatan, kapanis, not, asama = 'kapali' }) => islem(() => {
@@ -267,6 +285,11 @@ export function openStore(dosya) {
       if (bas != null) { k.push('baslangic >= ?'); d.push(bas); }
       return db.prepare(`SELECT * FROM durus WHERE ${k.join(' AND ')} ORDER BY baslangic DESC LIMIT ${Math.min(1000, Math.max(1, limit))}`).all(...d);
     },
+    /** Süren duruş kaydı olan ekipman kodları. */
+    kayitlaDuranlar: (kum) => db.prepare('SELECT DISTINCT ekipman FROM durus WHERE kum = ? AND bitis IS NULL').all(kum).map((x) => x.ekipman),
+    /** Verilen aralıkla çakışan en yeni duruş (bitis null: hâlâ sürüyor). */
+    cakisanDurus: (kum, ekipman, baslangic, bitis) => db.prepare('SELECT * FROM durus WHERE kum = ? AND ekipman = ? AND baslangic < ? AND (bitis IS NULL OR bitis > ?) ORDER BY baslangic DESC LIMIT 1')
+      .get(kum, ekipman, bitis ?? Number.MAX_SAFE_INTEGER, baslangic) ?? null,
     /** Yalnız devam eden duruş bitirilir; döner: değişen satır sayısı. */
     durusBitir: (kum, id, bitis, bitiren = null) => Number(db.prepare('UPDATE durus SET bitis = ?, bitiren = ? WHERE kum = ? AND id = ? AND bitis IS NULL').run(bitis, bitiren, kum, id).changes),
     durusBaglanti: (kum, id, arizaId) => db.prepare('UPDATE durus SET ariza_id = ? WHERE kum = ? AND id = ?').run(arizaId, kum, id),
