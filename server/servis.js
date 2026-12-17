@@ -148,16 +148,28 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
     kisi: d.kisi, kisiAd: kisiBul(d.kisi)?.ad ?? d.kisi, baslangic: isoTr(d.baslangic), bitis: isoTr(d.bitis),
     sureDk: d.bitis ? Math.round((d.bitis - d.baslangic) / 60_000) : null, aciklama: d.aciklama, arizaId: d.ariza_id,
   });
-  /** Kontrolde işaretlenip etiketi açılmamış sorunlar: Map(ekipman → liste). Dizinli iki sorgu; aday yoksa gerisi okunmaz. */
+  /**
+   * Sonucu değiştirebilecek kontroller, eskiden yeniye; yalnız bunların maddeleri ayrıştırılır. Sorunsuz kontrol her maddeyi
+   * "tamam" sayar: art arda gelenlerden, emniyet sorununu kapatabilen (teknisyen, şef) ve kapatamayan için sonuncular yeter.
+   */
+  function belirleyiciKontroller(ham) {
+    const l = [];
+    let yetkili = null, diger = null;
+    const bosalt = () => { l.push(...[yetkili, diger].filter(Boolean).sort((a, b) => a.bitis - b.bitis)); yetkili = diger = null; };
+    for (const k of ham.sort((a, b) => a.bitis - b.bitis)) {
+      if (k.nokSayisi) { bosalt(); l.push(k); } else if (['teknisyen', 'sef'].includes(kisiBul(k.kisi)?.rol)) yetkili = k;
+      else diger = k;
+    }
+    bosalt();
+    return l.map(({ sonucMetni, ...k }) => ({ ...k, sonuc: JSON.parse(sonucMetni) }));
+  }
+  /** Kontrolde işaretlenip etiketi açılmamış sorunlar: Map(ekipman → liste). Yalnız sorunlu kontrolü olan ekipman okunur. */
   function etiketsizler(kum, yalniz = null) {
     const an = simdi();
     const bas = an - EMNIYET_IZLEME_GUN * 86400e3;
     const sonuc = new Map();
-    const kodlar = new Set(store.sorunluKontroller(kum, bas).map((k) => k.ekipman).filter((k) => !yalniz || k === yalniz));
-    if (!kodlar.size) return sonuc;
-    const etiketler = [...store.etiketler(kum, { durum: 'acik', limit: 2000 }), ...store.etiketler(kum, { durum: 'kapali', bas, limit: 2000 })];
-    for (const kod of kodlar) {
-      const l = etiketsizSorunlar({ kontroller: store.kontroller(kum, { ekipman: kod, bas }), etiketler: etiketler.filter((e) => e.ekipman === kod), liste: listeBul(ekipmanBul(kod)?.tip), kisiBul, simdi: an });
+    for (const { ekipman: kod, ilk } of store.sorunluEkipmanlar(kum, bas, yalniz)) {
+      const l = etiketsizSorunlar({ kontroller: belirleyiciKontroller(store.kontrollerHam(kum, kod, ilk)), etiketler: store.maddeEtiketleri(kum, kod, bas), liste: listeBul(ekipmanBul(kod)?.tip), kisiBul, simdi: an });
       if (l.length) sonuc.set(kod, l.map(({ bitis, kisi, ...x }) => ({ ...x, kisiAd: kisiBul(kisi)?.ad ?? kisi, zaman: isoTr(bitis) })));
     }
     return sonuc;
@@ -169,8 +181,8 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
   function duranlar(kum, etiketsiz = etiketsizler(kum)) {
     const m = new Map();
     const ekle = (kod, neden) => m.set(kod, [...new Set([...(m.get(kod) || []), neden])]);
-    for (const e of store.etiketler(kum, { durum: 'acik', limit: 2000 })) if (e.durus) ekle(e.ekipman, 'etiket');
-    for (const d of store.duruslar(kum, { acik: true, limit: 1000 })) ekle(d.ekipman, 'durus');
+    for (const kod of store.etiketleDuranlar(kum)) ekle(kod, 'etiket');
+    for (const kod of store.kayitlaDuranlar(kum)) ekle(kod, 'durus');
     for (const [kod, l] of etiketsiz) if (l.some((x) => x.emniyet)) ekle(kod, 'emniyet');
     return m;
   }
@@ -207,7 +219,7 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
       const v = vardiyaBul(an);
       // Yalnız bu vardiyanın kontrolü yapıldı mı bakılır: sonuç maddeleri gerekmez (her istekte yüzlerce JSON ayrıştırması)
       const kontroller = store.kontrolOzetleri(kum, anMs(v.gun));
-      const acik = store.etiketler(kum, { durum: 'acik', limit: 2000 });
+      const acik = store.acikOzet(kum);
       const etiketsiz = etiketsizler(kum);
       const duran = duranlar(kum, etiketsiz);
       return {
@@ -219,7 +231,7 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
             ...e,
             calisiyor: ana().tipler[e.tip]?.vardiyalar.includes(v.no) ?? true,
             kontrol: k ? { id: k.id, saat: isoTr(k.bitis).slice(11, 16), nokSayisi: k.nokSayisi, kisiAd: kisiBul(k.kisi)?.ad } : null,
-            acikEtiket: { kirmizi: et.filter((x) => x.renk === 'kirmizi').length, beyaz: et.filter((x) => x.renk === 'beyaz').length, durus: et.some((x) => x.durus), geciken: et.filter((x) => geciktiMi(x, v.gun)).length },
+            acikEtiket: { kirmizi: et.filter((x) => x.renk === 'kirmizi').length, beyaz: et.filter((x) => x.renk === 'beyaz').length, durus: et.some((x) => x.durus), geciken: et.filter((x) => geciktiMi({ ...x, durum: 'acik' }, v.gun)).length },
             duruyor: duran.get(e.kod) ?? null,
             etiketsiz: etiketsiz.get(e.kod) ?? [],
           };
@@ -232,6 +244,7 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
       const e = ekipmanZorunlu(kod);
       const an = simdi();
       const kontroller = store.kontroller(kum, { ekipman: kod, bas: an - 7 * 86400e3, limit: 30 });
+      const etiketsiz = etiketsizler(kum, kod);
       let arizalar = null;
       if (ariza.acik) {
         try {
@@ -244,8 +257,8 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
       return {
         ekipman: e,
         kontrolListesi: listeBul(e.tip),
-        duruyor: duranlar(kum).get(kod) ?? null,
-        etiketsiz: etiketsizler(kum, kod).get(kod) ?? [],
+        duruyor: duranlar(kum, etiketsiz).get(kod) ?? null,
+        etiketsiz: etiketsiz.get(kod) ?? [],
         buVardiya: kontrolGorunumu(buVardiyaKontrolu(kontroller, kod, an)),
         sonKontroller: kontroller.slice(0, 5).map(kontrolGorunumu),
         acikEtiketler: store.etiketler(kum, { ekipman: kod, durum: 'acik' }).map(etiketGorunumu),
@@ -275,12 +288,12 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
         return { madde: m.kod, durum: s.durum };
       });
       hak(kum, 'kontrol');
-      const yanit = (id, tekrar = false) => ({
+      const yanit = (id, tekrar = false, etiketsiz = etiketsizler(kum, e.kod)) => ({
         kontrol: kontrolGorunumu(store.kontrolBul(kum, id)), tekrar,
         sorunlu: sonuc.filter((s) => s.durum === 'nok').map((s) => liste.find((m) => m.kod === s.madde)),
         // "Vardiyaya hazır" demeden önce: ekipman başka bir nedenle duruyor mu, açık etiketi ya da eski kontrolden etiketsiz sorunu var mı?
-        duruyor: duranlar(kum).get(e.kod) ?? null,
-        etiketsiz: (etiketsizler(kum, e.kod).get(e.kod) ?? []).filter((x) => x.kontrol !== id),
+        duruyor: duranlar(kum, etiketsiz).get(e.kod) ?? null,
+        etiketsiz: (etiketsiz.get(e.kod) ?? []).filter((x) => x.kontrol !== id),
         acikEtiketler: store.etiketler(kum, { ekipman: e.kod, durum: 'acik' }).map(etiketGorunumu),
       });
       if (istemciId) {
@@ -360,7 +373,7 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
       // Aynı sorun için ikinci etiket çoğu zaman yanlışlıktır (iş listesi iki kez sayar): önce açık olan gösterilir, yine de açılabilir.
       if (g.yineDeAc !== true) {
         const sade = (t) => t.toLocaleLowerCase('tr').replace(/\s+/g, ' ').trim();
-        const benzer = store.etiketler(kum, { ekipman: e.kod, durum: 'acik' }).find((x) => (madde ? x.madde === madde.kod : sade(x.aciklama) === sade(aciklama)));
+        const benzer = store.acikAciklamalar(kum, e.kod).find((x) => (madde ? x.madde === madde.kod : sade(x.aciklama) === sade(aciklama)));
         if (benzer) throw new KuralHatasi(__('Bu sorun için zaten açık bir etiket var: "{0}".', [benzer.aciklama]), { durum: 409, kod: 'benzer', ek: { benzer: { id: benzer.id, aciklama: benzer.aciklama, olusturma: isoTr(benzer.olusturma) } } });
       }
       hak(kum, 'etiket');
@@ -481,7 +494,7 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
       }
       const bitis = devam ? null : baslangic + sure * 60_000;
       // Ekipman aynı dakikada iki kez duramaz: iki kişi aynı arızayı girince süre iki kez sayılıyordu.
-      const cakisan = store.duruslar(kum, { ekipman: e.kod, limit: 1000 }).find((d) => d.baslangic < (bitis ?? Infinity) && (d.bitis ?? Infinity) > baslangic);
+      const cakisan = store.cakisanDurus(kum, e.kod, baslangic, bitis);
       if (cakisan) {
         throw new KuralHatasi(__('{0} için bu saatlerde kayıtlı bir duruş var ({1} – {2}). Aynı duruşsa yeniden girme; değilse başlangıç saatini düzelt.', [e.kod, isoTr(cakisan.baslangic).slice(5, 16).replace('T', ' '), cakisan.bitis ? isoTr(cakisan.bitis).slice(11, 16) : __('sürüyor')]), { durum: 409, kod: 'cakisiyor', ek: { durus: cakisan.id } });
       }
