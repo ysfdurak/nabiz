@@ -501,3 +501,47 @@ test('aşamalar (17 Aralık 2026): üstlen → beklet (neden) → devam → çö
     assert.equal(wk.govde.asama, 'kapali');
   } finally { await kapat(); }
 });
+
+test('tanımlar (17 Aralık 2026): kontrol listesini şef değiştirir; kaldırılan madde pasif kalır; Excel CSV içe/dışa', async () => {
+  const { tarayici, kapat } = await kur();
+  try {
+    const a = tarayici();
+    const b0 = await a('/v1/baslangic');
+    const fl = b0.govde.kontrolListeleri.forklift;
+    const yeni = [...fl.filter((m) => m.kod !== 'ikaz'), { metin: 'Ayna ve kamera temiz', renk: 'beyaz' }];
+    assert.equal((await a('/v1/tanimlar/kontrol', { json: { kisi: 'K-O01', tip: 'forklift', liste: yeni } })).durum, 403, 'operatör değiştiremez');
+    assert.equal((await a('/v1/tanimlar/kontrol', { json: { kisi: 'K-AKOC', tip: 'forklift', liste: [{ metin: 'x', renk: 'beyaz' }] } })).durum, 400, 'kısa metin');
+    assert.equal((await a('/v1/tanimlar/kontrol', { json: { kisi: 'K-AKOC', tip: 'forklift', liste: [{ metin: 'Lastik sağlam', renk: 'beyaz', tur: 'RT-HID' }] } })).durum, 400, 'başka tipin türü');
+    const k = await a('/v1/tanimlar/kontrol', { json: { kisi: 'K-AKOC', tip: 'forklift', liste: yeni } });
+    assert.equal(k.durum, 200);
+    const l = k.govde.kontrolListeleri.forklift;
+    assert.ok(l.find((m) => m.kod === 'ikaz')?.pasif, 'kaldırılan madde pasif kalır');
+    assert.ok(l.find((m) => m.metin === 'Ayna ve kamera temiz')?.kod, 'yeni maddeye kod üretilir');
+    const b1 = await a('/v1/baslangic');
+    assert.ok(!b1.govde.kontrolListeleri.forklift.some((m) => m.kod === 'ikaz'), 'kontrolde pasif madde sorulmaz');
+    assert.ok(b1.govde.kontrolListeleri.forklift.some((m) => m.metin === 'Ayna ve kamera temiz'));
+    // başka ziyaretçinin listesi değişmez
+    const b = tarayici();
+    assert.ok((await b('/v1/baslangic')).govde.kontrolListeleri.forklift.some((m) => m.kod === 'ikaz'));
+    // emniyet maddesi kırmızıya zorlanır
+    const em = await a('/v1/tanimlar/kontrol', { json: { kisi: 'K-AKOC', tip: 'strec', liste: [{ metin: 'Kapak kilidi çalışıyor', renk: 'beyaz', emniyet: true }] } });
+    assert.equal(em.govde.kontrolListeleri.strec.find((m) => m.metin === 'Kapak kilidi çalışıyor').renk, 'kirmizi');
+    // CSV: Türkçe başlık, ";" ayraç; hatalı satır hiçbir şey yazmaz
+    const csv = '\uFEFFTip;Kod;Madde;Renk;Emniyet;Arıza türü;Durum\r\nForklift;fren;Fren tutuyor;kırmızı;evet;FL-FRN;aktif\r\nforklift;;"Çatal ""uçları"" sağlam";beyaz;hayır;;aktif\r\n';
+    const dene = await a('/v1/tanimlar/kontrol/ice', { json: { kisi: 'K-AKOC', csv, dene: true } });
+    assert.equal(dene.durum, 200);
+    assert.deepEqual(dene.govde.ozet.find((x) => x.tip === 'forklift').aktif, 2);
+    const kotu = await a('/v1/tanimlar/kontrol/ice', { json: { kisi: 'K-AKOC', csv: csv + 'uçak;x;Kanat sağlam;beyaz;;;\r\n' } });
+    assert.equal(kotu.durum, 400);
+    assert.match(kotu.govde.hata, /4\. satır/);
+    const ice = await a('/v1/tanimlar/kontrol/ice', { json: { kisi: 'K-AKOC', csv } });
+    assert.equal(ice.durum, 200);
+    assert.equal(ice.govde.kontrolListeleri.forklift.filter((m) => !m.pasif).length, 2);
+    assert.ok(ice.govde.kontrolListeleri.forklift.find((m) => m.metin === 'Çatal "uçları" sağlam'));
+    const disa = await a('/v1/disa/kontrol-listeleri.csv');
+    assert.equal(disa.durum, 200);
+    // varsayılana dönüş
+    const v = await a('/v1/tanimlar/kontrol/varsayilan', { json: { kisi: 'K-AKOC', tip: 'forklift' } });
+    assert.ok(v.govde.kontrolListeleri.forklift.some((m) => m.kod === 'ikaz' && !m.pasif));
+  } finally { await kapat(); }
+});
