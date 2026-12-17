@@ -101,6 +101,12 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
     if (!e) throw new KuralHatasi(__('Ekipman bulunamadı.'), { durum: 404, kod: 'yok' });
     return e;
   }
+  /** Yeni kontrol, etiket ya da duruş: pasif ekipmanda açılmaz (okuma ve kapatma açık kalır). */
+  function aktifEkipman(kod) {
+    const e = ekipmanZorunlu(kod);
+    if (e.pasif) throw new KuralHatasi(__('Bu ekipman pasife alınmış: yeni kontrol, etiket ya da duruş açılmaz.'), { kod: 'pasif' });
+    return e;
+  }
   function tanimHataMetni(hatalar) {
     const A = { metin: __('madde metni 3–160 karakter olmalı'), kod: __('kod yalnız küçük harf, rakam ve _ (2–20 karakter)'), kod_tekrar: __('aynı kod iki kez kullanılmış'),
       renk: __('renk "kırmızı" ya da "beyaz" olmalı'), tur: __('arıza türü bu ekipman tipine ait değil'), sayi: __('listede 1 ile 15 arasında aktif madde olmalı'), liste: __('liste gerekli') };
@@ -109,6 +115,7 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
   function kisiZorunlu(kod, eylem, etiket) {
     const k = typeof kod === 'string' ? kisiBul(kod) : null;
     if (!k) throw new KuralHatasi(__('Kişi seçilmeli (kişi kodu tanınmıyor).'));
+    if (k.pasif) throw new KuralHatasi(__('Bu kişi pasife alınmış; başka bir kişi seç.'), { durum: 403, kod: 'pasif' });
     if (!yetkiliMi(k, eylem, etiket)) {
       const mesaj = {
         etiket_kapat: etiket?.sorumlu ? __('Bu etiketi yalnız sorumlusu ({0}) ya da şef kapatabilir.', [kisiBul(etiket.sorumlu)?.ad ?? etiket.sorumlu])
@@ -124,6 +131,7 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
   function sorumluDogrula(kod, renk) {
     const k = typeof kod === 'string' ? kisiBul(kod) : null;
     if (!k) throw new KuralHatasi(__('Sorumlu kişi tanınmıyor.'));
+    if (k.pasif) throw new KuralHatasi(__('Bu kişi pasife alınmış; başka bir sorumlu seç.'), { kod: 'pasif' });
     if (!sorumluOlabilirMi(k, renk)) throw new KuralHatasi(renk === 'kirmizi' ? __('Kırmızı etiketin sorumlusu bir teknisyen olmalı.') : __('Beyaz etiketin sorumlusu bir operatör ya da teknisyen olmalı.'));
     return k;
   }
@@ -231,9 +239,10 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
         simdi: isoTr(simdi()),
         vardiya: vardiyaBul(simdi()),
         ekipmanlar: a.ekipmanlar,
-        kisiler: a.kisiler.map(({ kod, ad, rol, vardiya }) => ({ kod, ad, rol, vardiya })),
+        // pasif (Arıza Defteri Tanımlar): eski kayıtta adı görünür, yeni işlemde seçilmez
+        kisiler: a.kisiler.map(({ kod, ad, rol, vardiya, pasif }) => ({ kod, ad, rol, vardiya, ...(pasif ? { pasif: true } : {}) })),
         tipler: a.tipler,
-        arizaTurleri: a.arizaTurleri.map(({ kod, tip, ad, kayip }) => ({ kod, tip, ad, kayip })),
+        arizaTurleri: a.arizaTurleri.map(({ kod, tip, ad, kayip, pasif }) => ({ kod, tip, ad, kayip, ...(pasif ? { pasif: true } : {}) })),
         kontrolListeleri: Object.fromEntries(Object.entries(tumListeler(kum)).map(([t, l]) => [t, l.filter((m) => !m.pasif)])),
         renkler: RENKLER,
         baglantilar: { arizaDefteri: ariza.acik, arizaYazma: ariza.yazabilir, analiz: analiz.acik },
@@ -252,7 +261,8 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
       const duran = duranlar(kum, etiketsiz);
       return {
         vardiya: v,
-        ekipmanlar: ana().ekipmanlar.map((e) => {
+        // Pasif ekipman listede yok; açık etiketi kalmışsa kapatılabilsin diye görünür
+        ekipmanlar: ana().ekipmanlar.filter((e) => !e.pasif || acik.some((x) => x.ekipman === e.kod)).map((e) => {
           const k = buVardiyaKontrolu(kontroller, e.kod, an);
           const et = acik.filter((x) => x.ekipman === e.kod);
           return {
@@ -304,9 +314,11 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
      * Geriye en çok 12 saat kabul edilir: bir vardiyadan uzun bekleyen kontrol o vardiyanın kanıtı olmaktan çıkar.
      */
     kontrolKaydet(kum, g = {}) {
-      const e = ekipmanZorunlu(g.ekipman);
+      const e = aktifEkipman(g.ekipman);
       const kisi = kisiZorunlu(g.kisi, 'kontrol');
       const liste = listeAktif(kum, e.tip);
+      // Arıza Defteri'nde yeni eklenen tipin listesi henüz yok: boş kontrol "her şey yolunda" sayılmasın
+      if (!liste.length) throw new KuralHatasi(__('Bu ekipman tipi için kontrol listesi tanımlı değil. Şef, Özet → Tanımlar\'dan ekler.'), { kod: 'liste_yok' });
       const istemciId = g.istemciId == null ? null : String(g.istemciId);
       if (istemciId != null && !/^[A-Za-z0-9-]{8,64}$/.test(istemciId)) throw new KuralHatasi(__('İstemci kimliği geçersiz.'));
       if (!Array.isArray(g.sonuc) || g.sonuc.length !== liste.length) throw new KuralHatasi(__('Listedeki her madde bir kez işaretlenmeli.'));
@@ -349,7 +361,7 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
      * Hedef verilmezse kurala göre konur (kurallar.js → HEDEF_GUN); beyazın sorumlusu verilmezse açan kişidir.
      */
     etiketAc(kum, g = {}) {
-      const e = ekipmanZorunlu(g.ekipman);
+      const e = aktifEkipman(g.ekipman);
       const kisi = kisiZorunlu(g.kisi, 'etiket_ac');
       if (!RENKLER[g.renk]) throw new KuralHatasi(__('Etiket rengi kırmızı ya da beyaz olmalı.'));
       const aciklama = metin(g.aciklama, __('Açıklama'), { zorunlu: true });
@@ -512,8 +524,8 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
         ozel: Object.keys(ozel),
         tipler: a.tipler,
         ekipmanlar: a.ekipmanlar,
-        arizaTurleri: a.arizaTurleri.map(({ kod, tip, ad, kayip }) => ({ kod, tip, ad, kayip })),
-        kisiler: a.kisiler.map(({ kod, ad, rol, vardiya }) => ({ kod, ad, rol, vardiya })),
+        arizaTurleri: a.arizaTurleri.map(({ kod, tip, ad, kayip, pasif }) => ({ kod, tip, ad, kayip, ...(pasif ? { pasif: true } : {}) })),
+        kisiler: a.kisiler.map(({ kod, ad, rol, vardiya, pasif }) => ({ kod, ad, rol, vardiya, ...(pasif ? { pasif: true } : {}) })),
         anaVeriKaynagi: ariza.acik ? 'ariza' : 'gomulu',
       };
     },
@@ -640,10 +652,11 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
      * Arıza Defteri'ne gerçek kayıt olarak gider (giden kutusu); planlı bakım buradan girilmez.
      */
     durusKaydet(kum, g = {}) {
-      const e = ekipmanZorunlu(g.ekipman);
+      const e = aktifEkipman(g.ekipman);
       const kisi = kisiZorunlu(g.kisi, 'kontrol');
       const t = ana().arizaTurleri.find((x) => x.kod === g.tur && x.tip === e.tip);
       if (!t) throw new KuralHatasi(__('Duruş türü bu ekipman tipine ait değil.'));
+      if (t.pasif) throw new KuralHatasi(__('Bu duruş türü pasife alınmış.'), { kod: 'pasif' });
       const devam = g.devam === true;
       // Bir ekipman aynı anda bir kez durur: süren kayıt varken ikincisi aynı süreyi iki kez sayar.
       const suren = devam ? store.duruslar(kum, { ekipman: e.kod, acik: true, limit: 1 })[0] : null;
