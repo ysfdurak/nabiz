@@ -715,7 +715,7 @@
     {
      "ad": "etiket kapat",
      "agirlik": 3,
-     "js": "async () => { const g = async (y, b) => { const r = await fetch(y, b === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b)}); if (!r.ok) throw new Error(y + ' ' + r.status); return r.json(); }; const sec = d => d[window.__r(d.length)]; const t = await g('/v1/baslangic'); const op = () => sec(t.kisiler.filter(k => k.rol === 'operator')).kod; const tek = () => sec(t.kisiler.filter(k => k.rol === 'teknisyen')).kod; const e = sec((await g('/v1/etiket?durum=acik')).etiketler); await g('/v1/etiket/' + e.id + '/kapat', {kisi: tek(), not: 'Onarıldı'}); return e.ekipman; }"
+     "js": "async () => { const g = async (y, b) => { const r = await fetch(y, b === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b)}); if (!r.ok) throw new Error(y + ' ' + r.status); return r.json(); }; const sec = d => d[window.__r(d.length)]; const t = await g('/v1/baslangic'); const op = () => sec(t.kisiler.filter(k => k.rol === 'operator')).kod; const tek = () => sec(t.kisiler.filter(k => k.rol === 'teknisyen')).kod; const e = sec((await g('/v1/etiket?durum=acik')).etiketler); await g('/v1/etiket/' + e.id + '/kapat', {kisi: e.sorumlu || (e.renk === 'beyaz' ? e.kisi : tek()), not: 'Onarıldı'}); return e.ekipman; }"
     },
     {
      "ad": "hedef ertele",
