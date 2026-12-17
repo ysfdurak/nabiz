@@ -464,3 +464,40 @@ test('kör test (17 Aralık 2026): atanmış etiketi başka teknisyen kapatamaz;
     assert.equal((await a(`/v1/durus/${d2.govde.id}/bitir`, { json: { kisi: 'K-O01', not: 'ayar bitti' } })).durum, 200, 'ayar duruşunu operatör bitirir');
   } finally { await kapat(); }
 });
+
+test('aşamalar (17 Aralık 2026): üstlen → beklet (neden) → devam → çözüldü → açan onaylar ya da reddeder; süreler ayrı', async () => {
+  const { tarayici, kapat } = await kur();
+  try {
+    const a = tarayici();
+    await a('/v1/baslangic');
+    const e = await a('/v1/etiket', { json: { yineDeAc: true, ekipman: 'RT-03', renk: 'kirmizi', madde: 'hidrolik', aciklama: 'yağ', kisi: 'K-O01', durus: true } });
+    assert.equal(e.durum, 201);
+    assert.equal(e.govde.asama, 'acik');
+    const as = (g) => a(`/v1/etiket/${e.govde.id}/asama`, { json: g });
+    assert.equal((await as({ kisi: 'K-O01', eylem: 'basla' })).durum, 403, 'operatör kırmızıyı üstlenemez');
+    const b = await as({ kisi: 'K-SAYDIN', eylem: 'basla' });
+    assert.equal(b.durum, 200);
+    assert.deepEqual([b.govde.asama, b.govde.sorumlu], ['mudahale', 'K-SAYDIN'], 'teknisyen tek dokunuşla üstlenir');
+    assert.equal((await as({ kisi: 'K-MKAYA', eylem: 'beklet', neden: 'parca' })).durum, 403, 'başkası bekletemez');
+    assert.equal((await as({ kisi: 'K-SAYDIN', eylem: 'beklet' })).durum, 400, 'neden zorunlu');
+    assert.equal((await as({ kisi: 'K-SAYDIN', eylem: 'beklet', neden: 'diger' })).durum, 400, '"diğer"de not zorunlu');
+    assert.equal((await as({ kisi: 'K-SAYDIN', eylem: 'beklet', neden: 'parca', not: 'conta yok' })).govde.asama, 'beklemede');
+    assert.equal((await as({ kisi: 'K-SAYDIN', eylem: 'devam' })).govde.asama, 'mudahale');
+    const k = await a(`/v1/etiket/${e.govde.id}/kapat`, { json: { kisi: 'K-SAYDIN', not: 'conta değişti' } });
+    assert.deepEqual([k.govde.durum, k.govde.asama], ['kapali', 'onay'], 'başkası kapatınca açanın onayına gider');
+    assert.equal((await as({ kisi: 'K-SAYDIN', eylem: 'onayla' })).durum, 403, 'onarımı yapan kendi işini onaylamaz');
+    assert.equal((await as({ kisi: 'K-O01', eylem: 'reddet' })).durum, 400, 'ret nedeni zorunlu');
+    const r = await as({ kisi: 'K-O01', eylem: 'reddet', neden: 'hâlâ yağ damlıyor' });
+    assert.deepEqual([r.govde.durum, r.govde.asama, r.govde.ret], ['acik', 'mudahale', 1], 'ret etiketi müdahaleye döndürür');
+    assert.equal(r.govde.gonderimler.filter((g) => g.hedef === 'ariza_bildir').length, 2, 'duran ekipmanın arızası yeniden bildirilir');
+    await a(`/v1/etiket/${e.govde.id}/kapat`, { json: { kisi: 'K-SAYDIN', not: 'hortum da değişti' } });
+    const o = await as({ kisi: 'K-O01', eylem: 'onayla' });
+    assert.deepEqual([o.govde.durum, o.govde.asama], ['kapali', 'kapali']);
+    assert.ok(o.govde.sureler.beklemeDk >= 0 && o.govde.sureler.isDk >= 0 && 'parca' in o.govde.sureler.beklemedeNeden, 'süreler ve bekleme nedeni');
+    assert.equal(o.govde.sureler.ret, 1);
+    // açan operatör kendi beyazını kapatınca onay gerekmez
+    const w = await a('/v1/etiket', { json: { yineDeAc: true, ekipman: 'FL-01', renk: 'beyaz', aciklama: 'soket', kisi: 'K-O01' } });
+    const wk = await a(`/v1/etiket/${w.govde.id}/kapat`, { json: { kisi: 'K-O01', not: 'sıktım' } });
+    assert.equal(wk.govde.asama, 'kapali');
+  } finally { await kapat(); }
+});

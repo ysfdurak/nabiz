@@ -57,6 +57,7 @@ main:has(> .yukleniyor) { min-height: 100vh; }
 .rozet.yesil { background: var(--yesil-acik); color: var(--yesil); }
 .rozet.sari { background: var(--sari-acik); color: var(--sari); }
 .rozet.turuncu { background: var(--turuncu-acik); color: var(--turuncu); }
+.rozet.mavi { background: var(--mavi-acik); color: var(--mavi); }
 .rozet.kirmizi { background: var(--kirmizi-acik); color: var(--kirmizi); }
 .rozet.kirmizi.koyu { background: var(--kirmizi); color: #fff; }
 .rozet.beyaz { background: var(--kart); color: var(--yazi); border: 1px solid var(--soluk); }

@@ -317,12 +317,13 @@ export function createApp({ config, store, ana, ariza, analiz, log = () => {}, s
     if (path === '/v1/guvenilirlik' && !yazma) return json(res, 200, await servis.guvenilirlik());
     m = /^\/v1\/a3\/([A-Z]{2}-[A-Z]{3})$/.exec(path);
     if (m && !yazma) return json(res, 200, await servis.a3(m[1], q));
-    m = /^\/v1\/etiket\/([^/]+)(\/kapat|\/ata|\/foto)?$/.exec(path);
+    m = /^\/v1\/etiket\/([^/]+)(\/kapat|\/ata|\/asama|\/foto)?$/.exec(path);
     if (m) {
       const [, id, alt] = m;
       if (!alt && !yazma) return json(res, 200, servis.etiketDetay(kum, id));
       if (alt === '/kapat' && yazma) return json(res, 200, servis.etiketKapat(kum, id, await govde()));
       if (alt === '/ata' && yazma) return json(res, 200, servis.etiketAta(kum, id, await govde()));
+      if (alt === '/asama' && yazma) return json(res, 200, servis.etiketAsama(kum, id, await govde()));
       if (alt === '/foto' && yazma) {
         if (!/^image\/jpeg$/i.test(String(req.headers['content-type'] || ''))) throw new KuralHatasi(__('Fotoğraf image/jpeg olarak gönderilmeli.'), { durum: 415 });
         if (aktor) store.izEkle(simdi(), aktor.kod, null, path, id);
