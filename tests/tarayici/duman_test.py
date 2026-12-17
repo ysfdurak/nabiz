@@ -253,10 +253,9 @@ with sync_playwright() as p:
         s.locator(".madde").nth(i).get_by_role("button", name="OK").click()
     s.locator(".madde").nth(1).get_by_role("button", name="Problem").click()
     s.get_by_role("button", name="Save").click()
-    s.wait_for_selector("text=Check saved, problem found")
-    s.get_by_text("Open red tag").click()
     s.wait_for_selector("#aciklama")
     s.fill("#aciklama", "Yağ izi")
+    s.locator("fieldset.durus-soru label", has_text="Yes").click()
     etiketi_ac(s, "Open the tag", "Open a new tag anyway")
     s.wait_for_selector("text=Owner and target")
     # Kişi adları Arıza Defteri'nden gelir: izin listesine sunucudaki ana veriden eklenir
