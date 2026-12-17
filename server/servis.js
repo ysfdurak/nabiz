@@ -2,7 +2,7 @@
 // Her işlem bir "kum" (alan) içinde çalışır: 'ana' ya da ziyaretçinin kendi alanı (store.js).
 import './i18n.js';
 import { KONTROL_LISTELERI, listeBul } from '../src/cekirdek/kontrol-listeleri.js';
-import { EMNIYET_IZLEME_GUN, RENKLER, buVardiyaKontrolu, etiketsizSorunlar, geciktiMi, hizliKontrolMu, kontrolUyumu, sorumluOlabilirMi, varsayilanHedef, vardiyaBul, yetkiliMi } from '../src/cekirdek/kurallar.js';
+import { ASAMALAR, BEKLEME_NEDENLERI, EMNIYET_IZLEME_GUN, RENKLER, asamaSureleri, buVardiyaKontrolu, etiketsizSorunlar, geciktiMi, hizliKontrolMu, kontrolUyumu, sorumluOlabilirMi, varsayilanHedef, vardiyaBul, yetkiliMi } from '../src/cekirdek/kurallar.js';
 import { anMs, gecerliGun, gunEkle, gunFarki, isoTr, istanbulGunu } from '../src/cekirdek/zaman.js';
 import { DUNYA_SINIFI, DURUS_KAYIPLARI, durusEkle, oeeRaporu } from '../src/cekirdek/oee.js';
 import { a3Taslagi } from '../src/cekirdek/a3.js';
@@ -384,7 +384,9 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
       const kisi = kisiZorunlu(g.kisi, 'etiket_kapat', etiket);
       const not = metin(g.not, __('Yapılan işlem'), { zorunlu: true });
       const an = simdi();
-      if (!store.etiketKapat(kum, id, { kapatan: kisi.kod, kapanis: an, not })) throw new KuralHatasi(__('Etiket zaten kapalı.'), { durum: 409, kod: 'kapali' });
+      // Açanın kendisi ya da şef kapatırsa iş biter; başkası kapattıysa açan kişi "sorun gitti mi" diye onaylar (kör test)
+      const asama = kisi.kod === etiket.kisi || kisi.rol === 'sef' ? 'kapali' : 'onay';
+      if (!store.etiketKapat(kum, id, { kapatan: kisi.kod, kapanis: an, not, asama })) throw new KuralHatasi(__('Etiket zaten kapalı.'), { durum: 409, kod: 'kapali' });
       const gidenler = store.gidenler(kum, id);
       if (gidenler.some((x) => x.hedef === 'ariza_bildir')) {
         // Arıza Defteri kapatırken çözen kişi kodu ister; operatör kapattıysa da kendi kodu gider.
@@ -407,6 +409,64 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
       return this.etiketDetay(kum, id);
     },
 
+    /**
+     * Aşama değişikliği. eylem: basla (atanmamışsa üstlenir), beklet (neden zorunlu), devam, onayla, reddet (neden zorunlu).
+     * Müdahaleyi sorumlu ya da şef yönetir; onayı ve reddi açan kişi ya da şef verir.
+     */
+    etiketAsama(kum, id, g = {}) {
+      if (!kimlikBicimi(id, 'E')) throw new KuralHatasi(__('Etiket kimliği geçersiz.'));
+      const etiket = store.etiketBul(kum, id);
+      if (!etiket) throw new KuralHatasi(__('Etiket bulunamadı.'), { durum: 404, kod: 'yok' });
+      const kisi = typeof g.kisi === 'string' ? kisiBul(g.kisi) : null;
+      if (!kisi) throw new KuralHatasi(__('Kişi seçilmeli (kişi kodu tanınmıyor).'));
+      const an = simdi();
+      const yetki = (kosul, mesaj) => { if (!kosul) throw new KuralHatasi(mesaj, { durum: 403, kod: 'yetki' }); };
+      const asamaHatasi = () => new KuralHatasi(__('Etiket bu işlem için uygun aşamada değil (şu an: {0}).', [etiket.asama]), { durum: 409, kod: 'asama' });
+      const yonetir = kisi.rol === 'sef' || (etiket.sorumlu && kisi.kod === etiket.sorumlu);
+      const neden = typeof g.neden === 'string' ? g.neden : null;
+      switch (g.eylem) {
+        case 'basla': {
+          if (etiket.durum !== 'acik' || !['acik', 'atandi', 'beklemede'].includes(etiket.asama)) throw asamaHatasi();
+          // Sorumlusuz etiketi uygun kişi tek dokunuşla üstlenir (M70: listeden adını bulup Kaydet'e basmak gerekiyordu)
+          const ustlen = !etiket.sorumlu && kisi.rol !== 'sef' && sorumluOlabilirMi(kisi, etiket.renk);
+          yetki(yonetir || ustlen, __('Müdahaleye sorumlu, şef ya da etiketi üstlenebilecek biri başlar.'));
+          if (!store.etiketAsama(kum, id, { yeni: 'mudahale', kisi: kisi.kod, zaman: an, eskiler: ['acik', 'atandi', 'beklemede'], ...(ustlen ? { sorumlu: kisi.kod } : {}) })) throw asamaHatasi();
+          break;
+        }
+        case 'beklet': {
+          if (etiket.durum !== 'acik' || etiket.asama !== 'mudahale') throw asamaHatasi();
+          yetki(yonetir, __('İşi sorumlusu ya da şef bekletir.'));
+          if (!BEKLEME_NEDENLERI.includes(neden)) throw new KuralHatasi(__('Bekleme nedeni seçilmeli.'));
+          const not = metin(g.not, __('Not'), { zorunlu: neden === 'diger' });
+          if (!store.etiketAsama(kum, id, { yeni: 'beklemede', kisi: kisi.kod, zaman: an, neden, not, eskiler: ['mudahale'] })) throw asamaHatasi();
+          break;
+        }
+        case 'devam': {
+          if (etiket.durum !== 'acik' || etiket.asama !== 'beklemede') throw asamaHatasi();
+          yetki(yonetir, __('İşi sorumlusu ya da şef sürdürür.'));
+          if (!store.etiketAsama(kum, id, { yeni: 'mudahale', kisi: kisi.kod, zaman: an, eskiler: ['beklemede'] })) throw asamaHatasi();
+          break;
+        }
+        case 'onayla': {
+          if (etiket.asama !== 'onay') throw asamaHatasi();
+          yetki(kisi.rol === 'sef' || kisi.kod === etiket.kisi, __('Çözümü etiketi açan kişi ya da şef onaylar.'));
+          if (!store.etiketAsama(kum, id, { yeni: 'kapali', kisi: kisi.kod, zaman: an, eskiler: ['onay'] })) throw asamaHatasi();
+          break;
+        }
+        case 'reddet': {
+          if (etiket.asama !== 'onay') throw asamaHatasi();
+          yetki(kisi.rol === 'sef' || kisi.kod === etiket.kisi, __('Çözümü etiketi açan kişi ya da şef reddeder.'));
+          const gerekce = metin(g.neden, __('Neden'), { zorunlu: true });
+          if (!store.etiketReddet(kum, id, { kisi: kisi.kod, zaman: an, neden: gerekce })) throw asamaHatasi();
+          // Ekipmanı durduran arıza gitmediyse Arıza Defteri'ne yeniden arıza olarak düşer (eski kayıt onarımda kapanmıştı)
+          if (etiket.durus) kuyruk(kum, id, 'ariza_bildir', { ekipman: etiket.ekipman, tur: etiket.tur, bildiren: kisi.kod, aciklama: __('Nabız etiketi {0}: çözüm reddedildi: {1}', [id, gerekce]).slice(0, 300), baslangic: isoTr(an) });
+          break;
+        }
+        default: throw new KuralHatasi(__('Bilinmeyen işlem.'));
+      }
+      return this.etiketDetay(kum, id);
+    },
+
     etiketDetay(kum, id) {
       if (!kimlikBicimi(id, 'E')) throw new KuralHatasi(__('Etiket kimliği geçersiz.'));
       const e = store.etiketBul(kum, id);
@@ -414,6 +474,8 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
       return {
         ...etiketGorunumu(e),
         hedefIzi: store.hedefIzi(kum, id).map((x) => ({ zaman: isoTr(x.zaman), kisiAd: kisiBul(x.kisi)?.ad ?? x.kisi, eski: x.eski, yeni: x.yeni })),
+        asamaIzi: store.asamaIzi(kum, id).map((x) => ({ zaman: isoTr(x.zaman), kisiAd: kisiBul(x.kisi)?.ad ?? x.kisi, eski: x.eski, yeni: x.yeni, neden: x.neden, not: x.notu })),
+        sureler: asamaSureleri(e, store.asamaIzi(kum, id), simdi()),
         etiketsiz: e.durum === 'acik' ? etiketsizler(kum, e.ekipman).get(e.ekipman) ?? [] : [],
         gonderimler: store.gidenler(kum, id).map((x) => ({ hedef: x.hedef, durum: x.durum, deneme: x.deneme, hata: x.son_hata, govde: x.govde, sonuc: x.sonuc, zaman: isoTr(x.guncelleme) })),
       };
@@ -572,10 +634,21 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
 
     /** Dışa aktarma (Excel'de açılan CSV): etiketler (en çok 200, ekrandaki süzgeçle) ve OEE (ekipman başına). */
     disaEtiketler(kum, q = {}) {
+      const liste = this.etiketler(kum, q).etiketler;
+      // Aşama süreleri (17 Aralık 2026): bekleme, iş ve beklemede süreleri tek sorguyla
+      const izler = new Map();
+      for (const x of store.asamaIzleri(kum, liste.map((e) => e.id))) { if (!izler.has(x.etiket)) izler.set(x.etiket, []); izler.get(x.etiket).push(x); }
+      const an = simdi();
+      const ASAMA = { acik: __('Açık'), atandi: __('Atandı'), mudahale: __('Müdahalede'), beklemede: __('Beklemede'), onay: __('Onay bekliyor'), kapali: __('Kapalı') };
       return {
-        basliklar: [__('Etiket no'), __('Ekipman kodu'), __('Ekipman'), __('Renk'), __('Durum'), __('Açıklama'), __('Kontrol maddesi'), __('Açan'), __('Açılış'), __('Sorumlu'), __('Hedef'), __('Gecikti'), __('Gecikme (gün)'), __('Duruş'), __('Kapatan'), __('Kapanış'), __('Kapatma notu'), __('Arıza Defteri kaydı'), __('İlk hedef'), __('Erteleme')],
-        satirlar: this.etiketler(kum, q).etiketler.map((e) => [e.id, e.ekipman, __d(e.ekipmanAd), __d(e.renkAd), e.durum === 'acik' ? __('Açık') : __('Kapalı'), __d(e.aciklama), e.maddeMetni && __d(e.maddeMetni), e.kisiAd,
-          e.olusturma?.slice(0, 16).replace('T', ' '), e.sorumluAd, e.hedef, evetHayir(e.gecikti), e.gecikmeGun, evetHayir(e.durus), e.kapatanAd, e.kapanis?.slice(0, 16).replace('T', ' '), e.kapatmaNotu && __d(e.kapatmaNotu), e.arizaId, e.ilkHedef, e.erteleme]),
+        basliklar: [__('Etiket no'), __('Ekipman kodu'), __('Ekipman'), __('Renk'), __('Durum'), __('Açıklama'), __('Kontrol maddesi'), __('Açan'), __('Açılış'), __('Sorumlu'), __('Hedef'), __('Gecikti'), __('Gecikme (gün)'), __('Duruş'), __('Kapatan'), __('Kapanış'), __('Kapatma notu'), __('Arıza Defteri kaydı'), __('İlk hedef'), __('Erteleme'),
+          __('Aşama'), __('Bekleme (dk)'), __('İş süresi (dk)'), __('Beklemede (dk)'), __('Reddedilme')],
+        satirlar: liste.map((e) => {
+          const sr = asamaSureleri({ ...e, olusturma: Date.parse(e.olusturma), kapanis: e.kapanis ? Date.parse(e.kapanis) : null }, izler.get(e.id) ?? [], an);
+          return [e.id, e.ekipman, __d(e.ekipmanAd), __d(e.renkAd), e.durum === 'acik' ? __('Açık') : __('Kapalı'), __d(e.aciklama), e.maddeMetni && __d(e.maddeMetni), e.kisiAd,
+            e.olusturma?.slice(0, 16).replace('T', ' '), e.sorumluAd, e.hedef, evetHayir(e.gecikti), e.gecikmeGun, evetHayir(e.durus), e.kapatanAd, e.kapanis?.slice(0, 16).replace('T', ' '), e.kapatmaNotu && __d(e.kapatmaNotu), e.arizaId, e.ilkHedef, e.erteleme,
+            ASAMA[e.asama] ?? e.asama, sr.beklemeDk, sr.isDk, sr.beklemedeDk, e.ret];
+        }),
       };
     },
     async disaOee(kum, q = {}) {

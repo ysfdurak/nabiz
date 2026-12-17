@@ -127,3 +127,43 @@ export function etiketsizSorunlar({ kontroller, etiketler, liste, kisiBul, simdi
 }
 
 export const vardiyaSirasi = (a, b) => SIRA[a] - SIRA[b];
+
+/**
+ * Etiketin aşamaları (17 Aralık 2026 kör testi: yalnız açık/kapalı vardı; ne kadar beklendiği, işin ne kadar sürdüğü
+ * görünmüyordu). Kapanış "onay" aşamasıdır: açan kişi sorunun gerçekten gittiğini onaylar ya da çözümü reddeder.
+ * Açanın kendisi ya da şef kapatırsa onay gerekmez.
+ */
+export const ASAMALAR = ['acik', 'atandi', 'mudahale', 'beklemede', 'onay', 'kapali'];
+/** Beklemenin nedeni zorunlu: "en çok neyi bekledik" raporu buradan çıkar. "Diğer"de not zorunlu. */
+export const BEKLEME_NEDENLERI = ['parca', 'dis_servis', 'ekipman_bos', 'onay', 'diger'];
+
+/**
+ * Aşama izinden süreler (dakika). bekleme: açılıştan ilk müdahaleye (hiç başlanmadıysa kapanışa ya da şimdiye);
+ * is: müdahalede geçen süre (beklemede geçen hariç); beklemede: neden başına toplam; onay: çözülmeden onaya.
+ */
+export function asamaSureleri(etiket, iz, simdi) {
+  const ms = (x) => (typeof x === 'string' ? Date.parse(x) : x);
+  const sure = { beklemeDk: null, isDk: 0, beklemedeDk: 0, beklemedeNeden: {}, onayDk: null, ret: etiket.ret ?? 0 };
+  let ilkMudahale = null, onceki = null, oncekiZaman = ms(etiket.olusturma), oncekiNeden = null, cozulme = null;
+  const kapat = (bitis) => {
+    const dk = Math.max(0, (bitis - oncekiZaman) / 60_000);
+    if (onceki === 'mudahale') sure.isDk += dk;
+    if (onceki === 'beklemede') { sure.beklemedeDk += dk; const n = oncekiNeden || 'diger'; sure.beklemedeNeden[n] = (sure.beklemedeNeden[n] ?? 0) + dk; }
+  };
+  for (const x of iz) {
+    const z = ms(x.zaman);
+    kapat(z);
+    if (x.yeni === 'mudahale' && ilkMudahale == null) ilkMudahale = z;
+    if (x.yeni === 'onay' || (x.yeni === 'kapali' && x.eski !== 'onay')) cozulme = z;
+    if (x.eski === 'onay' && x.yeni === 'kapali' && cozulme != null) sure.onayDk = Math.round((z - cozulme) / 60_000);
+    onceki = x.yeni; oncekiZaman = z; oncekiNeden = x.neden ?? null;
+  }
+  if (!['onay', 'kapali'].includes(onceki)) kapat(simdi);
+  const bas = ms(etiket.olusturma);
+  const ilk = ilkMudahale ?? (cozulme ?? (etiket.durum === 'kapali' ? ms(etiket.kapanis) : simdi));
+  sure.beklemeDk = Math.round(Math.max(0, ilk - bas) / 60_000);
+  sure.isDk = Math.round(sure.isDk);
+  sure.beklemedeDk = Math.round(sure.beklemedeDk);
+  for (const k of Object.keys(sure.beklemedeNeden)) sure.beklemedeNeden[k] = Math.round(sure.beklemedeNeden[k]);
+  return sure;
+}

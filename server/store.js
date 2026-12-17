@@ -16,7 +16,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { randomBytes } from 'node:crypto';
 
 const kimlik = (onek) => `${onek}-${randomBytes(6).toString('hex')}`;
-const ETIKET_SUTUNLARI = 'id, kum, ekipman, renk, madde, tur, aciklama, kisi, olusturma, durus, durum, kapatan, kapanis, kapatma_notu, foto, sorumlu, hedef, ariza_id, kontrol, cagrilan, '
+const ETIKET_SUTUNLARI = 'id, kum, ekipman, renk, madde, tur, aciklama, kisi, olusturma, durus, durum, kapatan, kapanis, kapatma_notu, foto, sorumlu, hedef, ariza_id, kontrol, cagrilan, asama, ret, '
   + '(SELECT COUNT(*) FROM hedef_iz h WHERE h.etiket = etiket.id AND h.yeni > h.eski) AS erteleme, (SELECT h.eski FROM hedef_iz h WHERE h.etiket = etiket.id ORDER BY h.id LIMIT 1) AS ilk_hedef';
 
 const etiketNesnesi = (s) => s && ({
@@ -24,6 +24,9 @@ const etiketNesnesi = (s) => s && ({
   olusturma: s.olusturma, durus: !!s.durus, durum: s.durum, kapatan: s.kapatan, kapanis: s.kapanis, kapatmaNotu: s.kapatma_notu,
   foto: !!s.foto, sorumlu: s.sorumlu, hedef: s.hedef, arizaId: s.ariza_id, kontrol: s.kontrol, cagrilan: s.cagrilan ?? null,
   erteleme: s.erteleme, ilkHedef: s.ilk_hedef ?? null,
+  // Aşama (17 Aralık 2026 kör testi): açık/kapalı yetmiyordu; ne kadar beklendiği ve işin ne kadar sürdüğü görünmüyordu.
+  // Eski kayıtta boştur: kapalıysa "kapali", sorumlusu varsa "atandi", yoksa "acik" sayılır.
+  asama: s.asama ?? (s.durum === 'kapali' ? 'kapali' : s.sorumlu ? 'atandi' : 'acik'), ret: s.ret ?? 0,
 });
 const kontrolNesnesi = (s) => s && ({
   id: s.id, ekipman: s.ekipman, kisi: s.kisi, gun: s.gun, vardiya: s.vardiya, baslangic: s.baslangic, bitis: s.bitis,
@@ -86,6 +89,13 @@ export function openStore(dosya) {
   if (!db.prepare('PRAGMA table_info(etiket)').all().some((c) => c.name === 'istemci_id')) db.exec('ALTER TABLE etiket ADD COLUMN istemci_id TEXT');
   // Duruşu kimin bitirdiği (17 Aralık 2026 kör testi: teknisyenin açtığı duruşu operatör bitirebiliyordu, iz yoktu).
   if (!db.prepare('PRAGMA table_info(durus)').all().some((c) => c.name === 'bitiren')) db.exec('ALTER TABLE durus ADD COLUMN bitiren TEXT');
+  // Aşama ve iz (17 Aralık 2026): acik → atandi → mudahale ⇄ beklemede → (kapanınca) onay → kapali; ret: çözüm kaç kez reddedildi.
+  if (!db.prepare('PRAGMA table_info(etiket)').all().some((c) => c.name === 'asama')) db.exec('ALTER TABLE etiket ADD COLUMN asama TEXT');
+  if (!db.prepare('PRAGMA table_info(etiket)').all().some((c) => c.name === 'ret')) db.exec('ALTER TABLE etiket ADD COLUMN ret INTEGER NOT NULL DEFAULT 0');
+  db.exec(`CREATE TABLE IF NOT EXISTS asama_iz (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, etiket TEXT NOT NULL REFERENCES etiket(id) ON DELETE CASCADE,
+    zaman INTEGER NOT NULL, kisi TEXT NOT NULL, eski TEXT, yeni TEXT NOT NULL, neden TEXT, notu TEXT);
+    CREATE INDEX IF NOT EXISTS asama_iz_etiket ON asama_iz (etiket);`);
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS etiket_istemci ON etiket (kum, istemci_id) WHERE istemci_id IS NOT NULL');
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS kontrol_istemci ON kontrol (kum, istemci_id) WHERE istemci_id IS NOT NULL');
   db.prepare("INSERT OR IGNORE INTO kum (id, olusturma, son) VALUES ('ana', 0, 0)").run();
@@ -180,9 +190,38 @@ export function openStore(dosya) {
       return db.prepare(`SELECT ${ETIKET_SUTUNLARI} FROM etiket WHERE ${k.join(' AND ')} ORDER BY ${sira}olusturma DESC LIMIT ${Math.min(2000, Math.max(1, limit))}`).all(...d).map(etiketNesnesi);
     },
     /** Yalnız açık etiket kapanır; döner: değişen satır sayısı (0 = zaten kapalı ya da yok). */
-    etiketKapat: (kum, id, { kapatan, kapanis, not }) => Number(db.prepare(
-      "UPDATE etiket SET durum = 'kapali', kapatan = ?, kapanis = ?, kapatma_notu = ? WHERE kum = ? AND id = ? AND durum = 'acik'",
-    ).run(kapatan, kapanis, not, kum, id).changes),
+    /** Kapatır. asama: 'onay' (açan onaylayacak) ya da 'kapali'. */
+    etiketKapat: (kum, id, { kapatan, kapanis, not, asama = 'kapali' }) => islem(() => {
+      const e = db.prepare("SELECT asama, durum, sorumlu FROM etiket WHERE kum = ? AND id = ? AND durum = 'acik'").get(kum, id);
+      if (!e) return 0;
+      db.prepare("UPDATE etiket SET durum = 'kapali', kapatan = ?, kapanis = ?, kapatma_notu = ?, asama = ? WHERE kum = ? AND id = ?").run(kapatan, kapanis, not, asama, kum, id);
+      db.prepare('INSERT INTO asama_iz (etiket, zaman, kisi, eski, yeni, notu) VALUES (?, ?, ?, ?, ?, ?)').run(id, kapanis, kapatan, e.asama ?? (e.sorumlu ? 'atandi' : 'acik'), asama, not);
+      return 1;
+    }),
+    /** Açık etiketin aşamasını değiştirir (kapatma ve yeniden açma hariç). eski verilirse yalnız o aşamadaysa değişir. */
+    etiketAsama: (kum, id, { yeni, kisi, zaman, neden = null, not = null, eskiler, sorumlu }) => islem(() => {
+      const e = db.prepare('SELECT asama, durum, sorumlu FROM etiket WHERE kum = ? AND id = ?').get(kum, id);
+      if (!e) return 0;
+      const eski = e.asama ?? (e.durum === 'kapali' ? 'kapali' : e.sorumlu ? 'atandi' : 'acik');
+      if (eskiler && !eskiler.includes(eski)) return 0;
+      if (sorumlu !== undefined) db.prepare('UPDATE etiket SET sorumlu = ? WHERE kum = ? AND id = ?').run(sorumlu, kum, id);
+      db.prepare('UPDATE etiket SET asama = ? WHERE kum = ? AND id = ?').run(yeni, kum, id);
+      db.prepare('INSERT INTO asama_iz (etiket, zaman, kisi, eski, yeni, neden, notu) VALUES (?, ?, ?, ?, ?, ?, ?)').run(id, zaman, kisi, eski, yeni, neden, not);
+      return 1;
+    }),
+    /** Onay bekleyen çözüm reddedildi: etiket yeniden açılır, müdahaleye döner. */
+    etiketReddet: (kum, id, { kisi, zaman, neden }) => islem(() => {
+      const n = db.prepare("UPDATE etiket SET durum = 'acik', asama = 'mudahale', kapatan = NULL, kapanis = NULL, kapatma_notu = NULL, ret = ret + 1 WHERE kum = ? AND id = ? AND durum = 'kapali' AND asama = 'onay'").run(kum, id).changes;
+      if (n) db.prepare("INSERT INTO asama_iz (etiket, zaman, kisi, eski, yeni, neden) VALUES (?, ?, ?, 'onay', 'mudahale', ?)").run(id, zaman, kisi, neden);
+      return Number(n);
+    }),
+    asamaIzi: (kum, id) => db.prepare('SELECT a.zaman, a.kisi, a.eski, a.yeni, a.neden, a.notu FROM asama_iz a JOIN etiket e ON e.id = a.etiket WHERE e.kum = ? AND a.etiket = ? ORDER BY a.id').all(kum, id),
+    /** Çok etiketin aşama izi tek sorguda (liste ve CSV süreleri için). */
+    asamaIzleri: (kum, idler) => {
+      if (!idler.length) return [];
+      const yer = idler.map(() => '?').join(',');
+      return db.prepare(`SELECT a.etiket, a.zaman, a.eski, a.yeni, a.neden FROM asama_iz a WHERE a.etiket IN (${yer}) ORDER BY a.id`).all(...idler);
+    },
     etiketBaglanti(kum, id, { arizaId }) {
       db.prepare('UPDATE etiket SET ariza_id = ? WHERE kum = ? AND id = ?').run(arizaId, kum, id);
     },
@@ -191,6 +230,12 @@ export function openStore(dosya) {
       const onceki = db.prepare("SELECT hedef FROM etiket WHERE kum = ? AND id = ? AND durum = 'acik'").get(kum, id);
       if (!onceki) return 0;
       db.prepare('UPDATE etiket SET sorumlu = ?, hedef = ? WHERE kum = ? AND id = ?').run(sorumlu, hedef, kum, id);
+      // Sorumlu atanınca "Açık" → "Atandı"; sorumlu kaldırılınca geri (müdahaledeki iş aşamasını korur)
+      const a = db.prepare('SELECT asama, sorumlu FROM etiket WHERE kum = ? AND id = ?').get(kum, id);
+      const simdiki = a.asama ?? (a.sorumlu ? 'atandi' : 'acik');
+      const yeni = sorumlu && simdiki === 'acik' ? 'atandi' : !sorumlu && simdiki === 'atandi' ? 'acik' : simdiki;
+      if (yeni !== (a.asama ?? null)) db.prepare('UPDATE etiket SET asama = ? WHERE kum = ? AND id = ?').run(yeni, kum, id);
+      if (yeni !== simdiki) db.prepare('INSERT INTO asama_iz (etiket, zaman, kisi, eski, yeni) VALUES (?, ?, ?, ?, ?)').run(id, zaman, kisi, simdiki, yeni);
       if (onceki.hedef !== hedef) db.prepare('INSERT INTO hedef_iz (etiket, zaman, kisi, eski, yeni) VALUES (?, ?, ?, ?, ?)').run(id, zaman, kisi, onceki.hedef, hedef);
       return 1;
     }),

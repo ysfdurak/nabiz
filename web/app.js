@@ -406,13 +406,19 @@ async function kartSayfasi(kod) {
   );
 }
 
+/** Etiket aşamaları (17 Aralık 2026 kör testi): renk ve rozet; sunucudaki kurallar.js ASAMALAR ile aynı sıra. */
+const ASAMA_AD = { acik: __('Açık'), atandi: __('Atandı'), mudahale: __('Müdahalede'), beklemede: __('Beklemede'), onay: __('Onay bekliyor'), kapali: __('Kapalı') };
+const ASAMA_RENK = { acik: 'turuncu', atandi: 'turuncu', mudahale: 'mavi', beklemede: 'sari', onay: 'mavi', kapali: 'yesil' };
+const NEDEN_AD = { parca: __('Parça'), dis_servis: __('Dış servis'), ekipman_bos: __('Ekipmanın boşalması'), onay: __('Yetkili onayı'), diger: __('Diğer') };
+const asamaRozeti = (t) => rozet(ASAMA_RENK[t.asama] || 'gri', ASAMA_AD[t.asama] || t.asama);
+
 function etiketListesi(liste) {
   return el('ul', { class: 'liste' }, ...liste.map((t) => el('li', {},
     el('a', { class: 'satir', href: `#/etiket/${t.id}` },
       el('span', { class: 'satir-ana' }, rozet(t.renk, t.renk === 'kirmizi' ? __('Kırmızı') : __('Beyaz')), ' ', el('strong', {}, t.ekipman), ' ', t.aciklama),
       el('span', { class: 'satir-yan soluk' },
         t.durum === 'acik' ? `${gunSaat(t.olusturma)} · ${t.sorumluAd ? __('Sorumlu: {0}', [t.sorumluAd]) : t.renk === 'kirmizi' ? __('Sorumlu yok') : t.kisiAd}` : __('Kapandı {0} · {1}', [gunSaat(t.kapanis), t.kapatanAd]),
-        ' ', hedefRozeti(t), ' ', ertelemeRozeti(t), t.emniyet ? [' ', rozet(t.durum === 'acik' ? 'kirmizi koyu' : 'gri', __('Emniyet'))] : null,
+        ' ', t.asama && !['acik', 'kapali'].includes(t.asama) ? [asamaRozeti(t), ' '] : null, hedefRozeti(t), ' ', ertelemeRozeti(t), t.ret ? [' ', rozet('kirmizi', __('{0} kez reddedildi', [t.ret]))] : null, t.emniyet ? [' ', rozet(t.durum === 'acik' ? 'kirmizi koyu' : 'gri', __('Emniyet'))] : null,
         // Kapanan etiket ekipmanı durdurmaz: "Duruyor" yalnız açık etikette
         t.durus && t.durum === 'acik' ? [' ', rozet('kirmizi koyu', __('Duruyor'))] : null)))));
 }
@@ -1046,9 +1052,48 @@ async function etiketSayfasi(id) {
     } catch (err) { bildir(err.message, 'hata'); }
   } },
   el('h2', {}, __('Etiketi kapat')),
-  kapatabilir ? [not, el('button', { type: 'submit', class: 'dugme birincil' }, __('Kapat'))]
+  kapatabilir ? [not, k.kod !== t.kisi && k.rol !== 'sef' ? el('small', { class: 'soluk' }, __('Etiketi açan kişi ({0}) onaylayınca kapanır.', [t.kisiAd])) : null,
+    el('button', { type: 'submit', class: 'dugme birincil' }, k.kod !== t.kisi && k.rol !== 'sef' ? __('Çözüldü, onaya gönder') : __('Kapat'))]
     : el('p', { class: 'soluk' }, !k ? __('Kapatmak için kişi seç.') : t.sorumlu ? __('Bu etiketi sorumlusu ({0}) ya da şef kapatır.', [t.sorumluAd || t.sorumlu])
       : t.renk === 'kirmizi' ? __('Kırmızı etiketi teknisyen ya da şef kapatır. Kişi seçimini değiştirerek deneyebilirsin.') : __('Beyaz etiketi açan kişi, bir teknisyen ya da şef kapatır.'))) : null;
+
+  // İş durumu: müdahaleyi sorumlu ya da şef yönetir; sorumlusuz etiketi uygun kişi üstlenir; onayı açan ya da şef verir
+  const asamaYap = async (govde) => {
+    const kk = kisiZorunlu();
+    if (!kk) return;
+    try {
+      await api(`/v1/etiket/${t.id}/asama`, { method: 'POST', govde: { kisi: kk.kod, ...govde } });
+      bildir(__('Kaydedildi.'));
+      etiketSayfasi(id);
+    } catch (err) { bildir(err.message, 'hata'); }
+  };
+  const yonetir = k && (k.rol === 'sef' || (t.sorumlu && k.kod === t.sorumlu));
+  const ustlenebilir = k && !t.sorumlu && k.rol !== 'sef' && (t.renk === 'kirmizi' ? k.rol === 'teknisyen' : ['operator', 'teknisyen'].includes(k.rol));
+  const onaylar = k && (k.rol === 'sef' || k.kod === t.kisi);
+  const bekletNeden = el('select', { 'aria-label': __('Bekleme nedeni') }, el('option', { value: '' }, __('Neden bekliyor?')), ...Object.entries(NEDEN_AD).map(([v, ad]) => el('option', { value: v }, ad)));
+  const bekletNot = el('input', { type: 'text', maxlength: 300, placeholder: __('Not (ör. conta siparişte, Cuma gelir)'), 'aria-label': __('Not') });
+  const retNeden = el('textarea', { rows: 2, maxlength: 300, required: true, 'aria-label': __('Neden'), placeholder: __('Ne gitmedi? Ör. hâlâ yağ damlıyor') });
+  const isDurumu = t.durum === 'acik' ? el('section', { class: 'grup is-durumu' }, el('h2', {}, __('İş durumu')),
+    ['acik', 'atandi'].includes(t.asama) ? ((yonetir || ustlenebilir)
+      ? el('button', { type: 'button', class: 'dugme birincil', onclick: () => asamaYap({ eylem: 'basla' }) }, ustlenebilir ? __('Üstlen ve müdahaleye başla') : __('Müdahaleye başla'))
+      : el('p', { class: 'soluk' }, __('Müdahaleye sorumlu ya da şef başlar.'))) : null,
+    t.asama === 'mudahale' ? (yonetir
+      ? el('form', { class: 'form satir-form', onsubmit: (ev) => { ev.preventDefault(); if (!bekletNeden.value) return bildir(__('Bekleme nedeni seçilmeli.'), 'hata'); asamaYap({ eylem: 'beklet', neden: bekletNeden.value, not: bekletNot.value || null }); } },
+        el('p', { class: 'soluk' }, __('İş sürüyor. Bir şey beklenecekse nedenini seçip beklet; beklenen süre iş süresine sayılmaz.')), bekletNeden, bekletNot, el('button', { type: 'submit', class: 'dugme' }, __('Beklet')))
+      : el('p', { class: 'soluk' }, __('Müdahale sürüyor.'))) : null,
+    t.asama === 'beklemede' ? [el('p', {}, __('Bekliyor: {0}', [NEDEN_AD[(t.asamaIzi.at(-1) || {}).neden] || '–']), (t.asamaIzi.at(-1) || {}).not ? ` · ${t.asamaIzi.at(-1).not}` : ''),
+      yonetir ? el('button', { type: 'button', class: 'dugme', onclick: () => asamaYap({ eylem: 'devam' }) }, __('Devam et')) : null] : null)
+    : t.asama === 'onay' ? el('section', { class: 'grup is-durumu' }, el('h2', {}, __('Sorun giderildi mi?')),
+      el('p', { class: 'soluk' }, __('{0} çözdü: "{1}". Etiketi açan kişi sorunun gittiğini onaylar; gitmediyse reddeder, etiket yeniden açılır.', [t.kapatanAd, t.kapatmaNotu || ''])),
+      onaylar ? [el('button', { type: 'button', class: 'dugme birincil', onclick: () => asamaYap({ eylem: 'onayla' }) }, __('Onayla, sorun gitti')),
+        el('form', { class: 'form', onsubmit: (ev) => { ev.preventDefault(); asamaYap({ eylem: 'reddet', neden: retNeden.value }); } }, retNeden, el('button', { type: 'submit', class: 'dugme' }, __('Çözümü reddet')))]
+        : el('p', { class: 'soluk' }, __('Onayı etiketi açan kişi ({0}) ya da şef verir.', [t.kisiAd]))) : null;
+  const sr = t.sureler || {};
+  const sureler = el('dl', { class: 'bilgiler' },
+    el('dt', {}, __('Bekleme')), el('dd', {}, saatDk(sr.beklemeDk), el('small', { class: 'soluk' }, ' ' + __('(açılıştan müdahaleye)'))),
+    el('dt', {}, __('İş süresi')), el('dd', {}, saatDk(sr.isDk)),
+    sr.beklemedeDk ? [el('dt', {}, __('Beklemede')), el('dd', {}, saatDk(sr.beklemedeDk), ' · ', Object.entries(sr.beklemedeNeden || {}).map(([n, dk]) => `${NEDEN_AD[n] || n} ${saatDk(dk)}`).join(', '))] : null,
+    sr.onayDk != null ? [el('dt', {}, __('Onay')), el('dd', {}, saatDk(sr.onayDk))] : null);
 
   const atayabilir = t.durum === 'acik' && k && ['teknisyen', 'sef'].includes(k.rol);
   const ataSorumlu = el('select', { 'aria-label': __('Sorumlu') }, el('option', { value: '' }, __('Atanmadı')),
@@ -1073,7 +1118,7 @@ async function etiketSayfasi(id) {
 
   sayfa(
     geri(`#/e/${t.ekipman}`, t.ekipman),
-    el('div', { class: 'kart-baslik' }, el('p', {}, rozet(t.renk, t.renkAd), ' ', t.durum === 'acik' ? rozet('turuncu', __('Açık')) : rozet('yesil', __('Kapalı')), t.durus ? [' ', t.durum === 'acik' ? rozet('kirmizi koyu', __('Ekipman çalışamıyor')) : rozet('gri', __('Ekipman çalışamıyordu'))] : null),
+    el('div', { class: 'kart-baslik' }, el('p', {}, rozet(t.renk, t.renkAd), ' ', asamaRozeti(t), t.ret ? [' ', rozet('kirmizi', __('{0} kez reddedildi', [t.ret]))] : null, t.durus ? [' ', t.durum === 'acik' ? rozet('kirmizi koyu', __('Ekipman çalışamıyor')) : rozet('gri', __('Ekipman çalışamıyordu'))] : null),
       el('h1', {}, `${t.ekipman} · ${t.aciklama}`)),
     etiketsizKutusu(t.etiketsiz, t.ekipman),
     el('dl', { class: 'bilgiler' },
@@ -1093,6 +1138,10 @@ async function etiketSayfasi(id) {
         g.sonuc?.not ? el('p', { class: 'soluk' }, g.sonuc.not) : null,
         g.hata ? el('p', { class: 'hata-metin' }, __('{0} (deneme {1})', [g.hata, g.deneme])) : null,
         g.durum === 'benzetim' && g.govde?.aciklama ? el('details', {}, el('summary', {}, __('Gidecek içerik')), el('pre', {}, g.govde.aciklama)) : null)))) : null,
+    isDurumu,
+    el('section', { class: 'grup' }, el('h2', {}, __('Süreler')), sureler,
+      t.asamaIzi.length ? el('details', {}, el('summary', {}, __('Aşama geçmişi ({0})', [t.asamaIzi.length])),
+        el('ul', { class: 'liste sade' }, ...t.asamaIzi.map((x) => el('li', {}, `${gunSaat(x.zaman)} · ${x.kisiAd}: ${ASAMA_AD[x.eski] || x.eski || '–'} → ${ASAMA_AD[x.yeni] || x.yeni}${x.neden ? ` (${NEDEN_AD[x.neden] || x.neden})` : ''}${x.not ? ` · ${x.not}` : ''}`)))) : null),
     ataForm,
     kapatForm,
   );
