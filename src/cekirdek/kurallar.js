@@ -36,6 +36,7 @@ export function yetkiliMi(kisi, eylem, etiket = null) {
   }
   if (eylem === 'durus_bitir') return etiket?.kayip === 'ariza' ? ['teknisyen', 'sef'].includes(kisi.rol) : ['operator', 'teknisyen', 'sef'].includes(kisi.rol);
   if (eylem === 'etiket_ata') return ['teknisyen', 'sef'].includes(kisi.rol);
+  if (eylem === 'tanim') return kisi.rol === 'sef';
   return false;
 }
 
@@ -166,4 +167,41 @@ export function asamaSureleri(etiket, iz, simdi) {
   sure.beklemedeDk = Math.round(sure.beklemedeDk);
   for (const k of Object.keys(sure.beklemedeNeden)) sure.beklemedeNeden[k] = Math.round(sure.beklemedeNeden[k]);
   return sure;
+}
+
+/**
+ * Kontrol listesi tanımı doğrulama (Tanımlar ekranı ve Excel'den içe aktarma; 17 Aralık 2026 kör testi).
+ * Önceki listede olup yenisinde olmayan madde silinmez, "pasif" olur: eski kontrol ve etiketler metnini bulmaya devam
+ * eder. Emniyet maddesi kırmızıdır. Döner: { liste, hatalar } (hatalar boşsa liste yazılabilir).
+ */
+export function kontrolListesiDogrula(yeni, { tip, turler = [], onceki = [] }) {
+  const hatalar = [];
+  if (!Array.isArray(yeni)) return { liste: [], hatalar: ['liste'] };
+  const turKodlari = new Set(turler.filter((t) => t.tip === tip).map((t) => t.kod));
+  const kodYap = (metin) => String(metin).toLocaleLowerCase('tr').replace(/ı/g, 'i').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 20) || 'madde';
+  const liste = [];
+  const kodlar = new Set();
+  yeni.forEach((m, i) => {
+    const sira = i + 1;
+    const metin = typeof m?.metin === 'string' ? m.metin.trim().replace(/\s+/g, ' ') : '';
+    if (metin.length < 3 || metin.length > 160) { hatalar.push({ sira, alan: 'metin' }); return; }
+    let kod = typeof m.kod === 'string' && m.kod.trim() ? m.kod.trim() : kodYap(metin);
+    if (!/^[a-z0-9_]{2,20}$/.test(kod)) { hatalar.push({ sira, alan: 'kod' }); return; }
+    if (kodlar.has(kod)) {
+      if (m.kod) { hatalar.push({ sira, alan: 'kod_tekrar' }); return; }
+      let n = 2; while (kodlar.has(`${kod.slice(0, 17)}_${n}`)) n++; kod = `${kod.slice(0, 17)}_${n}`;
+    }
+    const emniyet = m.emniyet === true;
+    const renk = emniyet ? 'kirmizi' : m.renk;
+    if (!['kirmizi', 'beyaz'].includes(renk)) { hatalar.push({ sira, alan: 'renk' }); return; }
+    const tur = m.tur == null || m.tur === '' ? null : String(m.tur);
+    if (tur && !turKodlari.has(tur)) { hatalar.push({ sira, alan: 'tur' }); return; }
+    kodlar.add(kod);
+    liste.push({ kod, metin, renk, ...(tur ? { tur } : {}), ...(emniyet ? { emniyet: true } : {}), ...(m.pasif === true ? { pasif: true } : {}) });
+  });
+  for (const m of onceki) if (!kodlar.has(m.kod)) { kodlar.add(m.kod); liste.push({ ...m, pasif: true }); }
+  const aktif = liste.filter((m) => !m.pasif).length;
+  if (!hatalar.length && (aktif < 1 || aktif > 15)) hatalar.push({ sira: 0, alan: 'sayi' });
+  return { liste, hatalar };
 }
