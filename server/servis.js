@@ -5,7 +5,7 @@ import { KONTROL_LISTELERI, listeBul } from '../src/cekirdek/kontrol-listeleri.j
 import { csvOku } from '../src/cekirdek/csv-oku.js';
 import { ASAMALAR, BEKLEME_NEDENLERI, kontrolListesiDogrula, EMNIYET_IZLEME_GUN, RENKLER, asamaSureleri, buVardiyaKontrolu, etiketsizSorunlar, geciktiMi, hizliKontrolMu, kontrolUyumu, sorumluOlabilirMi, varsayilanHedef, vardiyaBul, yetkiliMi } from '../src/cekirdek/kurallar.js';
 import { anMs, gecerliGun, gunEkle, gunFarki, isoTr, istanbulGunu } from '../src/cekirdek/zaman.js';
-import { DUNYA_SINIFI, DURUS_KAYIPLARI, durusEkle, oeeRaporu } from '../src/cekirdek/oee.js';
+import { DUNYA_SINIFI, DURUS_KAYIPLARI, durusEkle, oeeRaporu, oeeTopla } from '../src/cekirdek/oee.js';
 import { a3Taslagi } from '../src/cekirdek/a3.js';
 import { sabahOzeti } from '../src/cekirdek/sabah-ozeti.js';
 import { bakimTablosu, bakimTakvimi, ekipmanSapmalari } from '../src/cekirdek/bakim.js';
@@ -748,6 +748,67 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
       const yerel = kum === 'ana' && ariza.yazabilir ? []
         : store.duruslar(kum, { bas: anMs(gunEkle(istanbulGunu(simdi()), -(gun - 1))), limit: 1000 }).filter((d) => d.bitis);
       return yerel.length ? rapor(ham.u, ham.o, yerel) : ham.rapor;
+    },
+
+    /**
+     * Ekipman OEE ayrıntısı (17 Aralık 2026 kör testi): seçilen tarih aralığında (en çok 365 gün) ve isteğe bağlı vardiyada
+     * OEE bileşenleri, nasıl hesaplandığının sayıları, günlük ve vardiya kırılımı, o dönemin arıza/duruş kayıtları ve kontrol
+     * sonuçları. Arıza Defteri'nden ekipmanın üretimi gün sayısıyla alınır, aralık ve vardiya burada süzülür.
+     */
+    async ekipmanOee(kum, kod, q = {}) {
+      disZorunlu(ariza, 'Arıza Defteri');
+      const e = ekipmanZorunlu(kod);
+      const bugun = istanbulGunu(simdi());
+      const bit = q.bit ? String(q.bit) : bugun;
+      const bas = q.bas ? String(q.bas) : gunEkle(bit, -29);
+      if (!gecerliGun(bas) || !gecerliGun(bit)) throw new KuralHatasi(__('Tarih YYYY-AA-GG biçiminde olmalı.'));
+      if (bas > bit) throw new KuralHatasi(__('Başlangıç tarihi bitişten sonra olamaz.'));
+      if (bit > bugun) throw new KuralHatasi(__('Bitiş tarihi bugünden sonra olamaz.'));
+      const geri = gunFarki(bas, bugun) + 1;
+      if (geri > 365) throw new KuralHatasi(__('En çok son 365 gün seçilebilir.'));
+      const vardiya = q.vardiya == null || q.vardiya === '' ? null : Number(q.vardiya);
+      if (vardiya != null && ![1, 2, 3].includes(vardiya)) throw new KuralHatasi(__('Vardiya 1, 2 ya da 3 olmalı.'));
+      const [u, k] = await dis(() => Promise.all([
+        onbellekli(`uretim:${kod}:${geri}`, 60_000, () => ariza.uretim(geri, kod)),
+        onbellekli(`arizalar:${kod}:${bas}:${bit}`, 60_000, () => ariza.arizalarDonem(kod, bas, bit)),
+      ]));
+      const a = ana();
+      const aralikta = (s) => s.ekipman === kod && s.gun >= bas && s.gun <= bit;
+      let satirlar = u.satirlar.filter(aralikta);
+      // Gönderilmeyen alanda (deneme alanı) elle girilen bitmiş duruşlar da OEE'ye girer (Kayıp ekranıyla aynı kural)
+      const yerel = kum === 'ana' && ariza.yazabilir ? []
+        : store.duruslar(kum, { ekipman: kod, bas: anMs(bas), limit: 1000 }).filter((d) => d.bitis && d.baslangic < anMs(gunEkle(bit, 1)));
+      if (yerel.length) satirlar = durusEkle(satirlar, yerel, { ekipmanlar: a.ekipmanlar, tipler: a.tipler, simdi: simdi() }).filter(aralikta);
+      const secili = vardiya ? satirlar.filter((s) => s.vardiya === vardiya) : satirlar;
+      const ozet = oeeTopla(secili, u.tipler);
+      const tip = u.tipler[e.tip] ?? {};
+      const kayitlar = [...k.kayitlar.filter((x) => !vardiya || x.vardiya === vardiya),
+        ...yerel.filter((d) => !vardiya || vardiyaBul(d.baslangic).no === vardiya).map((d) => ({ id: d.id, tur: { kod: d.tur, ad: a.arizaTurleri.find((t) => t.kod === d.tur)?.ad ?? d.tur },
+          kayip: { kod: d.kayip }, vardiya: vardiyaBul(d.baslangic).no, baslangic: isoTr(d.baslangic), sure_dk: Math.round((d.bitis - d.baslangic) / 60_000), yerel: true }))];
+      const turler = new Map();
+      for (const x of kayitlar) {
+        const t = turler.get(x.tur.kod) ?? { kod: x.tur.kod, ad: x.tur.ad, kayip: x.kayip.kod, adet: 0, sureDk: 0 };
+        t.adet++; t.sureDk += x.sure_dk ?? 0;
+        turler.set(x.tur.kod, t);
+      }
+      const kontroller = store.kontroller(kum, { ekipman: kod, bas: anMs(bas), limit: 2000 })
+        .filter((x) => x.gun <= bit && (!vardiya || x.vardiya === vardiya));
+      const gruplu = (anahtar) => [...secili.reduce((m, s) => m.set(anahtar(s), [...(m.get(anahtar(s)) ?? []), s]), new Map())];
+      return {
+        ekipman: { kod: e.kod, ad: e.ad, tip: e.tip, tipAd: a.tipler[e.tip]?.ad },
+        bas, bit, vardiya, gunSayisi: gunFarki(bas, bit) + 1,
+        ozet,
+        // "Nasıl hesaplandı?" için girdiler: ekrandaki her oran bu sayılardan yeniden hesaplanabilir
+        hesap: { idealHiz: tip.idealHiz ?? null, birim: tip.birim ?? null, cevrimSn: tip.idealHiz ? Math.round(3600 / tip.idealHiz * 10) / 10 : null,
+          calismaDk: ozet.planliDk - ozet.durusDk, vardiyaSayisi: secili.length },
+        gunluk: gruplu((s) => s.gun).sort(([x], [y]) => x.localeCompare(y)).map(([g, l]) => ({ gun: g, ...oeeTopla(l, u.tipler) })),
+        vardiyalar: [1, 2, 3].map((no) => ({ no, ...oeeTopla(satirlar.filter((s) => s.vardiya === no), u.tipler), satir: satirlar.filter((s) => s.vardiya === no).length })).filter((x) => x.satir),
+        turler: [...turler.values()].sort((x, y) => y.sureDk - x.sureDk),
+        kayitlar: kayitlar.sort((x, y) => String(y.baslangic).localeCompare(String(x.baslangic))).slice(0, 50),
+        kayitSayisi: kayitlar.length,
+        kayitKesildi: !!k.devamiVar,
+        kontrol: { toplam: kontroller.length, sorunlu: kontroller.filter((x) => x.sonuc.some((m) => m.durum === 'nok')).length },
+      };
     },
 
     /** Dışa aktarma (Excel'de açılan CSV): etiketler (en çok 200, ekrandaki süzgeçle) ve OEE (ekipman başına). */

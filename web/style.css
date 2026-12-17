@@ -281,6 +281,12 @@ td a { padding: 6px 8px 6px 0; min-width: 44px; }
 .bilgi-satirlari dd { margin: 0; }
 .sapma p { margin: 4px 0; }
 @media (max-width: 420px) { .takvim > li { grid-template-columns: 1fr; } }
+/* Ekipman OEE ayrıntısı: dönem ve vardiya seçimi (17 Aralık 2026) */
+.donem-sec { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 12px; }
+.donem-sec .satir-alanlar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.donem-sec input[type=date] { font: inherit; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--cizgi); background: var(--kart); color: var(--yazi); min-height: 40px; }
+.liste.hesap li { padding: 4px 0; line-height: 1.5; }
+.tablo-kap td:first-child { white-space: nowrap; }
 /* Tanımlar: kontrol maddesi satırı (17 Aralık 2026) */
 .tanim-satir { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; }
 .tanim-satir textarea { resize: vertical;  font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--cizgi); background: var(--kart); color: var(--yazi); min-height: 40px; }
