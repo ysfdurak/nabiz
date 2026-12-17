@@ -428,6 +428,9 @@
        ]
       },
       {
+       "js": "() => { document.querySelector('input[name=durus][value=evet]').click() }"
+      },
+      {
        "js": "() => { document.querySelector('form.form [type=submit]').click() }"
       }
      ],
