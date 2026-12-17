@@ -1,6 +1,6 @@
 window.I18N_EN = {
  "Vardiya kontrolü": "Shift check",
- "Bu listeler Arıza Defteri'nden gelir; Nabız, Emanet ve Nabız Analiz aynı listeyi kullanır. Ekleme, ad düzeltme ve pasife alma Arıza Defteri'nin Tanımlar ekranında yapılır; Nabız değişikliği en geç bir saatte alır.": "These lists come from the Failure Log; Nabız, Emanet and Nabız Analiz use the same list. Adding, renaming and deactivating are done on the Failure Log's Definitions screen; Nabız picks up changes within an hour.",
+ "Bu listeler Arıza Defteri'nden gelir; Nabız ve Nabız Analiz aynı listeyi kullanır. Ekleme, ad düzeltme ve pasife alma Arıza Defteri'nin Tanımlar ekranında yapılır; Nabız değişikliği en geç bir saatte alır.": "These lists come from the Failure Log; Nabız and Nabız Analiz use the same list. Adding, renaming and deactivating are done on the Failure Log's Definitions screen; Nabız picks up changes within an hour.",
  "Arıza Defteri → Tanımlar": "Failure Log → Definitions",
  "Bu ekipman pasife alınmış: yeni kontrol, etiket ya da duruş açılmaz.": "This equipment has been deactivated: no new checks, tags or stops can be opened.",
  "Bu kişi pasife alınmış; başka bir kişi seç.": "This person has been deactivated; choose another person.",

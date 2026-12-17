@@ -1486,7 +1486,7 @@ async function tanimlarSayfasi(q) {
         sef ? [el('button', { type: 'button', class: 'dugme kucuk', onclick: () => dosya.click() }, __('Excel\'den al (CSV)')), dosya] : null),
       iceSonuc),
     el('section', { class: 'grup' }, el('h2', {}, __('Ekipman, arıza türleri ve kişiler')),
-      el('p', { class: 'ipucu' }, __('Bu listeler Arıza Defteri\'nden gelir; Nabız, Emanet ve Nabız Analiz aynı listeyi kullanır. Ekleme, ad düzeltme ve pasife alma Arıza Defteri\'nin Tanımlar ekranında yapılır; Nabız değişikliği en geç bir saatte alır.')),
+      el('p', { class: 'ipucu' }, __('Bu listeler Arıza Defteri\'nden gelir; Nabız ve Nabız Analiz aynı listeyi kullanır. Ekleme, ad düzeltme ve pasife alma Arıza Defteri\'nin Tanımlar ekranında yapılır; Nabız değişikliği en geç bir saatte alır.')),
       S.demo ? el('p', {}, el('a', { class: 'dugme kucuk', href: 'https://ariza.ysfdurak.com/tanimlar.html', rel: 'noopener' }, __('Arıza Defteri → Tanımlar'))) : null,
       el('details', {}, el('summary', {}, __('Ekipmanlar ({0})', [v.ekipmanlar.filter((x) => !x.pasif).length])), tablo([__('Kod'), __('Ekipman'), __('Tip'), __('Bölge')], v.ekipmanlar.map((e) => [e.kod, pasifAd(__d(e.ad), e), __d(v.tipler[e.tip]?.ad || e.tip), e.bolge ? __d(e.bolge) : '']))),
       el('details', {}, el('summary', {}, __('Arıza ve duruş türleri ({0})', [v.arizaTurleri.filter((x) => !x.pasif).length])), tablo([__('Kod'), __('Tür'), __('Tip'), __('Kayıp')], v.arizaTurleri.map((t) => [t.kod, pasifAd(__d(t.ad), t), __d(v.tipler[t.tip]?.ad || t.tip), KAYIP_AD[t.kayip] || t.kayip]))),
