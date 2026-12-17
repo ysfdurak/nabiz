@@ -8,7 +8,7 @@ import { anMs, gecerliGun, gunEkle, gunFarki, isoTr, istanbulGunu } from '../src
 import { DUNYA_SINIFI, DURUS_KAYIPLARI, durusEkle, oeeRaporu, oeeTopla } from '../src/cekirdek/oee.js';
 import { a3Taslagi } from '../src/cekirdek/a3.js';
 import { sabahOzeti } from '../src/cekirdek/sabah-ozeti.js';
-import { bakimTablosu } from '../src/cekirdek/bakim.js';
+import { bakimTablosu, bakimTakvimi, ekipmanSapmalari } from '../src/cekirdek/bakim.js';
 import { olgunluk } from '../src/cekirdek/olgunluk.js';
 
 export class KuralHatasi extends Error {
@@ -874,10 +874,14 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
     async bakimDurumu() {
       disZorunlu(ariza, 'Arıza Defteri');
       return onbellekli('bakim', 60_000, async () => {
-        const o = await dis(() => ariza.ozet(30));
+        const [o, o180] = await dis(() => Promise.all([ariza.ozet(30), ariza.ozet(180)]));
         let oneriler = null;
         if (analiz.acik) { try { oneriler = (await this.guvenilirlik()).tipler; } catch { oneriler = null; } }
-        return { gun: istanbulGunu(simdi()), oneriVar: !!oneriler, ...bakimTablosu(o.ekipmanlar, oneriler, istanbulGunu(simdi())) };
+        const bugun = istanbulGunu(simdi());
+        const tablo = bakimTablosu(o.ekipmanlar, oneriler, bugun);
+        const a = ana();
+        const sapma = ekipmanSapmalari(o180.ekipmanlar).map((x) => ({ ...x, tipAd: a.tipler[x.tip]?.ad ?? x.tip }));
+        return { gun: bugun, oneriVar: !!oneriler, ...tablo, takvim: bakimTakvimi(tablo.satirlar, a.tipler, bugun), sapma, sapmaDonemGun: 180 };
       });
     },
 

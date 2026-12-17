@@ -127,3 +127,31 @@ test('V3 olgunluk: adımlar sırayla, veri azsa durur, 5-7 ölçülmüyor', asyn
   const az = olgunluk({ kontroller: kontroller.slice(0, 5), etiketler: [], ekipmanlar, tipler, bugun, simdi: anMs(bugun, 12) })[0];
   assert.deepEqual(az.adimlar.slice(0, 3).map((a) => a.durum), ['veri_az', 'bekliyor', 'bekliyor']);
 });
+
+test('bakım takvimi (17 Aralık 2026 kör testi): sıradaki plan + tip aralığıyla sonrakiler; gecikmiş bakım kendi gününde', async () => {
+  const { bakimTakvimi } = await import('../src/cekirdek/bakim.js');
+  const tipler = { forklift: { bakimGun: 30 }, strec: { bakimGun: 60 } };
+  const t = bakimTakvimi([
+    { kod: 'FL-01', ad: 'Forklift 1', tip: 'forklift', sonrakiPlan: '2026-12-19' },
+    { kod: 'ST-02', ad: 'Streç 2', tip: 'strec', sonrakiPlan: '2026-12-15' },
+  ], tipler, '2026-12-17', 42);
+  assert.equal(t.bit, '2027-01-27');
+  const olay = t.gunler.flatMap((g) => g.bakimlar.map((b) => `${g.gun}:${b.kod}:${b.gecikti ? 'G' : b.tahmini ? 'T' : 'P'}`));
+  assert.deepEqual(olay, ['2026-12-15:ST-02:G', '2026-12-19:FL-01:P', '2027-01-18:FL-01:T']);
+  assert.equal(t.gunler[0].kalanGun, -2);
+});
+
+test('tipinden sapan ekipman: diğerlerinin hızıyla kıyas, üç koşul birden; az veride işaret yok', async () => {
+  const { ekipmanSapmalari, poissonUstKuyruk } = await import('../src/cekirdek/bakim.js');
+  assert.ok(Math.abs(poissonUstKuyruk(3, 1) - (1 - Math.exp(-1) * 2.5)) < 1e-9);
+  const e = (kod, ariza, planliDk = 100_000) => ({ kod, ad: kod, tip: 'rt', arizaSayisi: ariza, planliDk });
+  const s = ekipmanSapmalari([e('RT-01', 2), e('RT-02', 3), e('RT-03', 10), e('RT-04', 2)]);
+  assert.deepEqual(s.map((x) => x.kod), ['RT-03']);
+  assert.equal(s[0].beklenen, 2.3);
+  // 2 arıza (beklenen ~0,3): oran yüksek ama en az 3 arıza koşulu tutmaz
+  assert.deepEqual(ekipmanSapmalari([e('A', 0), e('B', 1), e('C', 2)]), []);
+  // Planlı süre büyükse arıza çokluğu sapma değildir
+  assert.deepEqual(ekipmanSapmalari([e('A', 2), e('B', 2), e('C', 8, 400_000)]), []);
+  // Tek ekipmanlı tipte kıyas yok
+  assert.deepEqual(ekipmanSapmalari([{ kod: 'X', tip: 'tek', arizaSayisi: 20, planliDk: 1000 }]), []);
+});
