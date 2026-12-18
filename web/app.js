@@ -1187,6 +1187,31 @@ function etiketAcSayfasi(kod, q) {
   if (fotoBlob) fotoGoster(fotoBlob); else if (es?.foto) fotoHata.textContent = __('Sayfa yenilendi: fotoğrafı yeniden seç.');
 }
 
+/**
+ * Arıza Defteri gönderimi, bildiren/çözen kişi orada ayrıldığı için durdu (400 'ayrildi'): kayıt silinmez; şef başka kişi
+ * seçip yeniden gönderir. Diğer roller durumu görür (18 Aralık 2026).
+ */
+function gonderimKisiFormu(g, yenile) {
+  const eski = g.sonuc.kisi ? S.kisiler.find((x) => x.kod === g.sonuc.kisi)?.ad ?? g.sonuc.kisi : '–';
+  const k = kisi();
+  const sec = el('select', { 'aria-label': __('Yeni kişi') }, el('option', { value: '' }, __('Kişi seç')),
+    ...aktifKisiler().map((x) => el('option', { value: x.kod }, `${x.ad} (${ROL[x.rol]})`)));
+  return el('div', { class: 'gonderim-kisi' },
+    el('p', { class: 'hata-metin' }, g.sonuc.kisiGerekli === 'cozen'
+      ? __('Çözen kişi ({0}) Arıza Defteri\'nde ayrılmış görünüyor. Kayıt silinmedi; başka bir kişi seçilince yeniden gönderilir.', [eski])
+      : __('Bildiren kişi ({0}) Arıza Defteri\'nde ayrılmış görünüyor. Kayıt silinmedi; başka bir kişi seçilince yeniden gönderilir.', [eski])),
+    k?.rol === 'sef' ? el('form', { class: 'form satir-form', onsubmit: async (ev) => {
+      ev.preventDefault();
+      if (!sec.value) return bildir(__('Yeni kişi seçilmeli.'), 'hata');
+      try {
+        await api(`/v1/gonderim/${g.id}/kisi`, { method: 'POST', govde: { kisi: k.kod, yeni: sec.value } });
+        bildir(__('Gönderim yeni kişiyle yeniden kuyruğa alındı.'));
+        yenile();
+      } catch (err) { bildir(err.message, 'hata'); }
+    } }, sec, el('button', { type: 'submit', class: 'dugme' }, __('Yeniden gönder')))
+      : el('p', { class: 'soluk' }, __('Kişiyi şef değiştirir.')));
+}
+
 async function etiketSayfasi(id) {
   const t = await api(`/v1/etiket/${encodeURIComponent(id)}`);
   const k = kisi();
@@ -1297,6 +1322,9 @@ async function etiketSayfasi(id) {
         el('div', {}, el('strong', {}, HEDEF[g.hedef] || g.hedef), ' ', rozet(g.durum === 'gonderildi' ? 'yesil' : g.durum === 'hata' ? 'kirmizi' : g.durum === 'benzetim' ? 'gri' : 'turuncu', GDURUM[g.durum])),
         g.sonuc?.id ? el('p', { class: 'soluk' }, __('Kayıt: {0}', [g.sonuc.id])) : null,
         g.sonuc?.not ? el('p', { class: 'soluk' }, g.sonuc.not) : null,
+        // Arıza Defteri 0.5.0: aynı ekipmanda aynı türden açık arıza varsa kayıt alınır, uyarı gelir (18 Aralık 2026)
+        g.sonuc?.uyari?.kayitlar?.length ? el('p', { class: 'uyari-metin' }, __('Bu ekipmanda aynı türden açık arıza var: #{0}. Arıza Defteri kaydı aldı; göstergeler ikisini tek arıza sayar.', [g.sonuc.uyari.kayitlar.join(', #')])) : null,
+        g.sonuc?.kisiGerekli ? gonderimKisiFormu(g, () => etiketSayfasi(id)) : null,
         g.hata ? el('p', { class: 'hata-metin' }, __('{0} (deneme {1})', [g.hata, g.deneme])) : null,
         g.durum === 'benzetim' && g.govde?.aciklama ? el('details', {}, el('summary', {}, __('Gidecek içerik')), el('pre', {}, g.govde.aciklama)) : null)))) : null,
     isDurumu,

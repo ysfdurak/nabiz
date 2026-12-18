@@ -733,3 +733,40 @@ test('ön test kararı (18 Aralık 2026): vardiya başından ≤15 dk önce baş
     assert.deepEqual([gd.govde.kontrol.gun, gd.govde.kontrol.vardiya], ['2026-11-25', 3]);
   } finally { await kapat(); }
 });
+
+test('Arıza Defteri ayrılış tarihi (18 Aralık 2026): ayrılan kişi seçimde düşer, yeni işlem açamaz; ayrılış günü çalışır; kişisi ayrılan gönderimi şef yeni kişiyle yeniden kuyruğa alır', async () => {
+  const anaSuz = (a) => { a.kisiler.find((k) => k.kod === 'K-O02').ayrilis = '2026-11-23'; a.kisiler.find((k) => k.kod === 'K-O03').ayrilis = '2026-11-24'; return a; };
+  const { tarayici, store, kapat } = await kur({}, { anaSuz });
+  try {
+    const a = tarayici();
+    const s = (await a('/v1/baslangic')).govde;
+    assert.equal(s.kisiler.find((k) => k.kod === 'K-O02').pasif, true, 'ayrılış günü geçmiş: seçimde düşer');
+    assert.ok(!s.kisiler.find((k) => k.kod === 'K-O03').pasif, 'ayrılış günü: hâlâ çalışır');
+    const beyaz = (kisi) => a('/v1/etiket', { json: { yineDeAc: true, ekipman: 'FL-01', renk: 'beyaz', aciklama: 'soket', kisi } });
+    assert.equal((await beyaz('K-O02')).durum, 403);
+    assert.equal((await beyaz('K-O03')).durum, 201);
+    // Kurum alanı (site şifresi): Arıza Defteri'nden kişi ayrıldı 400'ü gelmiş bir gönderim
+    const k = tarayici();
+    await k('/v1/giris', { json: { sifre: SIFRE } });
+    const e = await k('/v1/etiket', { json: { yineDeAc: true, ekipman: 'RT-03', renk: 'kirmizi', aciklama: 'yağ', kisi: 'K-O01' } });
+    const gid = store.gidenEkle('ana', { etiket: e.govde.id, hedef: 'ariza_bildir', govde: { ekipman: 'RT-03', bildiren: 'K-O01' }, durum: 'bekliyor' }, SIMDI);
+    store.gidenSonuc(gid, { durum: 'hata', hata: 'Arıza Defteri 400: ayrıldı', sonuc: { kisiGerekli: 'bildiren', kisi: 'K-O01' } }, SIMDI);
+    const d = (await k(`/v1/etiket/${e.govde.id}`)).govde.gonderimler.find((x) => x.id === gid);
+    assert.deepEqual([d.durum, d.sonuc.kisiGerekli], ['hata', 'bildiren'], 'kayıt silinmedi, kişi bekliyor');
+    const yol = `/v1/gonderim/${gid}/kisi`;
+    assert.equal((await k(yol, { json: { kisi: 'K-MKAYA', yeni: 'K-O04' } })).durum, 403, 'yalnız şef');
+    assert.equal((await k(yol, { json: { kisi: 'K-AKOC', yeni: 'K-O02' } })).durum, 400, 'ayrılan kişi seçilemez');
+    const y = await k(yol, { json: { kisi: 'K-AKOC', yeni: 'K-O04' } });
+    assert.equal(y.durum, 200);
+    const g2 = store.gidenBul('ana', gid);
+    assert.deepEqual([g2.durum, g2.govde.bildiren, g2.govde.ekipman], ['bekliyor', 'K-O04', 'RT-03']);
+    assert.equal((await k(yol, { json: { kisi: 'K-AKOC', yeni: 'K-O05' } })).durum, 409, 'artık kişi beklemiyor');
+    assert.equal((await a(yol, { json: { kisi: 'K-AKOC', yeni: 'K-O05' } })).durum, 404, 'ziyaretçi kurumun gönderimini göremez');
+  } finally { await kapat(); }
+  // Kişi girişinde ayrılan kişi PIN'iyle giremez
+  const k2 = await kur({ MOD: 'kurum', GIRIS: 'kisi', SITE_SIFRESI: '' }, { anaSuz });
+  try {
+    pinTanimla(k2.store, 'K-O02', '135790');
+    assert.equal((await k2.tarayici()('/v1/giris', { json: { kisi: 'K-O02', pin: '135790' } })).durum, 403);
+  } finally { await k2.kapat(); }
+});

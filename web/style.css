@@ -113,6 +113,8 @@ select, textarea, input[type=password], input[type=file] { font: inherit; width:
 .bilgiler dd { margin: 0; }
 .gonderim p { margin: 4px 0 0; font-size: 0.86rem; }
 .hata-metin { color: var(--kirmizi); }
+.uyari-metin { color: var(--sari); }
+.gonderim-kisi .satir-form { margin-top: 0.4rem; }
 details { margin-top: 6px; }
 pre { white-space: pre-wrap; font-size: 0.82rem; background: var(--zemin); padding: 8px 10px; border-radius: 8px; margin: 6px 0 0; }
 

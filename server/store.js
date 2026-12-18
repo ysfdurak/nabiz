@@ -332,6 +332,10 @@ export function openStore(dosya) {
       db.prepare('UPDATE giden SET durum = ?, sonuc = COALESCE(?, sonuc), son_hata = ?, sonraki = COALESCE(?, sonraki), deneme = deneme + 1, guncelleme = ? WHERE id = ?')
         .run(durum, sonuc ? JSON.stringify(sonuc) : null, hata ?? null, sonraki ?? null, zaman, id);
     },
+    gidenBul: (kum, id) => { const s = db.prepare('SELECT * FROM giden WHERE kum = ? AND id = ?').get(kum, id); return s && { ...s, govde: JSON.parse(s.govde), sonuc: s.sonuc ? JSON.parse(s.sonuc) : null }; },
+    /** Kişisi ayrıldığı için duran gönderimi yeni kişiyle yeniden kuyruğa koyar (yalnız 'hata' durumundaysa). */
+    gidenKisiYenile: (id, govde, zaman) => Number(db.prepare("UPDATE giden SET govde = ?, durum = 'bekliyor', deneme = 0, sonraki = ?, son_hata = NULL, sonuc = NULL, guncelleme = ? WHERE id = ? AND durum = 'hata'")
+      .run(JSON.stringify(govde), zaman, zaman, id).changes),
     /** Bir etiketin (E-…) ya da duruşun (D-…) gönderimleri. */
     gidenler: (kum, kaynak) => db.prepare(`SELECT id, hedef, govde, durum, deneme, son_hata, sonuc, olusturma, guncelleme FROM giden WHERE kum = ? AND ${String(kaynak).startsWith('D-') ? 'durus' : 'etiket'} = ? ORDER BY id`)
       .all(kum, kaynak).map((s) => ({ ...s, govde: JSON.parse(s.govde), sonuc: s.sonuc ? JSON.parse(s.sonuc) : null })),

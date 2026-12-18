@@ -55,7 +55,7 @@ export function yetkiliMi(kisi, eylem, etiket = null) {
   }
   if (eylem === 'durus_bitir') return etiket?.kayip === 'ariza' ? ['teknisyen', 'sef'].includes(kisi.rol) : ['operator', 'teknisyen', 'sef'].includes(kisi.rol);
   if (eylem === 'etiket_ata') return ['teknisyen', 'sef'].includes(kisi.rol);
-  if (eylem === 'tanim') return kisi.rol === 'sef';
+  if (eylem === 'tanim' || eylem === 'gonderim_kisi') return kisi.rol === 'sef';
   return false;
 }
 
@@ -240,4 +240,24 @@ export function kontrolListesiDogrula(yeni, { tip, turler = [], onceki = [] }) {
   const aktif = liste.filter((m) => !m.pasif).length;
   if (!hatalar.length && (aktif < 1 || aktif > 15)) hatalar.push({ sira: 0, alan: 'sayi' });
   return { liste, hatalar };
+}
+
+/**
+ * Ayrılan kişi (Arıza Defteri 18 Aralık 2026: kişide `ayrilis` = ayrılış günü). Ayrılış gününden sonra kişi yeni
+ * işlemde seçilmez, giriş yapamaz: pasif sayılır (ayrılış günü ve öncesi çalışabilir). Alan yoksa eski davranış.
+ * Ana veriyi aynı gün içinde bir kez dönüştürür (kaynak nesne değişmedikçe aynı sonuç döner).
+ * @param {() => object} anaAl ana veri kaynağı
+ * @param {() => string} bugun YYYY-AA-GG
+ */
+export function ayrilisSuzgeci(anaAl, bugun) {
+  let onceki = null, gun = null, sonuc = null;
+  return () => {
+    const a = anaAl();
+    const g = bugun();
+    if (a === onceki && g === gun) return sonuc;
+    onceki = a; gun = g;
+    const ayrilan = (k) => !k.pasif && typeof k.ayrilis === 'string' && g > k.ayrilis;
+    sonuc = Array.isArray(a?.kisiler) && a.kisiler.some(ayrilan) ? { ...a, kisiler: a.kisiler.map((k) => (ayrilan(k) ? { ...k, pasif: true, ayrildi: true } : k)) } : a;
+    return sonuc;
+  };
 }

@@ -123,6 +123,7 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
         etiket_ata: __('Sorumlu atamayı ve hedef tarihi yalnız teknisyen ya da şef değiştirebilir.'),
         durus_bitir: __('Arıza duruşunu yalnız teknisyen ya da şef bitirebilir.'),
         tanim: __('Tanımları yalnız şef değiştirir.'),
+        gonderim_kisi: __('Gönderimin kişisini yalnız şef değiştirir.'),
       };
       throw new KuralHatasi(mesaj[eylem] ?? __('Bu işlem için yetkin yok.'), { durum: 403, kod: 'yetki' });
     }
@@ -457,6 +458,25 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
       return this.etiketDetay(kum, id);
     },
 
+    /**
+     * Arıza Defteri gönderimi kişi ayrıldığı için durduysa (400 'ayrildi') şef bildiren/çözen yerine başka kişi seçer, gönderim
+     * yeniden kuyruğa girer. Kayıt hiçbir aşamada silinmez (18 Aralık 2026).
+     */
+    gonderimKisi(kum, gidenId, g = {}) {
+      const id = Number(gidenId);
+      const x = Number.isSafeInteger(id) ? store.gidenBul(kum, id) : null;
+      if (!x) throw new KuralHatasi(__('Gönderim bulunamadı.'), { durum: 404, kod: 'yok' });
+      const kisi = kisiZorunlu(g.kisi, 'gonderim_kisi');
+      const alan = x.sonuc?.kisiGerekli;
+      if (x.durum !== 'hata' || !['bildiren', 'cozen'].includes(alan)) throw new KuralHatasi(__('Bu gönderim kişi beklemiyor.'), { durum: 409, kod: 'asama' });
+      const yeni = typeof g.yeni === 'string' ? kisiBul(g.yeni) : null;
+      if (!yeni) throw new KuralHatasi(__('Yeni kişi seçilmeli (kişi kodu tanınmıyor).'));
+      if (yeni.pasif) throw new KuralHatasi(__('Bu kişi pasife alınmış ya da ayrılmış; başka bir kişi seç.'), { kod: 'pasif' });
+      if (!store.gidenKisiYenile(x.id, { ...x.govde, [alan]: yeni.kod }, simdi())) throw new KuralHatasi(__('Bu gönderim kişi beklemiyor.'), { durum: 409, kod: 'asama' });
+      store.izEkle(simdi(), kisi.kod, null, 'gonderim_kisi', `${x.id}:${alan}:${x.govde?.[alan] ?? ''}>${yeni.kod}`);
+      return x.etiket ? this.etiketDetay(kum, x.etiket) : this.durusDetay(kum, x.durus);
+    },
+
     /** Sorumlu atar ve/veya hedef tarihi değiştirir (teknisyen ve şef). sorumlu: null → atamayı kaldırır. */
     etiketAta(kum, id, g = {}) {
       if (!kimlikBicimi(id, 'E')) throw new KuralHatasi(__('Etiket kimliği geçersiz.'));
@@ -631,7 +651,7 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
         asamaIzi: store.asamaIzi(kum, id).map((x) => ({ zaman: isoTr(x.zaman), kisiAd: kisiBul(x.kisi)?.ad ?? x.kisi, eski: x.eski, yeni: x.yeni, neden: x.neden, not: x.notu })),
         sureler: asamaSureleri(e, store.asamaIzi(kum, id), simdi()),
         etiketsiz: e.durum === 'acik' ? etiketsizler(kum, e.ekipman).get(e.ekipman) ?? [] : [],
-        gonderimler: store.gidenler(kum, id).map((x) => ({ hedef: x.hedef, durum: x.durum, deneme: x.deneme, hata: x.son_hata, govde: x.govde, sonuc: x.sonuc, zaman: isoTr(x.guncelleme) })),
+        gonderimler: store.gidenler(kum, id).map((x) => ({ id: x.id, hedef: x.hedef, durum: x.durum, deneme: x.deneme, hata: x.son_hata, govde: x.govde, sonuc: x.sonuc, zaman: isoTr(x.guncelleme) })),
       };
     },
 
@@ -730,7 +750,7 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
     durusDetay(kum, id) {
       const d = store.durusBul(kum, id);
       if (!d) throw new KuralHatasi(__('Duruş bulunamadı.'), { durum: 404, kod: 'yok' });
-      return { ...durusGorunumu(d), gonderimler: store.gidenler(kum, id).map((x) => ({ hedef: x.hedef, durum: x.durum, hata: x.son_hata, govde: x.govde, sonuc: x.sonuc })) };
+      return { ...durusGorunumu(d), gonderimler: store.gidenler(kum, id).map((x) => ({ id: x.id, hedef: x.hedef, durum: x.durum, hata: x.son_hata, govde: x.govde, sonuc: x.sonuc })) };
     },
 
     /**

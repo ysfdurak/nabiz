@@ -10,9 +10,10 @@ const ZAMAN_ASIMI = 8000;
 const BEKLEME_DK = [1, 5, 15, 60, 60];
 
 export class DisServisHatasi extends Error {
-  constructor(mesaj, { kalici = false } = {}) {
+  constructor(mesaj, { kalici = false, kod = null } = {}) {
     super(mesaj);
     this.kalici = kalici; // true: yeniden denemek işe yaramaz (ör. 400 doğrulama hatası)
+    this.kod = kod;       // karşı servisin hata kodu (ör. 'ayrildi': bildiren/çözen kişi ayrılmış)
   }
 }
 
@@ -33,7 +34,7 @@ export function arizaDefteriIstemcisi({ url, anahtar, fetchImpl = fetch }) {
       throw new DisServisHatasi(`Arıza Defteri'ne ulaşılamadı (${err.name === 'TimeoutError' ? 'zaman aşımı' : 'bağlantı'}).`);
     }
     const veri = await yanit.json().catch(() => ({}));
-    if (!yanit.ok) throw new DisServisHatasi(`Arıza Defteri ${yanit.status}: ${veri.hata || 'hata'}`, { kalici: yanit.status >= 400 && yanit.status < 500 && yanit.status !== 429 });
+    if (!yanit.ok) throw new DisServisHatasi(`Arıza Defteri ${yanit.status}: ${veri.hata || 'hata'}`, { kalici: yanit.status >= 400 && yanit.status < 500 && yanit.status !== 429, kod: typeof veri.kod === 'string' ? veri.kod : null });
     return veri;
   }
   return {
@@ -71,7 +72,9 @@ export function gidenIsleyici({ store, ariza, simdi = Date.now, log = () => {} }
       const k = await ariza.bildir(g.govde, tekrarAnahtari(g));
       if (g.durus) store.durusBaglanti('ana', g.durus, k.id);
       else store.etiketBaglanti('ana', g.etiket, { arizaId: k.id });
-      return { id: k.id };
+      // Arıza Defteri 0.5.0: aynı ekipmanda aynı türden açık arıza varsa kayıt alınır, yanıtta uyarı gelir (yoksa alan yok)
+      const uyari = k.uyari && Array.isArray(k.uyari.kayitlar) ? { kod: String(k.uyari.kod ?? ''), kayitlar: k.uyari.kayitlar.map(String).slice(0, 10) } : null;
+      return { id: k.id, ...(uyari ? { uyari } : {}) };
     }
     if (g.hedef === 'ariza_kapat') {
       if (!arizaId) throw new DisServisHatasi('Arıza kaydı henüz açılmadı; sonra yeniden denenecek.');
@@ -93,7 +96,11 @@ export function gidenIsleyici({ store, ariza, simdi = Date.now, log = () => {} }
         } catch (err) {
           const kalici = err instanceof DisServisHatasi && err.kalici;
           const son = kalici || g.deneme + 1 >= 6;
-          store.gidenSonuc(g.id, { durum: son ? 'hata' : 'bekliyor', hata: String(err?.message || err).slice(0, 300), sonraki: simdi() + (BEKLEME_DK[g.deneme] ?? 60) * 60_000 }, simdi());
+          // Bildiren/çözen Arıza Defteri'nde ayrılmış (400 'ayrildi', 18 Aralık 2026): kayıt silinmez, beklemede kalır;
+          // etiket sayfasında şef başka kişi seçip yeniden gönderir (gonderimKisi).
+          const kisiGerekli = err instanceof DisServisHatasi && err.kod === 'ayrildi' ? (g.hedef === 'ariza_kapat' ? 'cozen' : 'bildiren') : null;
+          store.gidenSonuc(g.id, { durum: son ? 'hata' : 'bekliyor', hata: String(err?.message || err).slice(0, 300), sonraki: simdi() + (BEKLEME_DK[g.deneme] ?? 60) * 60_000,
+            ...(kisiGerekli ? { sonuc: { kisiGerekli, kisi: g.govde?.[kisiGerekli] ?? null } } : {}) }, simdi());
           log(`Gönderim ${g.id} (${g.hedef}) ${son ? 'başarısız' : 'yeniden denenecek'}: ${err?.message || err}`);
         }
         n++;

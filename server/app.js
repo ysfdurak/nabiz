@@ -11,6 +11,7 @@ import { createMcpHandler } from './mcp.js';
 import { csv, csvGonder } from './csv.js';
 import { kancaOlustur } from './kanca.js';
 import { istanbulGunu } from '../src/cekirdek/zaman.js';
+import { ayrilisSuzgeci } from '../src/cekirdek/kurallar.js';
 
 const TURLER = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
 const GOVDE_SINIRI = 16 * 1024;
@@ -40,7 +41,9 @@ export function pinTanimla(store, kisi, pin = pinUret(), zaman = Date.now()) {
  */
 const SURUM = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 
-export function createApp({ config, store, ana, ariza, analiz, log = () => {}, simdi = Date.now }) {
+export function createApp({ config, store, ana: anaHam, ariza, analiz, log = () => {}, simdi = Date.now }) {
+  // Arıza Defteri'nde ayrılış tarihi geçmiş kişi pasif sayılır: seçimde düşer, giremez, yeni kayıtta kullanılmaz (18 Aralık 2026)
+  const ana = ayrilisSuzgeci(anaHam, () => istanbulGunu(simdi()));
   const BASLANGIC = simdi();
   // Web kancası (KANCA_URL): yalnız kurum verisindeki (demo alanı değil) etiketler kurumun sistemine gider.
   const kanca = kancaOlustur({ ...config.kanca, proje: 'nabiz', surum: SURUM, depo: config.mod === 'kurum' ? store.db : null, gunluk: log }); // kalıcı kuyruk: kurum veritabanında
@@ -302,6 +305,8 @@ export function createApp({ config, store, ana, ariza, analiz, log = () => {}, s
       return json(res, 201, e);
     }
     if (path === '/v1/etiket' && !yazma) return json(res, 200, servis.etiketler(kum, q));
+    m = /^\/v1\/gonderim\/(\d{1,12})\/kisi$/.exec(path);
+    if (m && yazma) return json(res, 200, servis.gonderimKisi(kum, m[1], await govde()));
     // Kişiyi değerlendiren bölümler (hızlı kontrol yapan kişiler, sorumlu başına yük, "gecikme kimde") yalnız şefe (ön test
     // kararı 18 Aralık 2026). GIRIS=kisi'de kimlik oturumdan; demo ve ortak girişte kimlik zaten telefonda seçilir (yazma
     // işlerinde gövdedeki kişi gibi), okumada X-Nabiz-Kisi başlığıyla gelir. Kimlik yoksa kişi kırılımı verilmez.

@@ -23,6 +23,13 @@ Kullanıcının ön test sorularına verdiği cevaplar (ortak "Pusula kararı" d
    vardiyaysa sonraki vardiyaya yazılır (`kurallar.js › kontrolVardiyasi`; 07:50'de başlayan 1. vardiya operatörü →
    1. vardiya; aynı saatte 3. vardiya operatörünün son turu → 3. vardiya; gün dönümü 23:50 → ertesi günün 3. vardiyası).
 5. **12 saatten eski bekleyen kontrolün reddi kalır** (değişiklik yok; `api.test.js` "bağlantısız kontrol" testi duruyor).
+6. **Arıza Defteri 0.5.0 uyumu (AD PR #42):** Kişinin `ayrilis` tarihi geçmişse Nabız onu pasif sayar (seçimde düşer,
+   giriş ve yeni kayıt yok; ayrılış günü çalışır; alan yoksa eski davranış; `kurallar.js › ayrilisSuzgeci`). Ana veri
+   saatlik yenilendiği için arada açılan kaydın gönderimi 400 `ayrildi` alırsa kayıt silinmez, `sonuc.kisiGerekli` ile
+   bekler; şef etiket sayfasında başka kişi seçer (`POST /v1/gonderim/:id/kisi`, izde). **Seçilen:** yalnız şef (kişiyi
+   değiştirmek başkası adına kayıt demek; vekalet de şefte). Arıza Defteri'nin "aynı arıza zaten açık" uyarısı gönderim
+   sonucuna kayıt numaralarıyla yazılır, etiket sayfasında Nabız'ın kendi dilinde gösterilir. Kurulum: `nabiz:` adlı
+   istemci anahtarı (KURULUM).
 
 ## 2026-12-15 · Kurum kiti MOD=kurum, sürüm 0.3.1, hatalı v0.3.0 silindi
 

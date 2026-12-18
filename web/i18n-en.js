@@ -983,5 +983,18 @@ window.I18N_EN = {
  "bakılmadan işaretlenmiş olabilir": "may have been ticked without looking",
  "Kişi bazlı bölümler (hızlı kontrol yapan kişiler, sorumlu başına iş) yalnız şefin özetinde görünür.": "Per-person sections (who did quick checks, open work per owner) are shown only in the shift lead's summary.",
  "Bu etiketin sorumlusu {0}: sorumluyu ve hedef tarihi yalnız o ya da şef değiştirir. İşi almak istiyorsan şefe söyle.": "This tag's owner is {0}: only they or a shift lead can change the owner and target date. If you want to take the job, tell the shift lead.",
- "Sorumlusuz etiketi yalnız kendine alabilirsin; başkasına vermek şefin işi.": "You can only take an unassigned tag yourself; assigning it to someone else is the shift lead's job."
+ "Sorumlusuz etiketi yalnız kendine alabilirsin; başkasına vermek şefin işi.": "You can only take an unassigned tag yourself; assigning it to someone else is the shift lead's job.",
+ "Yeni kişi": "New person",
+ "Çözen kişi ({0}) Arıza Defteri'nde ayrılmış görünüyor. Kayıt silinmedi; başka bir kişi seçilince yeniden gönderilir.": "The person who resolved it ({0}) has left according to the Failure Log. The record was not deleted; it is resent once another person is chosen.",
+ "Bildiren kişi ({0}) Arıza Defteri'nde ayrılmış görünüyor. Kayıt silinmedi; başka bir kişi seçilince yeniden gönderilir.": "The reporter ({0}) has left according to the Failure Log. The record was not deleted; it is resent once another person is chosen.",
+ "Yeni kişi seçilmeli.": "Choose a new person.",
+ "Gönderim yeni kişiyle yeniden kuyruğa alındı.": "The submission was queued again with the new person.",
+ "Yeniden gönder": "Resend",
+ "Kişiyi şef değiştirir.": "The shift lead changes the person.",
+ "Bu ekipmanda aynı türden açık arıza var: #{0}. Arıza Defteri kaydı aldı; göstergeler ikisini tek arıza sayar.": "This equipment already has an open failure of the same type: #{0}. The Failure Log accepted the record; the indicators count both as one failure.",
+ "Gönderimin kişisini yalnız şef değiştirir.": "Only the shift lead can change the person on a submission.",
+ "Gönderim bulunamadı.": "Submission not found.",
+ "Bu gönderim kişi beklemiyor.": "This submission is not waiting for a person.",
+ "Yeni kişi seçilmeli (kişi kodu tanınmıyor).": "Choose a new person (person code not recognised).",
+ "Bu kişi pasife alınmış ya da ayrılmış; başka bir kişi seç.": "This person has been deactivated or has left; choose another person."
 };
