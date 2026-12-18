@@ -31,16 +31,60 @@ def site_gir(s, env):
     s.wait_for_selector("#kisi-penceresi[open]", timeout=8000)
 
 
-def kisi_gir(s, env):
-    cikti = subprocess.run([*NODE, "server/pin.js", "K-AKOC"], cwd=KOK, env=env, capture_output=True, text=True, check=True).stdout
-    s.fill("#kisi-kod", "K-AKOC")
+def kisi_gir(s, env, kod="K-AKOC"):
+    cikti = subprocess.run([*NODE, "server/pin.js", kod], cwd=KOK, env=env, capture_output=True, text=True, check=True).stdout
+    s.fill("#kisi-kod", kod)
     s.fill("#pin", re.search(r"\b\d{6,8}\b", cikti).group())
     s.get_by_role("button", name="Giriş").click()
 
 
+def ortak_telefon(t, port, env):
+    """Ön test 18 Aralık 2026: ileti "çıkış yapıp gir" diyordu ama çıkış düğmesi yoktu; ortak telefonda sonraki kişi önceki
+    kişinin oturumuyla kayıt açıyordu. Ayrıca bekleyen (bağlantısız) kayıt başka kişinin oturumunda 403 alıp siliniyordu."""
+    b = t.new_context(viewport={"width": 390, "height": 844})
+    s = b.new_page()
+    s.goto(f"http://localhost:{port}/")
+    s.wait_for_selector("#kisi-kod")
+    kisi_gir(s, env, "K-O01")
+    s.wait_for_selector(".liste .satir", timeout=8000, state="attached")
+    # Ali'nin raf arasında bağlantısız bitirdiği kontrol telefonda bekliyor
+    bekleyen = """() => { const sonuc = ['aku','hidrolik','lastik','fren','ikaz','catal'].map((madde) => ({ madde, durum: 'ok' }));
+      localStorage.setItem('nabiz_bekleyen_kontrol', JSON.stringify([{ ekipman: 'FL-01', kisi: 'K-O01', baslangicMs: Date.now() - 120000,
+        bitisMs: Date.now() - 60000, istemciId: 'ortak-telefon-0001', sonuc }])); }"""
+    b.set_offline(True)
+    s.evaluate(bekleyen)
+    s.click("#kisi-dugme")
+    s.wait_for_selector("#kisi-penceresi[open]")
+    assert "1 kaydın bekliyor" in s.inner_text("#kisi-listesi"), "çıkışta bekleyen kayıt söylenmeli"
+    s.evaluate("() => localStorage.removeItem('nabiz_bekleyen_kontrol')")  # bağlantı gelince Ali'nin oturumuyla gitmesin
+    b.set_offline(False)
+    s.get_by_role("button", name=re.compile("Çıkış yap")).click()
+    s.wait_for_selector("#kisi-kod", timeout=8000)
+    s.evaluate(bekleyen)  # kayıt Ali çıktıktan sonra hâlâ telefonda (ör. bağlantı çıkıştan sonra geldi)
+    # Sonraki vardiyanın operatörü (Mehmet) girer: Ali'nin kaydı onun oturumuyla gönderilmez, silinmez
+    kisi_gir(s, env, "K-O02")
+    s.wait_for_selector(".liste .satir", timeout=8000, state="attached")
+    s.wait_for_timeout(1500)
+    kuyruk = s.evaluate("() => JSON.parse(localStorage.getItem('nabiz_bekleyen_kontrol') || '[]').length")
+    assert kuyruk == 1, f"başka kişinin bekleyen kaydı silindi (kuyrukta {kuyruk})"
+    assert "başka kişinin" in s.inner_text("#bekleyen-serit"), "şerit bekleyen kaydın başka kişiye ait olduğunu söylemeli"
+    # Ali yeniden girince kayıt gider
+    s.click("#kisi-dugme")
+    s.get_by_role("button", name=re.compile("Çıkış yap")).click()
+    s.wait_for_selector("#kisi-kod", timeout=8000)
+    kisi_gir(s, env, "K-O01")
+    s.wait_for_selector(".liste .satir", timeout=8000, state="attached")
+    s.wait_for_function("() => JSON.parse(localStorage.getItem('nabiz_bekleyen_kontrol') || '[]').length === 0", timeout=8000)
+    kart = s.evaluate("async () => (await (await fetch('/v1/ekipman/FL-01')).json()).sonKontroller.map((k) => k.kisi)")
+    assert "K-O01" in kart, f"Ali'nin kontrolü sunucuya ulaşmadı: {kart}"
+    b.close()
+    print("GIRIS=kisi ortak telefon: çıkış ve bekleyen kayıt tamam")
+
+
 with sync_playwright() as p:
     t = p.chromium.launch(executable_path=chrome) if chrome else p.chromium.launch()
-    for port, giris, alan, gir in [(8086, "site", "#sifre", site_gir), (8087, "kisi", "#kisi-kod", kisi_gir)]:
+    taban = int(os.environ.get("GIRIS_TEST_PORT", "8086"))
+    for port, giris, alan, gir in [(taban, "site", "#sifre", site_gir), (taban + 1, "kisi", "#kisi-kod", kisi_gir)]:
         with tempfile.TemporaryDirectory() as dizin:
             srv, env = sunucu(port, giris, dizin)
             try:
@@ -55,6 +99,8 @@ with sync_playwright() as p:
                     assert s.locator(alan).count() == 0, f"GIRIS={giris} {yol!r}: giriş ekranı açık kaldı"
                     b.close()
                 print(f"GIRIS={giris}: tamam")
+                if giris == "kisi":
+                    ortak_telefon(t, port, env)
             finally:
                 srv.send_signal(signal.SIGTERM)
                 srv.wait(10)

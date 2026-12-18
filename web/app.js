@@ -94,20 +94,27 @@ const kuyruk = {
   yaz(l) { depo.yaz(KUYRUK, JSON.stringify(l.slice(-50))); bekleyenSerit(); },
   ekle(k) { this.yaz([...this.oku(), k]); },
 };
+/** Kayıt oturumdaki kişiden başkasına mı ait (yalnız GIRIS=kisi ve şef olmayan oturum)? */
+const baskasininKaydi = (k) => { const o = S ? oturumKisisi() : null; return !!o && o.rol !== 'sef' && !!k.kisi && k.kisi !== o.kod; };
 const agHatasi = (err) => err instanceof TypeError || err?.durum === 0;
 function bekleyenSerit() {
   const l = kuyruk.oku(), n = l.length, e = l.filter((x) => x.tip === 'etiket').length, s = $('bekleyen-serit');
   if (!s) return;
   s.classList.toggle('gizli', !n);
-  s.textContent = !n ? '' : !e ? __('{0} kontrol telefonda bekliyor: bağlantı gelince kendiliğinden gönderilecek.', [n])
+  const digerKisi = l.filter(baskasininKaydi).length;
+  s.textContent = (!n ? '' : !e ? __('{0} kontrol telefonda bekliyor: bağlantı gelince kendiliğinden gönderilecek.', [n])
     : n === e ? __('{0} etiket telefonda bekliyor: bağlantı gelince kendiliğinden gönderilecek.', [e])
-      : __('{0} kontrol ve {1} etiket telefonda bekliyor: bağlantı gelince kendiliğinden gönderilecek.', [n - e, e]);
+      : __('{0} kontrol ve {1} etiket telefonda bekliyor: bağlantı gelince kendiliğinden gönderilecek.', [n - e, e]))
+    + (digerKisi ? ' ' + __('{0} kayıt başka kişinin: o kişi kendi PIN\'iyle girince gider.', [digerKisi]) : '');
 }
 async function kuyruguGonder() {
   if (kuyruguGonder.calisiyor) return;
   kuyruguGonder.calisiyor = true;
   try {
     for (const k of kuyruk.oku()) {
+      // Ortak telefon (GIRIS=kisi): başka kişinin bekleyen kaydı bu oturumla gönderilmez (sunucu 403 verir, kayıt silinirdi);
+      // sahibi kendi PIN'iyle girince gider. Şef vekaleten gönderebilir (sunucu izini tutar).
+      if (baskasininKaydi(k)) continue;
       const { tip, ...govde } = k;
       const etiketMi = tip === 'etiket';
       try {
@@ -297,9 +304,32 @@ function kisiDugmesi() {
   const o = oturumKisisi();
   $('kisi-dugme').textContent = k ? `${k.ad} · ${ROL[k.rol]}${o && k.kod !== o.kod ? ` (${__('vekaleten')})` : ''}` : __('Kişi seç');
 }
+/**
+ * Kişi girişinden çıkış (GIRIS=kisi). Ön test 18 Aralık 2026: ileti "çıkış yapıp gir" diyordu ama çıkış düğmesi yoktu; ortak
+ * telefonda sonraki vardiya önceki kişinin 12 saatlik oturumuyla, onun adına kayıt açıyordu. Telefonda bekleyen kayıtlar silinmez:
+ * sahibi yeniden girince gönderilir (kuyruguGonder).
+ */
+async function cikisYap() {
+  try { await api('/v1/cikis', { method: 'POST' }); } catch (err) { bildir(err.message, 'hata'); return; }
+  depo.yaz('nabiz_kisi', '');
+  location.hash = '#/';
+  location.reload();
+}
+const cikisDugmesi = (o) => {
+  const bekleyen = kuyruk.oku().filter((x) => x.kisi === o.kod).length;
+  return [
+    bekleyen ? el('p', { class: 'uyari-kutu' }, __('Telefonda {0} kaydın bekliyor; silinmez, kendi PIN\'inle yeniden girince gönderilir.', [bekleyen])) : null,
+    el('button', { type: 'button', class: 'dugme', onclick: cikisYap }, __('Çıkış yap ({0})', [o.ad])),
+  ];
+};
+
 function kisiSec(rolSecili, rolListesi) {
   const o = oturumKisisi();
-  if (o && o.rol !== 'sef') { bildir(__('{0} olarak giriş yaptın. Başka kişiyle çalışmak için çıkış yapıp o kişinin PIN\'iyle gir.', [o.ad])); return; }
+  if (o && o.rol !== 'sef') {
+    $('kisi-listesi').replaceChildren(el('p', {}, __('{0} olarak giriş yaptın. Başka kişiyle çalışmak için çıkış yapıp o kişinin PIN\'iyle gir.', [o.ad])), ...cikisDugmesi(o).filter(Boolean));
+    if (!$('kisi-penceresi').open) $('kisi-penceresi').showModal();
+    return;
+  }
   // Önce rol, sonra kişi: 26 kişilik tek liste ilk kez gelen için ilk ekranda 41 seçenek demekti (Aralık 2026 taraması).
   // Seçili bir kişi varsa onun rolüyle açılır; "Rol değiştir" ile geri dönülür.
   const rol = rolListesi ? null : (rolSecili || kisi()?.rol);
@@ -318,6 +348,7 @@ function kisiSec(rolSecili, rolListesi) {
       }, k.ad, el('small', {}, __('{0}. vardiya', [k.vardiya]))))),
       el('button', { type: 'button', class: 'metin-dugme', onclick: () => kisiSec(undefined, true) }, __('← Rol değiştir')));
   }
+  if (o) $('kisi-listesi').append(...cikisDugmesi(o).filter(Boolean)); // şef: vekaleten kişi seçer, kendisi de çıkabilir
   if (!$('kisi-penceresi').open) $('kisi-penceresi').showModal();
 }
 
@@ -666,7 +697,10 @@ async function kayipSayfasi(q) {
 
 async function analizSayfasi() {
   // Bakım tablosu (Arıza Defteri) ve analiz (Nabız Analiz) ayrı servisler: biri düşerse diğeri yine gösterilir
-  const [bs, rs] = await Promise.allSettled([api('/v1/bakim'), api('/v1/guvenilirlik')]);
+  // Nabız Analiz tanımlı değilse istenmez (her açılışta 503 kaydı düşüyordu; ön test 18 Aralık 2026, hoyrat); neden yine yazılır
+  const analizYok = Promise.reject(new Error(__('{0} bağlantısı bu kurulumda tanımlı değil.', ['Nabız Analiz'])));
+  analizYok.catch(() => {});
+  const [bs, rs] = await Promise.allSettled([api('/v1/bakim'), S.baglantilar?.analiz ? api('/v1/guvenilirlik') : analizYok]);
   const b = bs.status === 'fulfilled' ? bs.value : null;
   const r = rs.status === 'fulfilled' ? rs.value : null;
   if (!b && !r) throw new Error(rs.reason?.message || bs.reason?.message || __('Bakım verisi alınamadı.'));
@@ -1355,6 +1389,7 @@ function girisSayfasi() {
         await api('/v1/giris', { method: 'POST', govde: { sifre: sifre.value } });
         location.hash = '#/';
         await basla();
+        kuyruguGonder(); // girişten önce bekleyen kayıtlar (bu kişinin) hemen gitsin; dakikalık deneme beklenmesin
       } catch (err) { bildir(err.message, 'hata'); }
     } }, el('div', { class: 'alan' }, el('label', { for: 'sifre' }, __('Şifre')), sifre), el('button', { type: 'submit', class: 'dugme birincil' }, __('Giriş'))));
 }
@@ -1390,6 +1425,7 @@ function kisiGirisSayfasi() {
         depo.yaz('nabiz_kisi', r.kisi);
         location.hash = '#/';
         await basla();
+        kuyruguGonder(); // girişten önce bekleyen kayıtlar (bu kişinin) hemen gitsin; dakikalık deneme beklenmesin
       } catch (err) { bildir(err.message, 'hata'); }
     } }, el('div', { class: 'alan' }, el('label', { for: 'kisi-kod' }, __('Kişi kodu')), kod),
     el('div', { class: 'alan' }, el('label', { for: 'pin' }, 'PIN'), pin),
@@ -1539,6 +1575,7 @@ async function basla() {
   if (S.demo) serit.textContent = __('Deneme alanı: kayıtların yalnız sana görünür, 72 saatte silinir. Veriler sentetik.');
   $('giris-baglanti').classList.toggle('gizli', !(S.demo && S.girisVar));
   kisiDugmesi();
+  bekleyenSerit(); // oturum kişisi artık belli: başka kişinin bekleyen kaydı şeritte ayrı söylenir
   if (!kisi()) kisiSec();
   await yonlendir();
 }

@@ -203,6 +203,8 @@ export function createApp({ config, store, ana, ariza, analiz, log = () => {}, s
         && timingSafeEqual(Buffer.from(pinOzeti(kisi.kod, g.pin, kayit.tuz), 'hex'), Buffer.from(kayit.ozet, 'hex'));
       if (!dogru) { hataSay(ipAnahtar, GIRIS_PENCERE); hataSay(`giris-kisi:${kod}`, GIRIS_PENCERE); }
       if (!dogru) throw new KuralHatasi(kisi && !kayit ? __('Bu kişiye henüz PIN tanımlanmamış; şefine başvur.') : __('Kişi ya da PIN yanlış.'), { durum: 401, kod: 'sifre' });
+      // Ayrılan kişi (Arıza Defteri Tanımlar'da pasif) PIN'i bilse de giremez (ön test 18 Aralık 2026)
+      if (kisi.pasif) throw new KuralHatasi(__('Bu kişi pasife alınmış; giriş yapamaz. Şefine başvur.'), { durum: 403, kod: 'pasif' });
       const anahtar = randomBytes(32).toString('base64url');
       store.oturumEkle(ozet(anahtar).toString('hex'), simdi() + config.oturumSaat * 3600e3, kisi.kod);
       cerezYaz(res, OTURUM_CEREZI, anahtar, config.oturumSaat * 3600);
@@ -262,6 +264,8 @@ export function createApp({ config, store, ana, ariza, analiz, log = () => {}, s
     // GIRIS=kisi: kurum alanında her yazma oturumdaki kişiye bağlanır (GH-011).
     const aktor = kum === 'ana' && kisiGirisi ? ana().kisiler.find((k) => k.kod === oturum(req)?.kisi) ?? null : null;
     if (kum === 'ana' && kisiGirisi && !aktor) throw new KuralHatasi(__('Oturumdaki kişi artık listede yok; yeniden giriş yap.'), { durum: 401, kod: 'giris' });
+    // Oturum açıkken pasife alınan kişi (ayrıldı) 12 saatlik oturumla okumaya ve onay/ret gibi aşama işlerine devam ediyordu
+    if (aktor?.pasif) throw new KuralHatasi(__('Bu kişi pasife alınmış; oturum kapandı.'), { durum: 401, kod: 'giris', girisModu: config.girisModu });
     const sefMi = aktor?.rol === 'sef';
     /** Gövdedeki kişiyi oturumdaki kişiyle bağlar; başkası adına kayıt yalnız şef vekaletiyle ve izle. */
     async function govde() {

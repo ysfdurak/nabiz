@@ -342,8 +342,23 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
       }
       const an = simdi();
       const geri = istemciId ? 12 * 3_600_000 : 30 * 60_000;
+      // Ön test (18 Aralık 2026): 12 saatten eski bekleyen kontrol sessizce "şimdi"ye yazılıyordu; kimsenin bakmadığı
+      // bu vardiya "kontrol edildi" görünüyordu. Belgelenen kural ret: telefon iletiyi gösterir, ekipman yeniden kontrol edilir.
+      if (istemciId && Number.isInteger(g.bitisMs) && g.bitisMs < an - geri) {
+        throw new KuralHatasi(__('Bu kontrol telefonda 12 saatten uzun bekledi; hangi vardiyanın kontrolü olduğu artık belli değil, kaydedilmedi. Ekipmanı şimdi yeniden kontrol et.'), { durum: 422, kod: 'eski' });
+      }
       const bit = istemciId && Number.isInteger(g.bitisMs) && g.bitisMs <= an && g.bitisMs >= an - geri ? g.bitisMs : an;
-      const bas = Number.isInteger(g.baslangicMs) && g.baslangicMs <= bit && g.baslangicMs >= bit - 30 * 60_000 ? g.baslangicMs : bit;
+      let bas = Number.isInteger(g.baslangicMs) && g.baslangicMs <= bit && g.baslangicMs >= bit - 30 * 60_000 ? g.baslangicMs : bit;
+      // Bir kişi aynı anda iki ekipmanın başında olamaz (ön test 18 Aralık 2026: üç formu birden açıp birlikte kaydeden
+      // operatörün her kontrolü 10 dakika sürmüş görünüyor, "hızlı kontrol" uyarısından kaçıyordu). Kişinin önceki kontrolüyle
+      // çakışan başlangıç o kontrolün bitişine çekilir (süre gerçeğe iner); bitişi de kapsanıyorsa kayıt reddedilir.
+      for (const x of store.kisiKontrolleri(kum, kisi.kod, bas - 30 * 60_000, bit)) {
+        if (x.bitis <= bas || x.baslangic >= bit) continue;
+        if (x.bitis >= bit) {
+          throw new KuralHatasi(__('{0} bu saatlerde başka bir kontrol yapıyor görünüyor ({1}, {2}–{3}). Bir kişi aynı anda iki ekipmanı kontrol edemez.', [kisi.ad, x.ekipman, isoTr(x.baslangic).slice(11, 16), isoTr(x.bitis).slice(11, 16)]), { durum: 409, kod: 'cakisiyor' });
+        }
+        bas = x.bitis;
+      }
       const v = vardiyaBul(bas);
       let id;
       try {
@@ -466,6 +481,8 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
       if (!etiket) throw new KuralHatasi(__('Etiket bulunamadı.'), { durum: 404, kod: 'yok' });
       const kisi = typeof g.kisi === 'string' ? kisiBul(g.kisi) : null;
       if (!kisi) throw new KuralHatasi(__('Kişi seçilmeli (kişi kodu tanınmıyor).'));
+      // Diğer yazma işleri gibi (kisiZorunlu): pasif kişi üstlenemez, onaylayamaz, reddedemez (ön test 18 Aralık 2026)
+      if (kisi.pasif) throw new KuralHatasi(__('Bu kişi pasife alınmış; başka bir kişi seç.'), { durum: 403, kod: 'pasif' });
       const an = simdi();
       const yetki = (kosul, mesaj) => { if (!kosul) throw new KuralHatasi(mesaj, { durum: 403, kod: 'yetki' }); };
       const asamaHatasi = () => new KuralHatasi(__('Etiket bu işlem için uygun aşamada değil (şu an: {0}).', [etiket.asama]), { durum: 409, kod: 'asama' });

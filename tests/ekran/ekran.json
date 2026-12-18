@@ -826,6 +826,17 @@
      "ac_hepsi": 1
     }
    ]
+  },
+  {
+   "sayfa": "#/etiketler",
+   "adimlar": [
+    {
+     "js": "async () => { const t = await (await fetch('/v1/baslangic')).json(); const r = await fetch('/v1/etiket', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ekipman: 'FL-03', renk: 'beyaz', aciklama: 'W'.repeat(300), kisi: t.kisiler.find(k => k.rol === 'operator').kod, yineDeAc: true})}); if (!r.ok) throw new Error('etiket ' + r.status); location.hash = '#/etiket/' + (await r.json()).id; }"
+    },
+    {
+     "bekle": 900
+    }
+   ]
   }
  ],
  "bos": [
