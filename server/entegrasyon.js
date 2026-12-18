@@ -78,8 +78,16 @@ export function gidenIsleyici({ store, ariza, simdi = Date.now, log = () => {} }
     }
     if (g.hedef === 'ariza_kapat') {
       if (!arizaId) throw new DisServisHatasi('Arıza kaydı henüz açılmadı; sonra yeniden denenecek.');
-      const k = await ariza.kapat(arizaId, g.govde, tekrarAnahtari(g));
-      return { id: k.id, sure_dk: k.sure_dk };
+      try {
+        const k = await ariza.kapat(arizaId, g.govde, tekrarAnahtari(g));
+        return { id: k.id, sure_dk: k.sure_dk };
+      } catch (err) {
+        // Kayıt Arıza Defteri'nde başka bir uygulamayla (el ile giriş, yönetici) zaten kapatılmış (409 'kapali'): yeniden
+        // denemek işe yaramaz, kapatma da gerçekleşmiş durumda. Önceden gönderim kalıcı "hata"ya düşüyor, etiket sayfası
+        // olmayan bir sorunu gösteriyordu (tur 2, 19 Aralık 2026). Sonuçta "zaten kapalı" bilgisi saklanır.
+        if (err instanceof DisServisHatasi && err.kod === 'kapali') return { id: arizaId, zatenKapali: true };
+        throw err;
+      }
     }
     throw new DisServisHatasi(`Bilinmeyen hedef: ${g.hedef}`, { kalici: true });
   }
