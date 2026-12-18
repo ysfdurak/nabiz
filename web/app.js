@@ -1472,10 +1472,11 @@ async function pinSayfasi() {
       sonuc.textContent = __('{0} ({1}) için yeni PIN: {2}. Yalnız şimdi gösterilir; kişiye elden ilet.', [k.ad, k.kod, r.pin]);
     } }, pinli.has(k.kod) ? __('Yenile') : __('PIN üret'))));
   sayfa(geri('#/ozet', __('Özet')), el('h1', {}, __('PIN ve işlem izi')), sonuc,
-    el('table', { class: 'tablo' }, el('thead', {}, el('tr', {}, ...[__('Kişi'), __('Kod'), __('Rol'), 'PIN', ''].map((b) => el('th', {}, b)))), el('tbody', {}, ...S.kisiler.map(satir))),
+    // Telefonda (390 px) tablo sayfayı yana kaydırıyordu (tur 2, 19 Aralık 2026): kaydırma tablo kabında
+    el('div', { class: 'tablo-kap' }, el('table', { class: 'tablo' }, el('thead', {}, el('tr', {}, ...[__('Kişi'), __('Kod'), __('Rol'), 'PIN', ''].map((b) => el('th', {}, b)))), el('tbody', {}, ...S.kisiler.map(satir)))),
     el('h2', {}, __('Son işlemler')),
-    el('table', { class: 'tablo' }, el('thead', {}, el('tr', {}, ...[__('Zaman'), __('Kaydeden'), __('Kimin adına'), __('İşlem')].map((b) => el('th', {}, b)))),
-      el('tbody', {}, ...iz.iz.map((r) => el('tr', {}, el('td', {}, new Date(r.zaman).toLocaleString('tr-TR')), el('td', {}, r.kaydeden), el('td', {}, r.adina || '—'), el('td', {}, r.islem))))));
+    el('div', { class: 'tablo-kap' }, el('table', { class: 'tablo' }, el('thead', {}, el('tr', {}, ...[__('Zaman'), __('Kaydeden'), __('Kimin adına'), __('İşlem')].map((b) => el('th', {}, b)))),
+      el('tbody', {}, ...iz.iz.map((r) => el('tr', {}, el('td', {}, new Date(r.zaman).toLocaleString('tr-TR')), el('td', {}, r.kaydeden), el('td', {}, r.adina || '—'), el('td', {}, r.islem)))))));
 }
 
 let girisModuIpucu = null;
