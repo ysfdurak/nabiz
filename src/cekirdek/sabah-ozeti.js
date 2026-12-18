@@ -1,7 +1,7 @@
-// Şefin sabah özeti: geciken etiketler, sorumlusu olmayan kırmızılar, işin kimde biriktiği. Saf fonksiyon:
+// Vardiya amirinin sabah özeti: geciken etiketler, sorumlusu olmayan kırmızılar, işin kimde biriktiği. Saf fonksiyon:
 // sunucu her sabah bunu bildirim olarak gönderir, Özet ekranı aynı metni önizleme olarak gösterir.
 //
-// Neden yalnız bunlar? Şefin sabah ilk sorusu "bugün kimi aramam gerek?". Açık etiketlerin hepsi değil,
+// Neden yalnız bunlar? Vardiya amirinin sabah ilk sorusu "bugün kimi aramam gerek?". Açık etiketlerin hepsi değil,
 // yalnız müdahale isteyenler: hedefi geçmiş olanlar ve sahibi olmayan kırmızılar. Telefonda bir bakışta okunsun diye
 // en çok 5 satır etiket, 3 satır kişi.
 

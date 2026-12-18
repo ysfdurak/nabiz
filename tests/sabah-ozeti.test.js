@@ -1,4 +1,4 @@
-// Şefin sabah özeti: metin kuralları (saf) ve zamanlayıcı (saat, günde bir kez, gönderim biçimi, hata).
+// Vardiya amirinin sabah özeti: metin kuralları (saf) ve zamanlayıcı (saat, günde bir kez, gönderim biçimi, hata).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';

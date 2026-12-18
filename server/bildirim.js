@@ -1,4 +1,4 @@
-// Şefin sabah özeti: her gün SABAH_OZETI_SAATI'nden (Türkiye saati) sonraki ilk kontrolde bir kez gönderilir.
+// Vardiya amirinin sabah özeti: her gün SABAH_OZETI_SAATI'nden (Türkiye saati) sonraki ilk kontrolde bir kez gönderilir.
 // BILDIRIM_URL'ye düz metin POST eder (ntfy.sh uyumlu: telefona anlık bildirim; Diyalog Atölyesi'yle aynı kalıp).
 // Geciken ve sorumlusuz kırmızı yoksa gönderilmez (her sabah "sorun yok" bildirimi gürültü olur), yalnız kayda yazılır.
 // Gönderim uygulamayı asla bekletmez; hata fırlatmaz. Aynı gün ikinci kez gönderilmez (meta: sabah_ozeti_gun),
