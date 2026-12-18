@@ -83,7 +83,7 @@ test('kontrol: eksik madde 400, bilinmeyen kişi 400; sorunlu madde etiket öner
   } finally { await kapat(); }
 });
 
-test('bağlantısız kontrol: aynı istemciId bir kez yazılır; saat telefonda bitirilen andır; 12 saatten eskisi şimdiye yazılır', async () => {
+test('bağlantısız kontrol: aynı istemciId bir kez yazılır; saat telefonda bitirilen andır; 12 saatten eskisi reddedilir', async () => {
   const { tarayici, kapat } = await kur();
   try {
     const a = tarayici();
@@ -100,12 +100,41 @@ test('bağlantısız kontrol: aynı istemciId bir kez yazılır; saat telefonda 
     const ikinci = await a('/v1/kontrol', { json: govde });     // bağlantı gelince kuyruk yeniden gönderdi
     assert.equal(ikinci.govde.tekrar, true);
     assert.equal(ikinci.govde.kontrol.id, ilk.govde.kontrol.id);
+    // Ön test 18 Aralık 2026: 12 saatten eski kontrol eskiden "şimdi"ye yazılıyor, bakılmamış vardiya kontrol edilmiş görünüyordu
+    const once = (await a('/v1/ekipman/FL-02')).govde.sonKontroller.map((k) => k.id);
     const eski = await a('/v1/kontrol', { json: { ...govde, istemciId: 'a1b2c3d4-0002', baslangicMs: SIMDI - 13 * 3_600_000, bitisMs: SIMDI - 13 * 3_600_000 } });
-    assert.equal(eski.govde.kontrol.bitis.slice(11, 16), '10:30');  // 12 saatten eski saat kabul edilmez
+    assert.deepEqual([eski.durum, eski.govde.kod], [422, 'eski']);
+    assert.deepEqual((await a('/v1/ekipman/FL-02')).govde.sonKontroller.map((k) => k.id), once, 'eski kontrol bu vardiyaya yazılmaz');
     const istemcisiz = await a('/v1/kontrol', { json: { ekipman: 'FL-02', kisi: 'K-O01', sonuc, bitisMs: bitis } });
     assert.equal(istemcisiz.govde.kontrol.bitis.slice(11, 16), '10:30'); // istemciId yoksa eski kural: sunucu saati
     assert.equal((await a('/v1/kontrol', { json: { ...govde, istemciId: 'kisa' } })).durum, 400);
     assert.equal((await a('/v1/kontrol', { json: { ...govde, istemciId: "x'; DROP TABLE kontrol;--" } })).durum, 400);
+  } finally { await kapat(); }
+});
+
+test('ön test (18 Aralık 2026): bir kişi aynı anda iki ekipmanı kontrol edemez; çakışan başlangıç önceki bitişe çekilir', async () => {
+  const { tarayici, kapat } = await kur();
+  try {
+    const a = tarayici();
+    await a('/v1/baslangic');
+    const sonuc = (kod) => ({ ekipman: kod, kisi: 'K-O02', sonuc: [] });
+    const liste = (await a('/v1/ekipman/FL-01')).govde.kontrolListesi.map((m) => ({ madde: m.kod, durum: 'ok' }));
+    const gonder = (kod, bas, bit, id) => a('/v1/kontrol', { json: { ...sonuc(kod), sonuc: liste, istemciId: `cakisma-${id}`, baslangicMs: bas, bitisMs: bit } });
+    // Üç formu birden açıp (10:20) art arda kaydeden operatör: her biri eskiden 10 dakika sürmüş görünüyordu
+    const ilk = await gonder('FL-01', SIMDI - 600_000, SIMDI - 120_000, 1);
+    assert.equal(ilk.govde.kontrol.sureSn, 480);
+    const ikinci = await gonder('FL-02', SIMDI - 600_000, SIMDI - 60_000, 2);
+    assert.equal(ikinci.durum, 201);
+    assert.equal(ikinci.govde.kontrol.sureSn, 60, 'başlangıç FL-01 kontrolünün bitişine çekilir');
+    assert.equal(ikinci.govde.kontrol.baslangic, ilk.govde.kontrol.bitis);
+    // Bitişi de başka kontrolün içinde kalan kayıt: o kişi o an başka ekipmanın başındaydı
+    const ic = await gonder('FL-03', SIMDI - 300_000, SIMDI - 200_000, 3);
+    assert.deepEqual([ic.durum, ic.govde.kod], [409, 'cakisiyor']);
+    // Sıralı kontroller ve başka kişinin aynı saatteki kontrolü etkilenmez
+    const sonra = await gonder('FL-04', SIMDI - 50_000, SIMDI, 4);
+    assert.equal(sonra.govde.kontrol.sureSn, 50);
+    const baska = await a('/v1/kontrol', { json: { ekipman: 'FL-05', kisi: 'K-O03', sonuc: liste, istemciId: 'cakisma-5', baslangicMs: SIMDI - 600_000, bitisMs: SIMDI - 60_000 } });
+    assert.equal(baska.govde.kontrol.sureSn, 540);
   } finally { await kapat(); }
 });
 
@@ -299,6 +328,27 @@ test('kişiye özel giriş (GH-011): PIN ile giriş, kayıt oturumdaki kişiye b
     assert.equal((await a('/v1/pin')).durum, 403, 'PIN ekranı yalnız şef');
     const iz = store.izListe();
     assert.ok(iz.some((x) => x.kaydeden === 'K-O01' && x.islem === '/v1/etiket' && x.adina === null));
+  } finally { await kapat(); }
+});
+
+test('ön test (18 Aralık 2026): pasife alınan (ayrılan) kişi PIN\'iyle giremez, açık oturumu da kapanır', async () => {
+  let veri;
+  const { tarayici, store, kapat } = await kur({ MOD: 'kurum', GIRIS: 'kisi', SITE_SIFRESI: '' }, { anaSuz: (a) => (veri = a) });
+  try {
+    pinTanimla(store, 'K-O01', '135790');
+    pinTanimla(store, 'K-O02', '246801');
+    const a = tarayici();
+    assert.equal((await a('/v1/giris', { json: { kisi: 'K-O01', pin: '135790' } })).durum, 200);
+    assert.equal((await a('/v1/etiket')).durum, 200);
+    veri.kisiler.find((k) => k.kod === 'K-O01').pasif = true;   // Arıza Defteri Tanımlar'da ayrıldı
+    const okuma = await a('/v1/etiket');
+    assert.deepEqual([okuma.durum, okuma.govde.kod], [401, 'giris'], 'açık oturum okuyamaz');
+    assert.equal((await a('/v1/kontrol', { json: { ekipman: 'FL-01', sonuc: [] } })).durum, 401);
+    const b = tarayici();
+    veri.kisiler.find((k) => k.kod === 'K-O02').pasif = true;
+    const g = await b('/v1/giris', { json: { kisi: 'K-O02', pin: '246801' } });
+    assert.deepEqual([g.durum, g.govde.kod], [403, 'pasif'], 'doğru PIN de olsa giriş yok');
+    assert.equal((await b('/v1/giris', { json: { kisi: 'K-O02', pin: '000000' } })).durum, 401, 'yanlış PIN pasifliği ele vermez');
   } finally { await kapat(); }
 });
 
