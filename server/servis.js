@@ -3,7 +3,7 @@
 import './i18n.js';
 import { KONTROL_LISTELERI, listeBul } from '../src/cekirdek/kontrol-listeleri.js';
 import { csvOku } from '../src/cekirdek/csv-oku.js';
-import { ASAMALAR, BEKLEME_NEDENLERI, kontrolListesiDogrula, EMNIYET_IZLEME_GUN, RENKLER, asamaSureleri, buVardiyaKontrolu, etiketsizSorunlar, geciktiMi, hizliKontrolMu, kontrolUyumu, sorumluOlabilirMi, varsayilanHedef, vardiyaBul, yetkiliMi } from '../src/cekirdek/kurallar.js';
+import { ASAMALAR, BEKLEME_NEDENLERI, kontrolListesiDogrula, EMNIYET_IZLEME_GUN, RENKLER, asamaSureleri, atamaYetkisi, buVardiyaKontrolu, kontrolVardiyasi, etiketsizSorunlar, geciktiMi, hizliKontrolMu, kontrolUyumu, sorumluOlabilirMi, varsayilanHedef, vardiyaBul, yetkiliMi } from '../src/cekirdek/kurallar.js';
 import { anMs, gecerliGun, gunEkle, gunFarki, isoTr, istanbulGunu } from '../src/cekirdek/zaman.js';
 import { DUNYA_SINIFI, DURUS_KAYIPLARI, durusEkle, oeeRaporu, oeeTopla } from '../src/cekirdek/oee.js';
 import { a3Taslagi } from '../src/cekirdek/a3.js';
@@ -359,7 +359,7 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
         }
         bas = x.bitis;
       }
-      const v = vardiyaBul(bas);
+      const v = kontrolVardiyasi(bas, kisi.vardiya);   // vardiya başından ≤15 dk önceki devir kontrolü kişinin vardiyasına
       let id;
       try {
         id = store.kontrolEkle(kum, { ekipman: e.kod, kisi: kisi.kod, gun: v.gun, vardiya: v.no, baslangic: bas, bitis: bit, sonuc, istemciId });
@@ -466,6 +466,11 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
       const kisi = kisiZorunlu(g.kisi, 'etiket_ata', etiket);
       if (g.sorumlu === undefined && g.hedefTarih === undefined) throw new KuralHatasi(__('Sorumlu ya da hedef tarih verilmeli.'));
       const sorumlu = g.sorumlu === undefined ? etiket.sorumlu : g.sorumlu === null ? null : sorumluDogrula(g.sorumlu, etiket.renk).kod;
+      // Ön test kararı (18 Aralık 2026): atanmış etiketi yalnız şef ya da mevcut sorumlu devreder; sorumlusuzu teknisyen
+      // yalnız kendine alır. Önceden başka teknisyen önce kendine atayıp sonra kapatarak "yalnız sorumlu kapatır" kuralını aşıyordu.
+      const engel = atamaYetkisi(kisi, etiket, { sorumluDegisir: (sorumlu ?? null) !== (etiket.sorumlu ?? null), yeniSorumlu: sorumlu });
+      if (engel === 'sorumlu') throw new KuralHatasi(__('Bu etiketin sorumlusu {0}: sorumluyu ve hedef tarihi yalnız o ya da şef değiştirir. İşi almak istiyorsan şefe söyle.', [kisiBul(etiket.sorumlu)?.ad ?? etiket.sorumlu]), { durum: 403, kod: 'yetki' });
+      if (engel === 'kendine') throw new KuralHatasi(__('Sorumlusuz etiketi yalnız kendine alabilirsin; başkasına vermek şefin işi.'), { durum: 403, kod: 'yetki' });
       const hedef = g.hedefTarih === undefined ? etiket.hedef : hedefDogrula(g.hedefTarih, istanbulGunu(simdi()));
       if (!store.etiketAta(kum, id, { sorumlu, hedef, kisi: kisi.kod, zaman: simdi() })) throw new KuralHatasi(__('Kapalı etiketin sorumlusu değiştirilemez.'), { durum: 409, kod: 'kapali' });
       return this.etiketDetay(kum, id);
@@ -621,6 +626,8 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
       return {
         ...etiketGorunumu(e),
         hedefIzi: store.hedefIzi(kum, id).map((x) => ({ zaman: isoTr(x.zaman), kisiAd: kisiBul(x.kisi)?.ad ?? x.kisi, eski: x.eski, yeni: x.yeni })),
+        /** Sorumlu değişiklikleri (kim, kimden kime): ön test kararı 18 Aralık 2026. */
+        sorumluIzi: store.sorumluIzi(kum, id).map((x) => ({ zaman: isoTr(x.zaman), kisi: x.kisi, kisiAd: kisiBul(x.kisi)?.ad ?? x.kisi, eski: x.eski, eskiAd: x.eski ? kisiBul(x.eski)?.ad ?? x.eski : null, yeni: x.yeni, yeniAd: x.yeni ? kisiBul(x.yeni)?.ad ?? x.yeni : null })),
         asamaIzi: store.asamaIzi(kum, id).map((x) => ({ zaman: isoTr(x.zaman), kisiAd: kisiBul(x.kisi)?.ad ?? x.kisi, eski: x.eski, yeni: x.yeni, neden: x.neden, not: x.notu })),
         sureler: asamaSureleri(e, store.asamaIzi(kum, id), simdi()),
         etiketsiz: e.durum === 'acik' ? etiketsizler(kum, e.ekipman).get(e.ekipman) ?? [] : [],
@@ -929,22 +936,29 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
       };
     },
 
-    /** Şefin sabah özeti (bildirim metni ve önizleme): geciken etiketler, sorumlusuz kırmızılar, gecikme kimde, geciken bakım. */
-    async sabahOzeti(kum) {
+    /**
+     * Şefin sabah özeti (bildirim metni ve önizleme): geciken etiketler, sorumlusuz kırmızılar, gecikme kimde, geciken bakım.
+     * kisiOlcu: "gecikme kimde" (kişi başına toplam) yalnız şefe (ön test kararı 18 Aralık 2026); varsayılan kapalı.
+     */
+    async sabahOzeti(kum, { kisiOlcu = false } = {}) {
       const bugun = istanbulGunu(simdi());
       const acik = store.etiketler(kum, { durum: 'acik', limit: 2000 });
       const gecikenler = acik.filter((e) => geciktiMi(e, bugun)).map(etiketGorunumu);
       const sorumsuzKirmizilar = acik.filter((e) => e.renk === 'kirmizi' && !e.sorumlu).map(etiketGorunumu);
-      const sorumluYuku = [...Map.groupBy(gecikenler.filter((e) => e.sorumlu), (e) => e.sorumluAd)].map(([ad, l]) => ({ ad, geciken: l.length }))
+      const sorumluYuku = !kisiOlcu ? [] : [...Map.groupBy(gecikenler.filter((e) => e.sorumlu), (e) => e.sorumluAd)].map(([ad, l]) => ({ ad, geciken: l.length }))
         .sort((x, y) => y.geciken - x.geciken);
       // Takvime göre geciken planlı bakımlar (Arıza Defteri'ne ulaşılamazsa özet yine gider, bakım satırı olmaz)
       let gecikenBakimlar = [];
       if (ariza.acik) { try { gecikenBakimlar = (await this.bakimDurumu()).satirlar.filter((x) => x.durum === 'gecikti'); } catch { gecikenBakimlar = []; } }
-      return { gun: bugun, ...sabahOzeti({ gecikenler, sorumsuzKirmizilar, sorumluYuku, gecikenBakimlar }, { bugun, uygulamaUrl: appUrl }) };
+      return { gun: bugun, kisiOlcu, ...sabahOzeti({ gecikenler, sorumsuzKirmizilar, sorumluYuku, gecikenBakimlar }, { bugun, uygulamaUrl: appUrl }) };
     },
 
-    /** Yönetici özeti: kontrol uyumu, açık etiketler, kapanma süreleri, en sık sorunlu maddeler. */
-    ozet(kum, q = {}) {
+    /**
+     * Yönetici özeti: kontrol uyumu, açık etiketler, kapanma süreleri, en sık sorunlu maddeler.
+     * kisiOlcu: kişiyi değerlendiren bölümler ("hızlı kontrol yapan kişiler", sorumlu başına yük) yalnız şefe (ön test kararı
+     * 18 Aralık 2026). Varsayılan kapalı: yeni bir çağıran (MCP gibi) kimliği bilinmeyen birine kişi kırılımı açmasın.
+     */
+    ozet(kum, q = {}, { kisiOlcu = false } = {}) {
       const gunSayisi = [1, 7, 30].includes(Number(q.gun)) ? Number(q.gun) : 7;
       const an = simdi();
       const bugun = istanbulGunu(an);
@@ -975,7 +989,7 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
         hizliKontrol: (() => {
           const l = kontroller.filter((k) => hizliKontrolMu(k, listeAktif(kum, ekipmanBul(k.ekipman)?.tip).length || 5));
           return { adet: l.length, oran: kontroller.length ? l.length / kontroller.length : null,
-            kisiler: [...Map.groupBy(l, (k) => k.kisi)].map(([kod, x]) => ({ kod, ad: kisiBul(kod)?.ad ?? kod, adet: x.length })).sort((a2, b2) => b2.adet - a2.adet).slice(0, 3) };
+            ...(kisiOlcu ? { kisiler: [...Map.groupBy(l, (k) => k.kisi)].map(([kod, x]) => ({ kod, ad: kisiBul(kod)?.ad ?? kod, adet: x.length })).sort((a2, b2) => b2.adet - a2.adet).slice(0, 3) } : {}) };
         })(),
         bugunUyum: { oran: bugunUyum.oran, eksik: bugunUyum.ekipmanlar.filter((x) => x.eksik.length).map((x) => ({ kod: x.kod, vardiyalar: x.eksik })) },
         ekipmanUyum: uyum.ekipmanlar.map(({ kod, beklenen, yapilan }) => ({ kod, ad: ekipmanBul(kod)?.ad, beklenen, yapilan, oran: beklenen ? yapilan / beklenen : null })),
@@ -986,10 +1000,11 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
           geciken: acik.filter((e) => geciktiMi(e, bugun)).length, sorumsuzKirmizi: acik.filter((e) => e.renk === 'kirmizi' && !e.sorumlu).length,
           ertelenen: acik.filter((e) => e.erteleme).length,
         },
-        /** Sorumlu başına açık ve geciken etiket: iş kimde birikiyor? */
-        sorumluYuku: [...Map.groupBy(acik.filter((e) => e.sorumlu), (e) => e.sorumlu)].map(([kod, l]) => ({
+        kisiOlcu,
+        /** Sorumlu başına açık ve geciken etiket: iş kimde birikiyor? (yalnız şef) */
+        ...(kisiOlcu ? { sorumluYuku: [...Map.groupBy(acik.filter((e) => e.sorumlu), (e) => e.sorumlu)].map(([kod, l]) => ({
           kod, ad: kisiBul(kod)?.ad ?? kod, acik: l.length, geciken: l.filter((e) => geciktiMi(e, bugun)).length,
-        })).sort((x, y) => y.geciken - x.geciken || y.acik - x.acik),
+        })).sort((x, y) => y.geciken - x.geciken || y.acik - x.acik) } : {}),
         donemEtiket: { kirmizi: etiketler.filter((e) => e.renk === 'kirmizi').length, beyaz: etiketler.filter((e) => e.renk === 'beyaz').length },
         /** Arıza Defteri'ne gönderim kuyruğu: birikme ya da kalıcı hata şefin önüne çıksın (GH-012). */
         gonderim: (() => { const d = store.gidenDurumu(kum); return { bekliyor: d.bekliyor ?? 0, hata: d.hata ?? 0, enEskiDk: d.enEski ? Math.round((an - d.enEski) / 60_000) : null }; })(),

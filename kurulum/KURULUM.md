@@ -67,7 +67,8 @@ satırları yeter. `APP_URL` bu adresle aynı olmalı (çerezler buna göre `Sec
 | Dışarıya ne gider? | Yalnız sizin tanımladığınız iç adreslere (Arıza Defteri, Nabız Analiz). Başka hiçbir yere. |
 | Kap güvenliği | Kök dosya sistemi salt okunur, Linux yetkileri kapalı, yetki yükseltme yok, bellek ve süreç sınırlı (`compose.yml`). |
 | Güncelleme | `.env`'de `SURUM`'u yeni sürüme yazın → `docker compose pull && docker compose up -d` (internetsiz: yeni imaj arşivini `docker load`). Veri birimi korunur. |
-| Claude bağlantısı (MCP) | Varsayılan **kapalı** (`MCP_ENABLED=false`). Açılırsa erişim anahtarla; ayrıntı depodaki `docs/MCP.md`. |
+| Claude bağlantısı (MCP) | Varsayılan **kapalı** (`MCP_ENABLED=false`). Açılırsa erişim anahtarla; araçlar salt okumadır ve kişi kimliği taşımadığı için kişi bazlı ölçüleri (hızlı kontrol yapan kişiler, sorumlu başına yük) vermez. Ayrıntı: depodaki [docs/SUNUCU_KURULUMU.md](https://github.com/ysfdurak/nabiz/blob/main/docs/SUNUCU_KURULUMU.md) → "Yapay zekâ bağlantısı (MCP)". |
+| Kim neyi görür? | Etiket listeleri herkese açıktır (görsel yönetim). Özet ekranının kişi bazlı bölümleri ve sabah özetindeki "Gecikme kimde" yalnız şefe; atanmış etiketin sorumlusunu yalnız şef ya da mevcut sorumlu değiştirir, sorumlusuz etiketi teknisyen kendine alır; her sorumlu değişikliği etiketin geçmişinde. |
 
 Ayrıntılı sunucu notları ve kurum hesabıyla giriş (OIDC): depodaki [docs/SUNUCU_KURULUMU.md](https://github.com/ysfdurak/nabiz/blob/main/docs/SUNUCU_KURULUMU.md).
 

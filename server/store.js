@@ -11,6 +11,7 @@
 //   giden   : Arıza Defteri'ne gidecek istekler (kuyruk; hata olursa yeniden denenir). Bir etikete ya da duruşa bağlıdır.
 //   sayac   : günlük kullanım sınırları
 //   hedef_iz: etiketin hedef tarihi her değiştiğinde eski ve yeni hedef, değiştiren kişi (erteleme görünür kalsın)
+//   sorumlu_iz: etiketin sorumlusu her değiştiğinde eski ve yeni sorumlu, değiştiren kişi (devralma görünür kalsın)
 //   oturum  : kurum modunda giriş oturumları (anahtarın kendisi değil, özeti)
 import { DatabaseSync } from 'node:sqlite';
 import { randomBytes } from 'node:crypto';
@@ -96,6 +97,11 @@ export function openStore(dosya) {
     id INTEGER PRIMARY KEY AUTOINCREMENT, etiket TEXT NOT NULL REFERENCES etiket(id) ON DELETE CASCADE,
     zaman INTEGER NOT NULL, kisi TEXT NOT NULL, eski TEXT, yeni TEXT NOT NULL, neden TEXT, notu TEXT);
     CREATE INDEX IF NOT EXISTS asama_iz_etiket ON asama_iz (etiket);`);
+  // Sorumlu değişikliği izi (ön test kararı, 18 Aralık 2026): "işi kim kimden aldı" sorusu cevapsızdı (Serkan → Murat görünmüyordu).
+  db.exec(`CREATE TABLE IF NOT EXISTS sorumlu_iz (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, etiket TEXT NOT NULL REFERENCES etiket(id) ON DELETE CASCADE,
+    zaman INTEGER NOT NULL, kisi TEXT NOT NULL, eski TEXT, yeni TEXT);
+    CREATE INDEX IF NOT EXISTS sorumlu_iz_etiket ON sorumlu_iz (etiket);`);
   // Kontrol listesi tanımları (17 Aralık 2026 kör testi: maddeler kodda sabitti, kurum kendi listesini giremiyordu).
   // Alan (kum) başına: ziyaretçinin denemesi kurumun listesini değiştirmez. Satır yoksa koddaki varsayılan liste geçerli.
   db.exec(`CREATE TABLE IF NOT EXISTS kontrol_tanim (
@@ -231,7 +237,10 @@ export function openStore(dosya) {
       if (!e) return 0;
       const eski = e.asama ?? (e.durum === 'kapali' ? 'kapali' : e.sorumlu ? 'atandi' : 'acik');
       if (eskiler && !eskiler.includes(eski)) return 0;
-      if (sorumlu !== undefined) db.prepare('UPDATE etiket SET sorumlu = ? WHERE kum = ? AND id = ?').run(sorumlu, kum, id);
+      if (sorumlu !== undefined && sorumlu !== e.sorumlu) {
+        db.prepare('UPDATE etiket SET sorumlu = ? WHERE kum = ? AND id = ?').run(sorumlu, kum, id);
+        db.prepare('INSERT INTO sorumlu_iz (etiket, zaman, kisi, eski, yeni) VALUES (?, ?, ?, ?, ?)').run(id, zaman, kisi, e.sorumlu, sorumlu);
+      }
       db.prepare('UPDATE etiket SET asama = ? WHERE kum = ? AND id = ?').run(yeni, kum, id);
       db.prepare('INSERT INTO asama_iz (etiket, zaman, kisi, eski, yeni, neden, notu) VALUES (?, ?, ?, ?, ?, ?, ?)').run(id, zaman, kisi, eski, yeni, neden, not);
       return 1;
@@ -257,7 +266,7 @@ export function openStore(dosya) {
     },
     /** Yalnız açık etiketin sorumlusu ve hedefi değişir; döner: değişen satır sayısı. */
     etiketAta: (kum, id, { sorumlu, hedef, kisi, zaman }) => islem(() => {
-      const onceki = db.prepare("SELECT hedef FROM etiket WHERE kum = ? AND id = ? AND durum = 'acik'").get(kum, id);
+      const onceki = db.prepare("SELECT hedef, sorumlu FROM etiket WHERE kum = ? AND id = ? AND durum = 'acik'").get(kum, id);
       if (!onceki) return 0;
       db.prepare('UPDATE etiket SET sorumlu = ?, hedef = ? WHERE kum = ? AND id = ?').run(sorumlu, hedef, kum, id);
       // Sorumlu atanınca "Açık" → "Atandı"; sorumlu kaldırılınca geri (müdahaledeki iş aşamasını korur)
@@ -267,8 +276,11 @@ export function openStore(dosya) {
       if (yeni !== (a.asama ?? null)) db.prepare('UPDATE etiket SET asama = ? WHERE kum = ? AND id = ?').run(yeni, kum, id);
       if (yeni !== simdiki) db.prepare('INSERT INTO asama_iz (etiket, zaman, kisi, eski, yeni) VALUES (?, ?, ?, ?, ?)').run(id, zaman, kisi, simdiki, yeni);
       if (onceki.hedef !== hedef) db.prepare('INSERT INTO hedef_iz (etiket, zaman, kisi, eski, yeni) VALUES (?, ?, ?, ?, ?)').run(id, zaman, kisi, onceki.hedef, hedef);
+      if ((onceki.sorumlu ?? null) !== (sorumlu ?? null)) db.prepare('INSERT INTO sorumlu_iz (etiket, zaman, kisi, eski, yeni) VALUES (?, ?, ?, ?, ?)').run(id, zaman, kisi, onceki.sorumlu, sorumlu);
       return 1;
     }),
+    /** Etiketin sorumlu değişiklikleri (eski → yeni, değiştiren), eskiden yeniye. */
+    sorumluIzi: (kum, id) => db.prepare('SELECT s.zaman, s.kisi, s.eski, s.yeni FROM sorumlu_iz s JOIN etiket e ON e.id = s.etiket WHERE e.kum = ? AND s.etiket = ? ORDER BY s.id').all(kum, id),
     /** Etiketin hedef tarihi değişiklikleri, eskiden yeniye. */
     hedefIzi: (kum, id) => db.prepare('SELECT h.zaman, h.kisi, h.eski, h.yeni FROM hedef_iz h JOIN etiket e ON e.id = h.etiket WHERE e.kum = ? AND h.etiket = ? ORDER BY h.id').all(kum, id),
 

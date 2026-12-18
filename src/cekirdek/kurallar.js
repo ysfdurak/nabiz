@@ -14,6 +14,25 @@ export function vardiyaBul(ms) {
 /** Vardiyanın başlangıcı (ms). */
 export const vardiyaBasi = (gun, no) => anMs(gun, no === 1 ? 8 : no === 2 ? 16 : 0);
 
+/** Vardiya başından en çok kaç dakika önce başlayan kontrol sonraki vardiyanın devir kontrolü sayılabilir. */
+export const DEVIR_ERKEN_DK = 15;
+
+/**
+ * Kontrolün yazılacağı vardiya (ön test kararı, 18 Aralık 2026). Vardiya, kontrolün başladığı saatten bulunur; ama
+ * sonraki vardiyanın başlangıcından en çok 15 dk önce başlayan kontrol, kişinin kendi vardiyası o sonraki vardiyaysa
+ * sonraki vardiyaya yazılır: 07:50'de gelip devir kontrolüne başlayan 1. vardiya operatörünün kontrolü 3. vardiyaya
+ * düşüyor, 08:05'te ekipman 1. vardiya için "kontrol yok" görünüyordu. Kişinin vardiyası başkaysa (gece operatörü
+ * çıkmadan son turunu yapıyor) saat neyse o.
+ * @param {number} ms kontrolün başlangıcı
+ * @param {number|undefined} kisiVardiya kişinin vardiyası (1, 2, 3)
+ */
+export function kontrolVardiyasi(ms, kisiVardiya) {
+  const v = vardiyaBul(ms);
+  const sonraki = v.no === 3 ? { gun: v.gun, no: 1 } : v.no === 1 ? { gun: v.gun, no: 2 } : { gun: gunEkle(v.gun, 1), no: 3 };
+  const kalan = vardiyaBasi(sonraki.gun, sonraki.no) - ms;
+  return kisiVardiya === sonraki.no && kalan > 0 && kalan <= DEVIR_ERKEN_DK * 60_000 ? sonraki : v;
+}
+
 /** Vardiyaların zaman sırası: önce 3 (00-08), sonra 1, sonra 2. */
 const SIRA = { 3: 0, 1: 1, 2: 2 };
 
@@ -22,7 +41,7 @@ const SIRA = { 3: 0, 1: 1, 2: 2 };
  *   kontrol ve etiket açma: herkes
  *   etiket kapatma: şef her zaman; sorumlusu atanmışsa yalnız sorumlu (17 Aralık 2026 kör testi: başkasına atanmış işi
  *     başka bir teknisyen kapatabiliyordu); atanmamışsa kırmızıyı teknisyen, beyazı açan operatör ya da teknisyen
- *   sorumlu atama ve hedef tarih değiştirme: teknisyen ve şef
+ *   sorumlu atama ve hedef tarih değiştirme: teknisyen ve şef; ayrıntısı atamaYetkisi (18 Aralık 2026 kararı)
  *   arıza duruşunu bitirme: teknisyen ve şef (ayar, küçük duruş gibi diğer duruşları ekipmanı yeniden çalıştıran operatör de bitirir)
  */
 export function yetkiliMi(kisi, eylem, etiket = null) {
@@ -38,6 +57,23 @@ export function yetkiliMi(kisi, eylem, etiket = null) {
   if (eylem === 'etiket_ata') return ['teknisyen', 'sef'].includes(kisi.rol);
   if (eylem === 'tanim') return kisi.rol === 'sef';
   return false;
+}
+
+/**
+ * Sorumlu ve hedef değişikliği kimin işi? (Ön test kararı, 18 Aralık 2026: Pusula kararının etikete uygulanışı.)
+ *   şef                 : her zaman (işi dağıtan odur)
+ *   atanmış etiket      : yalnız mevcut sorumlu (işi bırakır ya da devreder); başka teknisyen "kendine atayıp kapatma" ile
+ *                         sorumlunun işini alamaz (ön testte iki adımda aşılıyordu)
+ *   sorumlusuz etiket   : teknisyen yalnız kendini sorumlu yapar (üstlenme); başkasına vermek şefin işidir
+ *   hedef tarih         : atanmışsa şef ya da sorumlu, sorumlusuzsa teknisyen ya da şef (başkasının işini erteleyemez)
+ * @returns {null|'rol'|'sorumlu'|'kendine'} null: yetkili; değilse nedeni
+ */
+export function atamaYetkisi(kisi, etiket, { sorumluDegisir = false, yeniSorumlu = null } = {}) {
+  if (!yetkiliMi(kisi, 'etiket_ata', etiket)) return 'rol';
+  if (kisi.rol === 'sef') return null;
+  if (etiket?.sorumlu) return kisi.kod === etiket.sorumlu ? null : 'sorumlu';
+  if (sorumluDegisir && yeniSorumlu !== kisi.kod) return 'kendine';
+  return null;
 }
 
 /**

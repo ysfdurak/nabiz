@@ -1,7 +1,7 @@
 // Kurallar: vardiya sınırları, kim neyi kapatır, kontrol uyumu.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { kontrolUyumu, vardiyaBul, yetkiliMi } from '../src/cekirdek/kurallar.js';
+import { kontrolUyumu, kontrolVardiyasi, vardiyaBul, yetkiliMi } from '../src/cekirdek/kurallar.js';
 import { KONTROL_LISTELERI } from '../src/cekirdek/kontrol-listeleri.js';
 import { anMs } from '../src/cekirdek/zaman.js';
 import ana from '../veri/ana-veriler.json' with { type: 'json' };
@@ -154,4 +154,15 @@ test('tipinden sapan ekipman: diğerlerinin hızıyla kıyas, üç koşul birden
   assert.deepEqual(ekipmanSapmalari([e('A', 2), e('B', 2), e('C', 8, 400_000)]), []);
   // Tek ekipmanlı tipte kıyas yok
   assert.deepEqual(ekipmanSapmalari([{ kod: 'X', tip: 'tek', arizaSayisi: 20, planliDk: 1000 }]), []);
+});
+
+test('ön test kararı (18 Aralık 2026): devir kontrolünün vardiyası, 15 dk sınırı ve gün dönümü', () => {
+  const g = '2026-11-24';
+  assert.deepEqual(kontrolVardiyasi(anMs(g, 7, 45), 1), { gun: g, no: 1 }, 'tam 15 dk önce: sonraki vardiya');
+  assert.deepEqual(kontrolVardiyasi(anMs(g, 7, 44), 1), { gun: g, no: 3 }, '16 dk önce: saatin vardiyası');
+  assert.deepEqual(kontrolVardiyasi(anMs(g, 7, 50), 3), { gun: g, no: 3 }, 'kişinin vardiyası başkaysa saat neyse o');
+  assert.deepEqual(kontrolVardiyasi(anMs(g, 7, 50), undefined), { gun: g, no: 3 }, 'vardiyası bilinmeyen kişi');
+  assert.deepEqual(kontrolVardiyasi(anMs(g, 15, 50), 2), { gun: g, no: 2 });
+  assert.deepEqual(kontrolVardiyasi(anMs(g, 23, 50), 3), { gun: '2026-11-25', no: 3 }, 'gün dönümü');
+  assert.deepEqual(kontrolVardiyasi(anMs(g, 8, 0), 1), { gun: g, no: 1 }, 'vardiya başladıysa değişmez');
 });

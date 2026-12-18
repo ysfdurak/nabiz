@@ -24,7 +24,7 @@ Ticari olmayan bir portföy projesidir. Arayüz Türkçedir. Demo veri sentetikt
 - **Emniyet sorunu kaybolmaz:** Kontrolde emniyet maddesine "Sorun var" denip etiket açılmazsa ekipman listede, kartta ve Özet'te "Duruyor" kalır; operatörün sonraki kontrolü bunu silmez.
 - **Ertelenen hedef görünür:** Hedef tarihi değişince ilk hedef, kaç kez ve kimin ertelediği etikette kalır; Özet ertelenenleri ayrıca listeler.
 - **Gönderim kuyruğu:** Arıza Defteri o an cevap vermezse gönderim kaybolmaz. 1, 5, 15 ve 60 dakika arayla yeniden denenir. Durumu etiket sayfasında görünür.
-- **Özet:** Kontrol uyumu (bugün, 7 gün, 30 gün), eksik kontroller, açık ve geciken etiketler, sorumlu başına iş, ortalama kapanma süresi ve en sık sorunlu maddeler.
+- **Özet:** Kontrol uyumu (bugün, 7 gün, 30 gün), eksik kontroller, açık ve geciken etiketler, sorumlu başına iş (kişi bazlı bölümler yalnız şefe), ortalama kapanma süresi ve en sık sorunlu maddeler.
 - **Demo:** Her ziyaretçi kendi deneme alanında çalışır. Alan örnek 7 günlük geçmişle açılır ve 72 saat sonra silinir. Gönderimler gerçek sisteme gitmez, "gidecek içerik" olarak gösterilir.
 - **Duruş kaydı (V2):** Arıza dışındaki kayıplar da (ayar, küçük duruş, hız, kalite) telefondan girilir ve Arıza Defteri'ne gider.
 - **Kayıp ve OEE (V2):** Depo, tip, ekipman ve gün bazında OEE (kullanılabilirlik × performans × kalite), kayıp şelalesi, 6 büyük kayıp, Pareto.

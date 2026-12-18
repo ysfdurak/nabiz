@@ -260,6 +260,10 @@ const BAGLANTI_OKU = __('Sunucuya ulaşılamıyor. İnternet bağlantını kontr
 const BAGLANTI_YAZ = __('Bağlantı yok, kaydedilmedi. Bağlantı gelince tekrar dene; yazdıkların silinmedi.');
 async function api(yol, { method = 'GET', govde, ham, tur, ekransiz = false } = {}) {
   const ayar = { method, headers: { Accept: 'application/json' } };
+  // Özet ekranının kişi kırılımı yalnız şefe (ön test kararı 18 Aralık 2026). GIRIS=kisi'de sunucu kimliği oturumdan alır,
+  // bu başlığa bakmaz; demoda ve ortak girişte telefonda seçilen kişi okumada bu başlıkla gider.
+  const okuyan = S ? kisi() : null;
+  if (okuyan) ayar.headers['X-Nabiz-Kisi'] = okuyan.kod;
   if (govde) { ayar.headers['Content-Type'] = 'application/json'; ayar.body = JSON.stringify(govde); }
   if (ham) { ayar.headers['Content-Type'] = tur; ayar.body = ham; }
   // Okuma sürerken başka ekrana geçildiyse geç gelen yanıt yeni ekranın (yarım yazılmış formun) üstüne çizmesin: çağıran beklemede kalır
@@ -348,6 +352,8 @@ function kisiSec(rolSecili, rolListesi) {
       }, k.ad, el('small', {}, __('{0}. vardiya', [k.vardiya]))))),
       el('button', { type: 'button', class: 'metin-dugme', onclick: () => kisiSec(undefined, true) }, __('← Rol değiştir')));
   }
+  // Demo kimliği listeden seçilir; kurumda kimlik PIN'den gelir (ön test kararı 18 Aralık 2026): ziyaretçi farkı bilsin
+  if (S.demo && !o) $('kisi-listesi').append(el('p', { class: 'ipucu demo-kimlik' }, __('Demoda rolleri denemek için kişiyi listeden seçersin. Kurumda herkes kendi PIN\'iyle girer ve yalnız kendi adına işlem yapar.')));
   if (o) $('kisi-listesi').append(...cikisDugmesi(o).filter(Boolean)); // şef: vekaleten kişi seçer, kendisi de çıkabilir
   if (!$('kisi-penceresi').open) $('kisi-penceresi').showModal();
 }
@@ -1245,9 +1251,12 @@ async function etiketSayfasi(id) {
     sr.beklemedeDk ? [el('dt', {}, __('Beklemede')), el('dd', {}, saatDk(sr.beklemedeDk), ' · ', Object.entries(sr.beklemedeNeden || {}).map(([n, dk]) => `${NEDEN_AD[n] || n} ${saatDk(dk)}`).join(', '))] : null,
     sr.onayDk != null ? [el('dt', {}, __('Onay')), el('dd', {}, saatDk(sr.onayDk))] : null);
 
-  const atayabilir = t.durum === 'acik' && k && ['teknisyen', 'sef'].includes(k.rol);
+  // Sunucudaki kuralla aynı (kurallar.js atamaYetkisi, ön test kararı 18 Aralık 2026): atanmış etiketi şef ya da mevcut
+  // sorumlu devreder; sorumlusuz etiketi teknisyen yalnız kendine alır
+  const atayabilir = t.durum === 'acik' && k && (k.rol === 'sef' || (t.sorumlu ? k.kod === t.sorumlu && k.rol === 'teknisyen' : k.rol === 'teknisyen'));
+  const ataSecenek = k && k.rol !== 'sef' && !t.sorumlu ? sorumlular(t.renk).filter((x) => x.kod === k.kod) : sorumlular(t.renk);
   const ataSorumlu = el('select', { 'aria-label': __('Sorumlu') }, el('option', { value: '' }, __('Atanmadı')),
-    ...sorumlular(t.renk).map((x) => el('option', { value: x.kod, selected: x.kod === t.sorumlu }, `${x.ad} (${ROL[x.rol]})`)));
+    ...ataSecenek.map((x) => el('option', { value: x.kod, selected: x.kod === t.sorumlu }, `${x.ad} (${ROL[x.rol]})`)));
   const ataHedef = el('input', { type: 'date', value: t.hedef || '', min: bugunGun(), 'aria-label': __('Hedef tarih') });
   const ataForm = t.durum === 'acik' ? el('form', { class: 'form ata', onsubmit: async (ev) => {
     ev.preventDefault();
@@ -1264,7 +1273,7 @@ async function etiketSayfasi(id) {
   atayabilir ? [el('div', { class: 'satir-alanlar' }, ataSorumlu, ataHedef),
     el('small', { class: 'soluk' }, __('Hedef tarih isteğe bağlı: değiştirmezsen ya da boşaltırsan kuralın verdiği tarih ({0}) kalır. Değişiklik ertelenme olarak kayda geçer.', [hedefGun(t.hedef) || '–'])),
     el('button', { type: 'submit', class: 'dugme' }, __('Kaydet'))]
-    : el('p', { class: 'soluk' }, __('Sorumluyu ve hedef tarihi teknisyen ya da şef değiştirir.'))) : null;
+    : el('p', { class: 'soluk' }, t.sorumlu ? __('Sorumluyu ve hedef tarihi sorumlusu ({0}) ya da şef değiştirir.', [t.sorumluAd || t.sorumlu]) : __('Sorumluyu ve hedef tarihi teknisyen ya da şef değiştirir.'))) : null;
 
   sayfa(
     geri(`#/e/${t.ekipman}`, t.ekipman),
@@ -1276,6 +1285,8 @@ async function etiketSayfasi(id) {
       t.maddeMetni ? [el('dt', {}, __('Kontrol maddesi')), el('dd', {}, t.maddeMetni)] : null,
       el('dt', {}, __('Açan')), el('dd', {}, `${t.kisiAd} · ${gunSaat(t.olusturma)}`),
       el('dt', {}, __('Sorumlu')), el('dd', {}, t.sorumluAd || (t.renk !== 'kirmizi' ? t.kisiAd : t.durum === 'acik' ? __('Atanmadı') : __('Atanmadan kapatıldı'))),
+      t.sorumluIzi?.length ? [el('dt', {}, __('Sorumlu değişikliği')), el('dd', {},
+        ...t.sorumluIzi.map((x) => el('div', {}, `${gunSaat(x.zaman)} · ${x.kisiAd}: ${x.eskiAd || __('Atanmadı')} → ${x.yeniAd || __('Atanmadı')}`)))] : null,
       t.hedef ? [el('dt', {}, __('Hedef')), el('dd', {}, hedefGun(t.hedef), ' ', t.gecikti ? rozet('kirmizi koyu', __('{0} gün gecikti', [t.gecikmeGun])) : null)] : null,
       t.hedefIzi.length ? [el('dt', {}, __('Hedef değişikliği')), el('dd', {}, t.erteleme ? el('strong', {}, __('İlk hedef {0}, {1} kez ertelendi', [hedefGun(t.ilkHedef), t.erteleme])) : null,
         ...t.hedefIzi.map((x) => el('div', {}, `${gunSaat(x.zaman)} · ${x.kisiAd}: ${hedefGun(x.eski) || '–'} → ${hedefGun(x.yeni)}`)))] : null,
@@ -1343,7 +1354,8 @@ async function ozetSayfasi(q) {
       kpi(__('Geciken'), String(o.acik.geciken), __('hedef tarihi geçmiş açık etiket') + (o.acik.ertelenen ? ` · ${__('{0} etiketin hedefi ertelendi', [o.acik.ertelenen])}` : '')),
       o.gonderim && (o.gonderim.bekliyor || o.gonderim.hata) ? kpi(__('Arıza Defteri kuyruğu'), __('{0} bekliyor · {1} hata', [o.gonderim.bekliyor, o.gonderim.hata]), o.gonderim.hata ? __('kalıcı hatalar etiket sayfasında; elle kontrol et') : __('en eskisi {0} dk', [o.gonderim.enEskiDk])) : null,
       kpi(__('Sorumlusuz kırmızı'), String(o.acik.sorumsuzKirmizi), __('atama bekliyor')),
-      kpi(__('Hızlı kontrol'), String(o.hizliKontrol.adet), o.hizliKontrol.adet ? __('bakılmadan işaretlenmiş olabilir · {0}', [o.hizliKontrol.kisiler.map((x) => `${x.ad} ${x.adet}`).join(', ')]) : __('madde başına 6 sn altı yok')),
+      kpi(__('Hızlı kontrol'), String(o.hizliKontrol.adet), !o.hizliKontrol.adet ? __('madde başına 6 sn altı yok') : o.hizliKontrol.kisiler
+        ? __('bakılmadan işaretlenmiş olabilir · {0}', [o.hizliKontrol.kisiler.map((x) => `${x.ad} ${x.adet}`).join(', ')]) : __('bakılmadan işaretlenmiş olabilir')),
       kpi(__('Kapanma (kırmızı)'), o.ortKapanmaSaat.kirmizi == null ? '–' : __('{0} sa', [o.ortKapanmaSaat.kirmizi.toLocaleString('tr-TR')]), __('ortalama')),
       kpi(__('Kapanma (beyaz)'), o.ortKapanmaSaat.beyaz == null ? '–' : __('{0} sa', [o.ortKapanmaSaat.beyaz.toLocaleString('tr-TR')]), __('ortalama'))),
     etiketsizKutusu(o.etiketsiz),
@@ -1356,7 +1368,7 @@ async function ozetSayfasi(q) {
       o.bugunUyum.eksik.length ? el('ul', { class: 'liste sade' }, ...o.bugunUyum.eksik.map((x) => el('li', {}, el('a', { href: `#/e/${x.kod}` }, x.kod), ` · ${x.vardiyalar.map((v) => __('{0}. vardiya', [v])).join(', ')}`))) : el('p', { class: 'soluk' }, __('Eksik kontrol yok.'))),
     el('section', { class: 'grup' }, el('h2', {}, __('En sık sorunlu maddeler')),
       o.sikMaddeler.length ? el('ul', { class: 'liste sade' }, ...o.sikMaddeler.map((m) => el('li', {}, el('strong', {}, `${m.adet}×`), ` ${m.ekipman} · ${sorunMetni(m.metin)}`))) : el('p', { class: 'soluk' }, __('Sorunlu madde yok.'))),
-    el('section', { class: 'grup' }, el('h2', {}, __('Sorumlu başına açık iş')),
+    !o.sorumluYuku ? el('p', { class: 'ipucu' }, __('Kişi bazlı bölümler (hızlı kontrol yapan kişiler, sorumlu başına iş) yalnız şefin özetinde görünür.')) : el('section', { class: 'grup' }, el('h2', {}, __('Sorumlu başına açık iş')),
       o.sorumluYuku.length ? el('div', { class: 'tablo-kap' }, el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, __('Sorumlu')), el('th', { class: 'sag' }, __('Açık')), el('th', { class: 'sag' }, __('Geciken')))),
         el('tbody', {}, ...o.sorumluYuku.map((x) => el('tr', {}, el('td', {}, el('a', { href: `#/etiketler?durum=acik&ek=&sorumlu=${x.kod}` }, x.ad)), el('td', { class: 'sag' }, String(x.acik)),
           el('td', { class: 'sag' }, x.geciken ? rozet('kirmizi', String(x.geciken)) : '0'))))))

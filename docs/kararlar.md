@@ -2,6 +2,28 @@
 
 Tarihli karar kaydı: ne kararlaştırıldı, neden, hangi seçenekler neden seçilmedi, sonucu ne oldu. En yeni üstte.
 
+## 2026-12-18 · Ön test kararları: devralma, kişi kırılımı yalnız şefe, demo kimlik notu, vardiya devri
+
+Kullanıcının ön test sorularına verdiği cevaplar (ortak "Pusula kararı" dahil); ayrıntı `/home/claude/on-test` bulgularında.
+
+1. **Devralma (Pusula kararı etikette):** Atanmış etiketin sorumlusunu ve hedef tarihini yalnız şef ya da mevcut sorumlu
+   değiştirir (sorumlu işi bırakabilir ya da devredebilir). Sorumlusuz etiketi teknisyen yalnız kendine alır; başkasına
+   vermek şefin işidir. Her sorumlu değişikliği (üstlenme dahil) `sorumlu_iz` tablosuna eski/yeni ve değiştirenle yazılır,
+   etiket sayfasında "Sorumlu değişikliği" olarak görünür. Kural tek yerde: `kurallar.js › atamaYetkisi`.
+   **Neden:** ön testte başka teknisyen önce kendine atayıp sonra kapatarak "yalnız sorumlu kapatır" kuralını aşıyordu.
+   **Seçilmeyen:** hedef tarihi her teknisyene açık bırakmak (başkasının işini erteleyebilirdi; kararda açık değildi,
+   güvenli yol seçildi).
+2. **Kişi kırılımı yalnız şefe:** `/v1/ozet`'te "hızlı kontrol yapan kişiler" ve sorumlu başına yük, sabah özetinde
+   "Gecikme kimde" satırı yalnız şefe gider; etiket listeleri (sorumlu adıyla) herkese açık kalır (görsel yönetim).
+   Kimlik: `GIRIS=kisi`'de oturum; demo ve ortak girişte telefonda seçilen kişi `X-Nabiz-Kisi` başlığıyla (bu kiplerde
+   yazma işleri de gövdedeki kişiye güvenir). Kimlik yoksa kişi kırılımı verilmez. MCP `tpm_ozeti`'nde kimlik olmadığı
+   için verilmez. Sabah bildirimi şefin telefonuna gittiği için tam kalır.
+3. **Demo kimlik notu:** Kişi penceresinde "Kurumda herkes kendi PIN'iyle girer ve yalnız kendi adına işlem yapar" (TR/EN).
+4. **Vardiya devri:** Sonraki vardiyanın başlangıcından en çok 15 dk önce başlayan kontrol, kişinin vardiyası o sonraki
+   vardiyaysa sonraki vardiyaya yazılır (`kurallar.js › kontrolVardiyasi`; 07:50'de başlayan 1. vardiya operatörü →
+   1. vardiya; aynı saatte 3. vardiya operatörünün son turu → 3. vardiya; gün dönümü 23:50 → ertesi günün 3. vardiyası).
+5. **12 saatten eski bekleyen kontrolün reddi kalır** (değişiklik yok; `api.test.js` "bağlantısız kontrol" testi duruyor).
+
 ## 2026-12-15 · Kurum kiti MOD=kurum, sürüm 0.3.1, hatalı v0.3.0 silindi
 
 **Sorun:** v0.3.0 kurum kiti `MOD=demo` ile çıkmıştı. Demo kipinde kurum alanı ("ana") her gün örnek veriyle baştan

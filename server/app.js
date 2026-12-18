@@ -302,8 +302,14 @@ export function createApp({ config, store, ana, ariza, analiz, log = () => {}, s
       return json(res, 201, e);
     }
     if (path === '/v1/etiket' && !yazma) return json(res, 200, servis.etiketler(kum, q));
-    if (path === '/v1/ozet' && !yazma) return json(res, 200, servis.ozet(kum, q));
-    if (path === '/v1/sabah-ozeti' && !yazma) return json(res, 200, await servis.sabahOzeti(kum));
+    // Kişiyi değerlendiren bölümler (hızlı kontrol yapan kişiler, sorumlu başına yük, "gecikme kimde") yalnız şefe (ön test
+    // kararı 18 Aralık 2026). GIRIS=kisi'de kimlik oturumdan; demo ve ortak girişte kimlik zaten telefonda seçilir (yazma
+    // işlerinde gövdedeki kişi gibi), okumada X-Nabiz-Kisi başlığıyla gelir. Kimlik yoksa kişi kırılımı verilmez.
+    if ((path === '/v1/ozet' || path === '/v1/sabah-ozeti') && !yazma) {
+      const okuyan = kisiGirisi && kum === 'ana' ? aktor : ana().kisiler.find((k) => k.kod === req.headers['x-nabiz-kisi'] && !k.pasif);
+      const kisiOlcu = okuyan?.rol === 'sef';
+      return json(res, 200, path === '/v1/ozet' ? servis.ozet(kum, q, { kisiOlcu }) : await servis.sabahOzeti(kum, { kisiOlcu }));
+    }
     if (path === '/v1/bakim' && !yazma) return json(res, 200, await servis.bakimDurumu());
     if (path === '/v1/olgunluk' && !yazma) return json(res, 200, servis.olgunluk(kum));
     // V2

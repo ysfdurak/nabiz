@@ -976,5 +976,12 @@ window.I18N_EN = {
  "Çıkış yap ({0})": "Sign out ({0})",
  "Bu kişi pasife alınmış; giriş yapamaz. Şefine başvur.": "This person has been deactivated and cannot sign in. Contact your shift lead.",
  "Bu kişi pasife alınmış; oturum kapandı.": "This person has been deactivated; the session has ended.",
- "{0} kayıt başka kişinin: o kişi kendi PIN'iyle girince gider.": "{0, plural, one {# record belongs} other {# records belong}} to someone else: sent when that person signs in with their PIN."
+ "{0} kayıt başka kişinin: o kişi kendi PIN'iyle girince gider.": "{0, plural, one {# record belongs} other {# records belong}} to someone else: sent when that person signs in with their PIN.",
+ "Demoda rolleri denemek için kişiyi listeden seçersin. Kurumda herkes kendi PIN'iyle girer ve yalnız kendi adına işlem yapar.": "In the demo you pick a person from the list to try each role. In a real installation everyone signs in with their own PIN and acts only in their own name.",
+ "Sorumluyu ve hedef tarihi sorumlusu ({0}) ya da şef değiştirir.": "Only the owner ({0}) or a shift lead can change the owner and target date.",
+ "Sorumlu değişikliği": "Owner changes",
+ "bakılmadan işaretlenmiş olabilir": "may have been ticked without looking",
+ "Kişi bazlı bölümler (hızlı kontrol yapan kişiler, sorumlu başına iş) yalnız şefin özetinde görünür.": "Per-person sections (who did quick checks, open work per owner) are shown only in the shift lead's summary.",
+ "Bu etiketin sorumlusu {0}: sorumluyu ve hedef tarihi yalnız o ya da şef değiştirir. İşi almak istiyorsan şefe söyle.": "This tag's owner is {0}: only they or a shift lead can change the owner and target date. If you want to take the job, tell the shift lead.",
+ "Sorumlusuz etiketi yalnız kendine alabilirsin; başkasına vermek şefin işi.": "You can only take an unassigned tag yourself; assigning it to someone else is the shift lead's job."
 };
