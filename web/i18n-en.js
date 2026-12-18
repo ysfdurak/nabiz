@@ -969,5 +969,12 @@ window.I18N_EN = {
  "• … ve {0} etiket daha": "• … and {0} more tags",
  "← Rol değiştir": "← Change role",
  "{0} için bu saatlerde kayıtlı bir duruş var ({1} – {2}). Aynı duruşsa yeniden girme; değilse başlangıç saatini düzelt.": "{0} already has a stop recorded at this time ({1} – {2}). If it is the same stop, do not enter it again; otherwise correct the start time.",
- "sürüyor": "ongoing"
+ "sürüyor": "ongoing",
+ "Bu kontrol telefonda 12 saatten uzun bekledi; hangi vardiyanın kontrolü olduğu artık belli değil, kaydedilmedi. Ekipmanı şimdi yeniden kontrol et.": "This check waited on the phone for more than 12 hours; it is no longer clear which shift it belongs to, so it was not saved. Check the equipment again now.",
+ "{0} bu saatlerde başka bir kontrol yapıyor görünüyor ({1}, {2}–{3}). Bir kişi aynı anda iki ekipmanı kontrol edemez.": "{0} appears to be doing another check at this time ({1}, {2}–{3}). One person cannot check two pieces of equipment at once.",
+ "Telefonda {0} kaydın bekliyor; silinmez, kendi PIN'inle yeniden girince gönderilir.": "{0, plural, one {# of your records is} other {# of your records are}} waiting on the phone; they are not deleted and will be sent when you sign in again with your PIN.",
+ "Çıkış yap ({0})": "Sign out ({0})",
+ "Bu kişi pasife alınmış; giriş yapamaz. Vardiya amirine başvur.": "This person has been deactivated and cannot sign in. Contact your shift supervisor.",
+ "Bu kişi pasife alınmış; oturum kapandı.": "This person has been deactivated; the session has ended.",
+ "{0} kayıt başka kişinin: o kişi kendi PIN'iyle girince gider.": "{0, plural, one {# record belongs} other {# records belong}} to someone else: sent when that person signs in with their PIN."
 };

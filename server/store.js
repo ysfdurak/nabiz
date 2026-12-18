@@ -184,6 +184,9 @@ export function openStore(dosya) {
     kontrollerHam: (kum, ekipman, bas) => db.prepare('SELECT id, kisi, gun, vardiya, bitis, nok_sayisi AS nokSayisi, sonuc AS sonucMetni FROM kontrol WHERE kum = ? AND ekipman = ? AND baslangic >= ? ORDER BY baslangic DESC LIMIT 5000').all(kum, ekipman, bas),
     /** Alandaki ilk kontrolün günü: uyumun paydası bundan önceki günleri saymaz. */
     ilkKontrolGunu: (kum) => db.prepare('SELECT MIN(gun) AS gun FROM kontrol WHERE kum = ?').get(kum)?.gun ?? null,
+    /** Kişinin [bas, bit) aralığında başlamış kontrolleri, bitişe göre sıralı (aynı anda iki kontrol denetimi). */
+    kisiKontrolleri: (kum, kisi, bas, bit) => db.prepare('SELECT id, ekipman, baslangic, bitis FROM kontrol WHERE kum = ? AND baslangic >= ? AND baslangic < ? AND kisi = ? ORDER BY bitis')
+      .all(kum, bas, bit, kisi),
     kontrolBul: (kum, id) => kontrolNesnesi(db.prepare('SELECT * FROM kontrol WHERE kum = ? AND id = ?').get(kum, id)),
     kontrolIstemcidenBul: (kum, istemciId) => kontrolNesnesi(db.prepare('SELECT * FROM kontrol WHERE kum = ? AND istemci_id = ?').get(kum, istemciId)),
 

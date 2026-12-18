@@ -19,6 +19,8 @@ html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--zemin); color: var(--yazi); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
 a { color: var(--mavi); }
 h1 { font-size: 1.35rem; margin: 6px 0 10px; line-height: 1.25; }
+/* Kullanıcının yazdığı boşluksuz uzun sözcük (ör. 300 harf açıklama) başlığı ve paragrafı ekrandan taşırmasın (ön test 18 Aralık 2026, hoyrat) */
+h1, h2, p { overflow-wrap: anywhere; }
 h2 { font-size: 1rem; margin: 0 0 8px; }
 .gizli { display: none !important; }
 .soluk { color: var(--soluk); }
