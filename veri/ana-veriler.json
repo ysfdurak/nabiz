@@ -505,6 +505,17 @@
    }
   },
   {
+   "kod": "K-FERDEM",
+   "ad": "Fatih Erdem",
+   "rol": "teknisyen",
+   "vardiya": 3,
+   "uzmanlik": {
+    "mekanik": 0.7,
+    "hidrolik": 0.6,
+    "aku": 0.5
+   }
+  },
+  {
    "kod": "K-O01",
    "ad": "Ali Yılmaz",
    "rol": "operator",
