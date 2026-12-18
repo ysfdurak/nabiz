@@ -483,17 +483,6 @@
    }
   },
   {
-   "kod": "K-KYILMAZ",
-   "ad": "Kemal Yılmaz",
-   "rol": "teknisyen",
-   "vardiya": 1,
-   "uzmanlik": {
-    "elektrik": 0.8,
-    "sorter": 0.25,
-    "mekanik": 0.4
-   }
-  },
-  {
    "kod": "K-UTEKIN",
    "ad": "Uğur Tekin",
    "rol": "teknisyen",

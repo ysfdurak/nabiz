@@ -88,7 +88,7 @@
    "alan_m2": 14000,
    "rampa_kabul": 3,
    "rampa_sevk": 5,
-   "vardiya": 2,
+   "vardiya": 3,
    "gunluk_koli_kabul": 4200,
    "gunluk_koli_sevk": 4600,
    "kabul_birimi": "koli",
@@ -349,7 +349,7 @@
    "unvan_en": "IT Support Specialist",
    "birim": "BT Destek",
    "depo": "IZM",
-   "vardiya": 1,
+   "vardiya": 3,
    "yonetici": "K-ACELIK",
    "rol": "uzman"
   },
@@ -444,9 +444,9 @@
    "unvan": "İSG Uzmanı",
    "unvan_en": "OHS Specialist",
    "birim": "İSG ve Kalite",
-   "depo": "ANK",
-   "vardiya": 1,
-   "yonetici": "K-SASLAN",
+   "depo": "GBZ",
+   "vardiya": 2,
+   "yonetici": "K-NBOZKURT",
    "rol": "uzman"
   },
   {
@@ -791,18 +791,6 @@
    "ad_en": "Tyler Grey",
    "unvan": "Bakım Teknisyeni",
    "unvan_en": "Maintenance Technician",
-   "birim": "Teknik İşler ve Bakım",
-   "depo": "GBZ",
-   "vardiya": 1,
-   "yonetici": "K-EYILDIRIM",
-   "rol": "teknisyen"
-  },
-  {
-   "kod": "K-KYILMAZ",
-   "ad": "Kemal Yılmaz",
-   "ad_en": "Aaron Price",
-   "unvan": "Otomasyon Teknisyeni",
-   "unvan_en": "Automation Technician",
    "birim": "Teknik İşler ve Bakım",
    "depo": "GBZ",
    "vardiya": 1,
@@ -2161,11 +2149,11 @@
    "kod": "SORTER-DURUS",
    "ad": "Sorter (SR-01) uzun duruşu",
    "ad_en": "Long sorter (SR-01) stoppage",
-   "ozet": "PLC arızası Murat Kaya izindeyken çıktı; onarım normalin üç katı sürdü. Tek kişiye bağımlılık görünür oldu.",
+   "ozet": "PLC arızası Murat Kaya izindeyken çıktı; yedeği Serkan Aydın'ın sorter deneyimi azdı, onarım normalin üç katı sürdü. Tek kişiye bağımlılık görünür oldu.",
    "kisiler": [
     "K-MKAYA",
     "K-EYILDIRIM",
-    "K-KYILMAZ"
+    "K-SAYDIN"
    ]
   },
   {
