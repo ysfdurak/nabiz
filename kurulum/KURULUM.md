@@ -44,6 +44,22 @@ curl -s http://127.0.0.1:8080/healthz
 | `ARIZA_DEFTERI_URL / ARIZA_YAZMA_ANAHTARI` | İsteğe bağlı: arızalar Arıza Defteri'ne de yazılsın |
 | `ANALIZ_URL` | İsteğe bağlı: Nabız Analiz servisi |
 
+**Arıza Defteri anahtarı (Arıza Defteri 0.5.0 ve sonrası):** Nabız'a Arıza Defteri'nde kendi adıyla ayrı bir istemci
+anahtarı verin; Arıza Defteri her kayda "yazan uygulama" olarak `nabiz` yazar ve anahtar tek başına iptal edilebilir.
+
+1. Anahtarı üretin: `openssl rand -hex 32`
+2. Arıza Defteri'nin `.env`'ine ekleyin (başka istemciler varsa virgülle): `ISTEMCI_ANAHTARLARI=nabiz:<üretilen anahtar>`,
+   sonra Arıza Defteri'ni yeniden başlatın: `docker compose up -d`
+3. Aynı anahtarı Nabız'ın `.env`'ine yazın: `ARIZA_YAZMA_ANAHTARI=<üretilen anahtar>` ve `docker compose up -d`
+
+Eski kurulumlar bozulmaz: Arıza Defteri'nin `YAZMA_ANAHTARLARI`'ndaki tek anahtar çalışmaya devam eder (kayıtta yazan
+uygulama o zaman ad yerine "yazma" görünür). Geçişte önce 1–3'ü yapın, Nabız'dan yeni etiket gittiğini görünce eski anahtarı
+`YAZMA_ANAHTARLARI`'ndan silin.
+
+Arıza Defteri'nde bir kişiye **ayrılış tarihi** girilirse Nabız o günden sonra kişiyi listelerde pasif gösterir (en geç
+bir saatte; ana veri saatlik yenilenir). Arada açılmış bir kaydın gönderimi "kişi ayrılmış" diye dönerse kayıt silinmez;
+etiket sayfasında şef başka kişi seçip yeniden gönderir.
+
 **Kullanıcılar:** depodaki `docs/SUNUCU_KURULUMU.md` → "Kişiye özel giriş".
 
 ## 4. HTTPS (ters vekil)
@@ -67,7 +83,8 @@ satırları yeter. `APP_URL` bu adresle aynı olmalı (çerezler buna göre `Sec
 | Dışarıya ne gider? | Yalnız sizin tanımladığınız iç adreslere (Arıza Defteri, Nabız Analiz). Başka hiçbir yere. |
 | Kap güvenliği | Kök dosya sistemi salt okunur, Linux yetkileri kapalı, yetki yükseltme yok, bellek ve süreç sınırlı (`compose.yml`). |
 | Güncelleme | `.env`'de `SURUM`'u yeni sürüme yazın → `docker compose pull && docker compose up -d` (internetsiz: yeni imaj arşivini `docker load`). Veri birimi korunur. |
-| Claude bağlantısı (MCP) | Varsayılan **kapalı** (`MCP_ENABLED=false`). Açılırsa erişim anahtarla; ayrıntı depodaki `docs/MCP.md`. |
+| Claude bağlantısı (MCP) | Varsayılan **kapalı** (`MCP_ENABLED=false`). Açılırsa erişim anahtarla; araçlar salt okumadır ve kişi kimliği taşımadığı için kişi bazlı ölçüleri (hızlı kontrol yapan kişiler, sorumlu başına yük) vermez. Ayrıntı: depodaki [docs/SUNUCU_KURULUMU.md](https://github.com/ysfdurak/nabiz/blob/main/docs/SUNUCU_KURULUMU.md) → "Yapay zekâ bağlantısı (MCP)". |
+| Kim neyi görür? | Etiket listeleri herkese açıktır (görsel yönetim). Özet ekranının kişi bazlı bölümleri ve sabah özetindeki "Gecikme kimde" yalnız şefe; atanmış etiketin sorumlusunu yalnız şef ya da mevcut sorumlu değiştirir, sorumlusuz etiketi teknisyen kendine alır; her sorumlu değişikliği etiketin geçmişinde. |
 
 Ayrıntılı sunucu notları ve kurum hesabıyla giriş (OIDC): depodaki [docs/SUNUCU_KURULUMU.md](https://github.com/ysfdurak/nabiz/blob/main/docs/SUNUCU_KURULUMU.md).
 

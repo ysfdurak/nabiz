@@ -18,15 +18,16 @@ const SIFRE = 'kurum-sifresi-uzun-1';
 const MCP = 'm'.repeat(40);
 const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(300, 7), Buffer.from([0xff, 0xd9])]);
 
-async function kur(ek = {}, { anaSuz = null } = {}) {
+async function kur(ek = {}, { anaSuz = null, saat = null } = {}) {
   const config = loadConfig({ DATA_DIR: mkdtempSync(join(tmpdir(), 'nabiz-api-')), APP_URL: 'https://nabiz.ornek.test/', SITE_SIFRESI: SIFRE, MCP_ENABLED: 'true', MCP_ANAHTARLARI: MCP, ...ek });
   assert.deepEqual(config.errors, []);
   const store = openStore(join(config.dataDir, 'n.db'));
   const ariza = arizaDefteriIstemcisi({});
   const ana = anaVeriKaynagi({ store, ariza, kok });
   const anaAl = anaSuz ? (() => { const v = anaSuz(structuredClone(ana.al())); return () => v; })() : ana.al;
-  const app = createApp({ config, store, ana: anaAl, ariza, simdi: () => SIMDI });
-  app.ornekKaynagi(() => ornekGecmis(ana.al(), SIMDI));
+  // saat: { an } nesnesi verilirse test saati oynatabilir (vardiya devri gibi saate bağlı kurallar için)
+  const app = createApp({ config, store, ana: anaAl, ariza, simdi: () => saat?.an ?? SIMDI });
+  app.ornekKaynagi(() => ornekGecmis(ana.al(), saat?.an ?? SIMDI));
   const server = createServer(app.handle);
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const adres = `http://127.0.0.1:${server.address().port}`;
@@ -218,7 +219,7 @@ test('sorumlu ve hedef tarih: kurallar, atama yetkisi, gecikme, filtreler ve öz
     const benim = await a('/v1/etiket?durum=acik&sorumlu=K-MKAYA');
     assert.ok(benim.govde.etiketler.some((x) => x.id === e.govde.id) && benim.govde.etiketler.every((x) => x.sorumlu === 'K-MKAYA'));
     assert.equal((await a('/v1/etiket?sorumlu=K-YOK')).durum, 400);
-    const o = await a('/v1/ozet');
+    const o = await a('/v1/ozet', { headers: { 'x-nabiz-kisi': 'K-AKOC' } });   // kişi kırılımı yalnız şefe (18 Aralık 2026)
     assert.equal(o.govde.acik.geciken, geciken.govde.etiketler.length);
     assert.ok(o.govde.hizliKontrol.adet >= 0 && 'kisiler' in o.govde.hizliKontrol, 'hızlı kontrol göstergesi');
     assert.equal(o.govde.acik.sorumsuzKirmizi, tum.govde.etiketler.filter((x) => x.renk === 'kirmizi' && !x.sorumlu).length);
@@ -624,4 +625,211 @@ test('Arıza Defteri Tanımlar (17 Aralık 2026): pasif ekipman ve kişi yeni i�
     // Eski kayıt okunur: pasif ekipmanın kartı açılır
     assert.equal((await a('/v1/ekipman/FL-02')).durum, 200);
   } finally { await kapat(); }
+});
+
+test('ön test kararı (18 Aralık 2026): atanmış etiketi yalnız şef ya da sorumlu devreder; sorumlusuzu teknisyen yalnız kendine alır; değişiklik izde', async () => {
+  const { tarayici, kapat } = await kur();
+  try {
+    const a = tarayici();
+    await a('/v1/baslangic');
+    const ac = () => a('/v1/etiket', { json: { yineDeAc: true, ekipman: 'SR-01', renk: 'kirmizi', aciklama: 'klape geç açılıyor', kisi: 'K-O01' } });
+    const e = (await ac()).govde;
+    const ata = (id, g) => a(`/v1/etiket/${id}/ata`, { json: g });
+    assert.equal((await ata(e.id, { kisi: 'K-AKOC', sorumlu: 'K-SAYDIN' })).durum, 200, 'şef atar');
+    // İki adımlı aşma: önce kendine ata, sonra kapat (ön testte 200 + kapatma)
+    const al = await ata(e.id, { kisi: 'K-MKAYA', sorumlu: 'K-MKAYA' });
+    assert.deepEqual([al.durum, al.govde.kod], [403, 'yetki'], 'başkasının etiketini kendine alamaz');
+    assert.match(al.govde.hata, /Serkan Aydın/);
+    assert.equal((await ata(e.id, { kisi: 'K-MKAYA', hedefTarih: '2026-12-10' })).durum, 403, 'başkasının işini erteleyemez');
+    assert.equal((await ata(e.id, { kisi: 'K-MKAYA', sorumlu: null })).durum, 403, 'başkasının atamasını kaldıramaz');
+    assert.equal((await a(`/v1/etiket/${e.id}/kapat`, { json: { kisi: 'K-MKAYA', not: 'ayarlandı' } })).durum, 403);
+    // Mevcut sorumlu devreder; şef de değiştirir
+    const devir = await ata(e.id, { kisi: 'K-SAYDIN', sorumlu: 'K-MKAYA' });
+    assert.equal(devir.durum, 200);
+    const sef = await ata(e.id, { kisi: 'K-AKOC', sorumlu: 'K-BSAHIN' });
+    assert.deepEqual(sef.govde.sorumluIzi.map((x) => [x.kisi, x.eski, x.yeni]),
+      [['K-AKOC', null, 'K-SAYDIN'], ['K-SAYDIN', 'K-SAYDIN', 'K-MKAYA'], ['K-AKOC', 'K-MKAYA', 'K-BSAHIN']], 'her değişiklik eski/yeni ile izde');
+    assert.equal(sef.govde.sorumluIzi[1].eskiAd, 'Serkan Aydın');
+    // Sorumlusuz etiket: teknisyen başkasına veremez, kendine alır; tek dokunuşla üstlenme de izde
+    const s2 = (await ac()).govde;
+    const ver = await ata(s2.id, { kisi: 'K-MKAYA', sorumlu: 'K-SAYDIN' });
+    assert.deepEqual([ver.durum, ver.govde.kod], [403, 'yetki'], 'sorumlusuz etiketi başkasına vermek şefin işi');
+    assert.equal((await ata(s2.id, { kisi: 'K-MKAYA', hedefTarih: '2026-11-26' })).durum, 200, 'sorumlusuz etiketin hedefini teknisyen değiştirir');
+    const kendine = await ata(s2.id, { kisi: 'K-MKAYA', sorumlu: 'K-MKAYA' });
+    assert.equal(kendine.durum, 200);
+    assert.deepEqual(kendine.govde.sorumluIzi.map((x) => [x.kisi, x.eski, x.yeni]), [['K-MKAYA', null, 'K-MKAYA']]);
+    const s3 = (await ac()).govde;
+    const ustlen = await a(`/v1/etiket/${s3.id}/asama`, { json: { kisi: 'K-SAYDIN', eylem: 'basla' } });
+    assert.deepEqual(ustlen.govde.sorumluIzi.map((x) => [x.kisi, x.eski, x.yeni]), [['K-SAYDIN', null, 'K-SAYDIN']], 'üstlenme de izde');
+  } finally { await kapat(); }
+});
+
+test('ön test kararı (18 Aralık 2026): özetin kişi kırılımı (hızlı kontrol kişileri, sorumlu yükü, gecikme kimde) yalnız şefe', async () => {
+  const { tarayici, kapat } = await kur();
+  try {
+    const a = tarayici();
+    await a('/v1/baslangic');
+    const kim = (kod) => (kod ? { headers: { 'x-nabiz-kisi': kod } } : {});
+    for (const kod of [null, 'K-O01', 'K-MKAYA', 'K-YOK']) {
+      const o = (await a('/v1/ozet', kim(kod))).govde;
+      assert.equal(o.kisiOlcu, false, String(kod));
+      assert.ok(!('sorumluYuku' in o) && !('kisiler' in o.hizliKontrol), `${kod}: kişi kırılımı yok`);
+      assert.ok(o.acik.geciken >= 1 && o.gecikenler.length >= 1, 'etiket listeleri herkese açık');
+      const so = (await a('/v1/sabah-ozeti', kim(kod))).govde;
+      assert.doesNotMatch(so.metin, /Gecikme kimde/);
+    }
+    const s = (await a('/v1/ozet', kim('K-AKOC'))).govde;
+    assert.equal(s.kisiOlcu, true);
+    assert.ok(Array.isArray(s.sorumluYuku) && s.sorumluYuku.length >= 1 && Array.isArray(s.hizliKontrol.kisiler));
+    assert.match((await a('/v1/sabah-ozeti', kim('K-AKOC'))).govde.metin, /Gecikme kimde/);
+    // MCP'de kimlik yok: kişi kırılımı verilmez
+    const rpc = await a('/mcp', { json: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'tpm_ozeti', arguments: {} } }, headers: { accept: 'application/json, text/event-stream', authorization: `Bearer ${MCP}` } });
+    const m = JSON.parse(rpc.govde.result.content[0].text);
+    assert.ok(!('sorumluYuku' in m) && !('kisiler' in m.hizliKontrol), 'MCP özetinde kişi kırılımı yok');
+  } finally { await kapat(); }
+  // Kişi girişinde kimlik oturumdan gelir; başlıkla şef taklidi işe yaramaz
+  const k = await kur({ MOD: 'kurum', GIRIS: 'kisi', SITE_SIFRESI: '' });
+  try {
+    pinTanimla(k.store, 'K-O01', '135790');
+    pinTanimla(k.store, 'K-AKOC', '246801');
+    const op = k.tarayici();
+    await op('/v1/giris', { json: { kisi: 'K-O01', pin: '135790' } });
+    const o = (await op('/v1/ozet', { headers: { 'x-nabiz-kisi': 'K-AKOC' } })).govde;
+    assert.equal(o.kisiOlcu, false, 'operatör oturumu başlıkla şef olamaz');
+    assert.ok(!('sorumluYuku' in o));
+    const sf = k.tarayici();
+    await sf('/v1/giris', { json: { kisi: 'K-AKOC', pin: '246801' } });
+    assert.equal((await sf('/v1/ozet')).govde.kisiOlcu, true, 'şef oturumu kişi kırılımını görür');
+  } finally { await k.kapat(); }
+});
+
+test('kullanıcı kararı (18 Aralık 2026): ortak girişli kurumda kişi kırılımı yalnız şefin kendi PIN\'iyle; başlıkla şef taklidi 403, demoda seçim serbest', async () => {
+  // Demo: kişi seçerek görüntüleme serbest (vitrin)
+  const d = await kur();
+  try {
+    const a = d.tarayici();
+    await a('/v1/baslangic');
+    const o = await a('/v1/ozet', { headers: { 'x-nabiz-kisi': 'K-AKOC' } });
+    assert.equal(o.durum, 200);
+    assert.equal(o.govde.kisiOlcu, true, 'demoda seçimle şef görünümü');
+    assert.equal((await a('/v1/sabah-ozeti', { headers: { 'x-nabiz-kisi': 'K-AKOC' } })).govde.kisiOlcu, true);
+    assert.equal((await a('/v1/sef-pin', { json: { kisi: 'K-AKOC', pin: '246801' } })).durum, 404, 'demoda PIN adımı yok');
+  } finally { await d.kapat(); }
+  // Kurum, ortak giriş (GIRIS=site): telefonda seçilen kimlik tek başına yetmez
+  const k = await kur({ MOD: 'kurum' });
+  try {
+    pinTanimla(k.store, 'K-AKOC', '246801');
+    pinTanimla(k.store, 'K-O01', '135790');
+    const t = k.tarayici();
+    assert.equal((await t('/v1/giris', { json: { sifre: SIFRE } })).durum, 200);
+    const sef = { headers: { 'x-nabiz-kisi': 'K-AKOC' } };
+    for (const yol of ['/v1/ozet', '/v1/sabah-ozeti']) {
+      const r = await t(yol, sef);
+      assert.equal(r.durum, 403, `${yol}: başlıkla şef taklidi`);
+      assert.equal(r.govde.kod, 'sef_pin');
+      assert.ok(!('sorumluYuku' in r.govde), 'kırılım sızmaz');
+    }
+    const anonim = (await t('/v1/ozet')).govde;
+    assert.equal(anonim.kisiOlcu, false, 'başlıksız özet açık, kırılımsız');
+    assert.ok(!('sorumluYuku' in anonim) && !('kisiler' in anonim.hizliKontrol));
+    assert.equal((await t('/v1/ozet', { headers: { 'x-nabiz-kisi': 'K-O01' } })).durum, 200, 'şef olmayan kişi kırılımsız 200');
+    // Yanlış PIN, şef olmayanın PIN'i, başka şefin koduyla PIN
+    assert.equal((await t('/v1/sef-pin', { json: { kisi: 'K-AKOC', pin: '000000' } })).durum, 401);
+    assert.equal((await t('/v1/sef-pin', { json: { kisi: 'K-O01', pin: '135790' } })).durum, 403, 'operatör kendi PIN\'iyle şef olamaz');
+    assert.equal((await t('/v1/ozet', sef)).durum, 403, 'başarısız denemeler kırılımı açmaz');
+    // Girişsiz (site oturumu olmadan) PIN adımı yok
+    assert.equal((await k.tarayici()('/v1/sef-pin', { json: { kisi: 'K-AKOC', pin: '246801' } })).durum, 401);
+    // Şef kendi PIN'iyle
+    const dogru = await t('/v1/sef-pin', { json: { kisi: 'K-AKOC', pin: '246801' } });
+    assert.equal(dogru.durum, 200);
+    assert.ok(dogru.govde.bitis > 0);
+    const o = await t('/v1/ozet', sef);
+    assert.equal(o.durum, 200);
+    assert.equal(o.govde.kisiOlcu, true);
+    assert.ok(Array.isArray(o.govde.sorumluYuku) && Array.isArray(o.govde.hizliKontrol.kisiler));
+    const so = await t('/v1/sabah-ozeti', sef);
+    assert.equal(so.durum, 200);
+    assert.equal(so.govde.kisiOlcu, true);
+    // Aynı telefonda başka kişi seçilince şef doğrulaması o kişiye geçmez; başka şef kodu da açmaz
+    assert.equal((await t('/v1/ozet', { headers: { 'x-nabiz-kisi': 'K-O01' } })).govde.kisiOlcu, false);
+    assert.equal((await t('/v1/ozet', { headers: { 'x-nabiz-kisi': 'K-TOZTURK' } })).durum, 403);
+    // Şef doğrulama çerezi site oturumu yerine kullanılamaz
+    const sefCerez = dogru.cerez.get('nabiz_sef');
+    assert.ok(sefCerez, 'şef çerezi yazıldı');
+    assert.equal((await k.tarayici()('/v1/ozet', { headers: { cookie: `nabiz_oturum=${sefCerez}` } })).durum, 401, 'şef çerezi site girişi yerine geçmez');
+    assert.equal((await k.tarayici()('/v1/ozet', { headers: { cookie: `nabiz_sef=${sefCerez}`, 'x-nabiz-kisi': 'K-AKOC' } })).durum, 401, 'site oturumu olmadan şef çerezi yetmez');
+    // Kapatma: şef doğrulaması biter
+    assert.equal((await t('/v1/sef-pin', { json: { cikis: true } })).durum, 200);
+    assert.equal((await t('/v1/ozet', sef)).durum, 403);
+    // İz: şef doğrulaması işlem izine yazılır
+    assert.ok(k.store.izListe(50).some((x) => x.islem === 'sef_pin' && x.kaydeden === 'K-AKOC'));
+  } finally { await k.kapat(); }
+});
+
+test('ön test kararı (18 Aralık 2026): vardiya başından ≤15 dk önce başlayan devir kontrolü kişinin sonraki vardiyasına yazılır (saat oynatılarak)', async () => {
+  const saat = { an: anMs('2026-11-24', 7, 50) };
+  const { tarayici, kapat } = await kur({}, { saat });
+  try {
+    const a = tarayici();
+    await a('/v1/baslangic');
+    const liste = (await a('/v1/ekipman/FL-04')).govde.kontrolListesi.map((m) => ({ madde: m.kod, durum: 'ok' }));
+    const kontrol = (ekipman, kisi, bas) => a('/v1/kontrol', { json: { ekipman, kisi, sonuc: liste, istemciId: `devir-${ekipman}-${kisi}`, baslangicMs: bas, bitisMs: saat.an } });
+    // 07:47: 1. vardiya operatörü (K-O01) erken gelip devir kontrolüne başladı → 1. vardiya
+    const erken = await kontrol('FL-04', 'K-O01', anMs('2026-11-24', 7, 47));
+    assert.equal(erken.durum, 201);
+    assert.deepEqual([erken.govde.kontrol.gun, erken.govde.kontrol.vardiya], ['2026-11-24', 1]);
+    // Aynı saatte 3. vardiya operatörünün (K-O11) son turu kendi vardiyasında kalır
+    const gece = await kontrol('FL-05', 'K-O11', anMs('2026-11-24', 7, 47));
+    assert.equal(gece.govde.kontrol.vardiya, 3);
+    // 15 dakikadan erken başlayan (07:40) kontrol önceki vardiyada kalır
+    saat.an = anMs('2026-11-24', 7, 44);
+    const cokErken = await kontrol('FL-06', 'K-O02', anMs('2026-11-24', 7, 40));
+    assert.equal(cokErken.govde.kontrol.vardiya, 3);
+    // Saat 08:05: liste FL-04'ü 1. vardiya için kontrol edilmiş gösterir (eskiden "kontrol yok" görünüyordu)
+    saat.an = anMs('2026-11-24', 8, 5);
+    const kart = (await a('/v1/ekipman/FL-04')).govde;
+    assert.equal(kart.buVardiya?.id, erken.govde.kontrol.id);
+    assert.equal((await a('/v1/ekipman/FL-05')).govde.buVardiya, null, 'gece operatörünün kontrolü 1. vardiyayı karşılamaz');
+    // Gün dönümü: 2. vardiya → 3. vardiya (23:50, ertesi günün 3. vardiyası)
+    saat.an = anMs('2026-11-24', 23, 52);
+    const gd = await kontrol('FL-07', 'K-O11', anMs('2026-11-24', 23, 50));
+    assert.deepEqual([gd.govde.kontrol.gun, gd.govde.kontrol.vardiya], ['2026-11-25', 3]);
+  } finally { await kapat(); }
+});
+
+test('Arıza Defteri ayrılış tarihi (18 Aralık 2026): ayrılan kişi seçimde düşer, yeni işlem açamaz; ayrılış günü çalışır; kişisi ayrılan gönderimi şef yeni kişiyle yeniden kuyruğa alır', async () => {
+  const anaSuz = (a) => { a.kisiler.find((k) => k.kod === 'K-O02').ayrilis = '2026-11-23'; a.kisiler.find((k) => k.kod === 'K-O03').ayrilis = '2026-11-24'; return a; };
+  const { tarayici, store, kapat } = await kur({}, { anaSuz });
+  try {
+    const a = tarayici();
+    const s = (await a('/v1/baslangic')).govde;
+    assert.equal(s.kisiler.find((k) => k.kod === 'K-O02').pasif, true, 'ayrılış günü geçmiş: seçimde düşer');
+    assert.ok(!s.kisiler.find((k) => k.kod === 'K-O03').pasif, 'ayrılış günü: hâlâ çalışır');
+    const beyaz = (kisi) => a('/v1/etiket', { json: { yineDeAc: true, ekipman: 'FL-01', renk: 'beyaz', aciklama: 'soket', kisi } });
+    assert.equal((await beyaz('K-O02')).durum, 403);
+    assert.equal((await beyaz('K-O03')).durum, 201);
+    // Kurum alanı (site şifresi): Arıza Defteri'nden kişi ayrıldı 400'ü gelmiş bir gönderim
+    const k = tarayici();
+    await k('/v1/giris', { json: { sifre: SIFRE } });
+    const e = await k('/v1/etiket', { json: { yineDeAc: true, ekipman: 'RT-03', renk: 'kirmizi', aciklama: 'yağ', kisi: 'K-O01' } });
+    const gid = store.gidenEkle('ana', { etiket: e.govde.id, hedef: 'ariza_bildir', govde: { ekipman: 'RT-03', bildiren: 'K-O01' }, durum: 'bekliyor' }, SIMDI);
+    store.gidenSonuc(gid, { durum: 'hata', hata: 'Arıza Defteri 400: ayrıldı', sonuc: { kisiGerekli: 'bildiren', kisi: 'K-O01' } }, SIMDI);
+    const d = (await k(`/v1/etiket/${e.govde.id}`)).govde.gonderimler.find((x) => x.id === gid);
+    assert.deepEqual([d.durum, d.sonuc.kisiGerekli], ['hata', 'bildiren'], 'kayıt silinmedi, kişi bekliyor');
+    const yol = `/v1/gonderim/${gid}/kisi`;
+    assert.equal((await k(yol, { json: { kisi: 'K-MKAYA', yeni: 'K-O04' } })).durum, 403, 'yalnız şef');
+    assert.equal((await k(yol, { json: { kisi: 'K-AKOC', yeni: 'K-O02' } })).durum, 400, 'ayrılan kişi seçilemez');
+    const y = await k(yol, { json: { kisi: 'K-AKOC', yeni: 'K-O04' } });
+    assert.equal(y.durum, 200);
+    const g2 = store.gidenBul('ana', gid);
+    assert.deepEqual([g2.durum, g2.govde.bildiren, g2.govde.ekipman], ['bekliyor', 'K-O04', 'RT-03']);
+    assert.equal((await k(yol, { json: { kisi: 'K-AKOC', yeni: 'K-O05' } })).durum, 409, 'artık kişi beklemiyor');
+    assert.equal((await a(yol, { json: { kisi: 'K-AKOC', yeni: 'K-O05' } })).durum, 404, 'ziyaretçi kurumun gönderimini göremez');
+  } finally { await kapat(); }
+  // Kişi girişinde ayrılan kişi PIN'iyle giremez
+  const k2 = await kur({ MOD: 'kurum', GIRIS: 'kisi', SITE_SIFRESI: '' }, { anaSuz });
+  try {
+    pinTanimla(k2.store, 'K-O02', '135790');
+    assert.equal((await k2.tarayici()('/v1/giris', { json: { kisi: 'K-O02', pin: '135790' } })).durum, 403);
+  } finally { await k2.kapat(); }
 });

@@ -11,6 +11,7 @@ import { createMcpHandler } from './mcp.js';
 import { csv, csvGonder } from './csv.js';
 import { kancaOlustur } from './kanca.js';
 import { istanbulGunu } from '../src/cekirdek/zaman.js';
+import { ayrilisSuzgeci } from '../src/cekirdek/kurallar.js';
 
 const TURLER = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
 const GOVDE_SINIRI = 16 * 1024;
@@ -19,6 +20,10 @@ const GOVDE_SINIRI = 16 * 1024;
 const CSP = "default-src 'self'; script-src 'self' https://olcum.ysfdurak.com; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://olcum.ysfdurak.com; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
 const ALAN_CEREZI = 'nabiz_alan';
 const OTURUM_CEREZI = 'nabiz_oturum';
+// Ortak girişli kurumda (GIRIS=site) şefin kendi PIN'iyle açtığı kısa doğrulama: kişi bazlı bölümler (kullanıcı kararı 18 Aralık 2026)
+const SEF_CEREZI = 'nabiz_sef';
+const SEF_DAKIKA = 15;
+const SEF_ONEK = 'sef:';
 const PIN_BICIMI = /^\d{6,8}$/;
 
 /** PIN özeti: scrypt (yavaş, tuzlu). Kişi kodu tuzun parçası: aynı PIN iki kişide aynı özeti vermez. */
@@ -40,7 +45,9 @@ export function pinTanimla(store, kisi, pin = pinUret(), zaman = Date.now()) {
  */
 const SURUM = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 
-export function createApp({ config, store, ana, ariza, analiz, log = () => {}, simdi = Date.now }) {
+export function createApp({ config, store, ana: anaHam, ariza, analiz, log = () => {}, simdi = Date.now }) {
+  // Arıza Defteri'nde ayrılış tarihi geçmiş kişi pasif sayılır: seçimde düşer, giremez, yeni kayıtta kullanılmaz (18 Aralık 2026)
+  const ana = ayrilisSuzgeci(anaHam, () => istanbulGunu(simdi()));
   const BASLANGIC = simdi();
   // Web kancası (KANCA_URL): yalnız kurum verisindeki (demo alanı değil) etiketler kurumun sistemine gider.
   const kanca = kancaOlustur({ ...config.kanca, proje: 'nabiz', surum: SURUM, depo: config.mod === 'kurum' ? store.db : null, gunluk: log }); // kalıcı kuyruk: kurum veritabanında
@@ -159,7 +166,17 @@ export function createApp({ config, store, ana, ariza, analiz, log = () => {}, s
   function oturum(req) {
     const c = cerezler(req)[OTURUM_CEREZI];
     if (!c || !/^[A-Za-z0-9_-]{43}$/.test(c)) return null;
-    return store.oturumOku(ozet(c).toString('hex'), simdi());
+    const o = store.oturumOku(ozet(c).toString('hex'), simdi());
+    // Şef doğrulama anahtarı aynı tabloda 'sef:' önekiyle durur; site oturumu yerine geçmez
+    return o && !String(o.kisi ?? '').startsWith(SEF_ONEK) ? o : null;
+  }
+
+  /** Ortak girişte şefin PIN'le açtığı doğrulama: şefin kişi kodu ya da null. */
+  function sefDogrulamasi(req) {
+    const c = cerezler(req)[SEF_CEREZI];
+    if (!c || !/^[A-Za-z0-9_-]{43}$/.test(c)) return null;
+    const o = store.oturumOku(ozet(c).toString('hex'), simdi());
+    return o && String(o.kisi ?? '').startsWith(SEF_ONEK) ? o.kisi.slice(SEF_ONEK.length) : null;
   }
 
   /** Bu istek hangi alanda? Geçerli oturum → 'ana'. Demo → ziyaretçinin alanı (yoksa olustur=true ise açılır). */
@@ -244,7 +261,10 @@ export function createApp({ config, store, ana, ariza, analiz, log = () => {}, s
     if (path === '/v1/cikis' && yazma) {
       const c = cerezler(req)[OTURUM_CEREZI];
       if (c) store.oturumSil(ozet(c).toString('hex'));
+      const sc = cerezler(req)[SEF_CEREZI];
+      if (sc) store.oturumSil(ozet(sc).toString('hex'));
       cerezYaz(res, OTURUM_CEREZI, '', 0);
+      cerezYaz(res, SEF_CEREZI, '', 0);
       return json(res, 200, { tamam: true });
     }
 
@@ -302,8 +322,44 @@ export function createApp({ config, store, ana, ariza, analiz, log = () => {}, s
       return json(res, 201, e);
     }
     if (path === '/v1/etiket' && !yazma) return json(res, 200, servis.etiketler(kum, q));
-    if (path === '/v1/ozet' && !yazma) return json(res, 200, servis.ozet(kum, q));
-    if (path === '/v1/sabah-ozeti' && !yazma) return json(res, 200, await servis.sabahOzeti(kum));
+    m = /^\/v1\/gonderim\/(\d{1,12})\/kisi$/.exec(path);
+    if (m && yazma) return json(res, 200, servis.gonderimKisi(kum, m[1], await govde()));
+    // Ortak girişli kurum (GIRIS=site): şef kişi bazlı bölümleri kendi PIN'iyle açar (kullanıcı kararı 18 Aralık 2026).
+    // Telefonda seçilen kimlik (X-Nabiz-Kisi) tek başına yetmez. Doğrulama 15 dk sürer, işlem izine yazılır; { cikis: true } kapatır.
+    const ortakGiris = config.mod === 'kurum' && !kisiGirisi && kum === 'ana';
+    if (path === '/v1/sef-pin' && yazma) {
+      if (!ortakGiris) return json(res, 404, { hata: __('Bu kurulumda vardiya amiri PIN adımı yok.') });
+      const g = await jsonOku(req);
+      const sc = cerezler(req)[SEF_CEREZI];
+      if (sc) store.oturumSil(ozet(sc).toString('hex'));
+      if (g.cikis === true) { cerezYaz(res, SEF_CEREZI, '', 0); return json(res, 200, { tamam: true }); }
+      const ipAnahtar = `giris:${ipOzeti(req)}`;
+      const kod = typeof g.kisi === 'string' ? g.kisi : '';
+      if (hataDolu(ipAnahtar, GIRIS_IP_HATA, GIRIS_PENCERE) || hataDolu(`giris-kisi:${kod}`, GIRIS_KISI_HATA, GIRIS_PENCERE)) throw new KuralHatasi(__('Bu kişi için çok fazla deneme. 15 dakika sonra yeniden dene ya da vardiya amirinden PIN’ini yenilemesini iste.'), { durum: 429, kod: 'sinir' });
+      const k = ana().kisiler.find((x) => x.kod === kod);
+      const kayit = k ? store.pinOku(k.kod) : null;
+      const dogru = !!kayit && typeof g.pin === 'string' && PIN_BICIMI.test(g.pin)
+        && timingSafeEqual(Buffer.from(pinOzeti(k.kod, g.pin, kayit.tuz), 'hex'), Buffer.from(kayit.ozet, 'hex'));
+      if (!dogru) { hataSay(ipAnahtar, GIRIS_PENCERE); hataSay(`giris-kisi:${kod}`, GIRIS_PENCERE); throw new KuralHatasi(__('Kişi ya da PIN yanlış.'), { durum: 401, kod: 'sifre' }); }
+      if (k.pasif || k.rol !== 'sef') throw new KuralHatasi(__('Kişi bazlı bölümleri yalnız vardiya amiri kendi PIN\'iyle açar.'), { durum: 403, kod: 'yetki' });
+      const anahtar = randomBytes(32).toString('base64url');
+      const bitis = simdi() + SEF_DAKIKA * 60_000;
+      store.oturumEkle(ozet(anahtar).toString('hex'), bitis, SEF_ONEK + k.kod);
+      cerezYaz(res, SEF_CEREZI, anahtar, SEF_DAKIKA * 60);
+      store.izEkle(simdi(), k.kod, null, 'sef_pin', null);
+      return json(res, 200, { kisi: k.kod, bitis });
+    }
+    // Kişiyi değerlendiren bölümler (hızlı kontrol yapan kişiler, sorumlu başına yük, "gecikme kimde") yalnız şefe (ön test
+    // kararı 18 Aralık 2026). GIRIS=kisi'de kimlik oturumdan; ortak girişli kurumda başlıktaki şef ancak kendi PIN'iyle açtığı
+    // doğrulamayla (yoksa 403 sef_pin); demoda telefonda seçilen kişi X-Nabiz-Kisi başlığıyla (vitrin). Kimlik yoksa kırılım yok.
+    if ((path === '/v1/ozet' || path === '/v1/sabah-ozeti') && !yazma) {
+      const okuyan = kisiGirisi && kum === 'ana' ? aktor : ana().kisiler.find((k) => k.kod === req.headers['x-nabiz-kisi'] && !k.pasif);
+      if (ortakGiris && okuyan?.rol === 'sef' && sefDogrulamasi(req) !== okuyan.kod) {
+        return json(res, 403, { hata: __('Kişi bazlı bölümler için vardiya amiri kendi PIN\'ini girmeli.'), kod: 'sef_pin' });
+      }
+      const kisiOlcu = okuyan?.rol === 'sef';
+      return json(res, 200, path === '/v1/ozet' ? servis.ozet(kum, q, { kisiOlcu }) : await servis.sabahOzeti(kum, { kisiOlcu }));
+    }
     if (path === '/v1/bakim' && !yazma) return json(res, 200, await servis.bakimDurumu());
     if (path === '/v1/olgunluk' && !yazma) return json(res, 200, servis.olgunluk(kum));
     // V2

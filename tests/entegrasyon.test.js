@@ -85,3 +85,29 @@ test('GH-012: yanıtı kaybolan gönderim aynı Idempotency-Key ile tekrar gider
   assert.equal(s.etiketBul('ana', id).arizaId, 'G-1');
   assert.equal(s.gidenDurumu('ana').bekliyor, 0);
 });
+
+test('Arıza Defteri 0.5.0 (18 Aralık 2026): kişi ayrılmış 400 → kayıt silinmez, kişi beklenir; aynı arıza uyarısı saklanır', async () => {
+  const { arizaDefteriIstemcisi } = await import('../server/entegrasyon.js');
+  const s = depo();
+  const id = etiket(s);
+  const id2 = etiket(s);
+  const yanit = (durum, veri) => ({ ok: durum < 400, status: durum, json: async () => veri });
+  const fetchImpl = async (url, o) => {
+    const g = JSON.parse(o.body);
+    if (g.bildiren === 'K-AYRILAN') return yanit(400, { hata: 'bildiren: Ayşe 2026-11-20 tarihinde ayrıldı', kod: 'ayrildi' });
+    return yanit(201, { id: 'G-9', uyari: { kod: 'acik_ariza_var', kayitlar: ['G-3'], mesaj: 'Bu ekipmanda aynı türden açık arıza var: #G-3.' } });
+  };
+  const ariza = arizaDefteriIstemcisi({ url: 'http://ad.test', anahtar: 'k', fetchImpl });
+  s.gidenEkle('ana', { etiket: id, hedef: 'ariza_bildir', govde: { ekipman: 'RT-03', bildiren: 'K-AYRILAN' } }, 0);
+  s.gidenEkle('ana', { etiket: id2, hedef: 'ariza_bildir', govde: { ekipman: 'RT-03', bildiren: 'K-O01' } }, 0);
+  await gidenIsleyici({ store: s, ariza, simdi: () => 0 }).isle();
+  const [g] = s.gidenler('ana', id);
+  assert.equal(g.durum, 'hata', 'yeniden denemek işe yaramaz');
+  assert.deepEqual(g.sonuc, { kisiGerekli: 'bildiren', kisi: 'K-AYRILAN' }, 'kayıt duruyor ve kişi bekliyor');
+  assert.equal(g.govde.ekipman, 'RT-03');
+  assert.equal(s.gidenKisiYenile(g.id, { ...g.govde, bildiren: 'K-O02' }, 5), 1);
+  assert.deepEqual([s.gidenler('ana', id)[0].durum, s.gidenler('ana', id)[0].govde.bildiren, s.gidenler('ana', id)[0].deneme], ['bekliyor', 'K-O02', 0]);
+  const [u] = s.gidenler('ana', id2);
+  assert.deepEqual([u.durum, u.sonuc.id, u.sonuc.uyari.kayitlar], ['gonderildi', 'G-9', ['G-3']]);
+  assert.ok(!('mesaj' in u.sonuc.uyari), 'karşı servisin metni değil, kayıt numaraları saklanır (ekran kendi dilinde yazar)');
+});

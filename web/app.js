@@ -258,8 +258,13 @@ const bildirimKapat = () => { clearTimeout(bildir.z); $('bildirim').classList.ad
 // (Kullanıcı gibi deneyen ajan, ortak gece yük testi, Aralık 2026.)
 const BAGLANTI_OKU = __('Sunucuya ulaşılamıyor. İnternet bağlantını kontrol et; bağlantı gelince sayfayı yenile.');
 const BAGLANTI_YAZ = __('Bağlantı yok, kaydedilmedi. Bağlantı gelince tekrar dene; yazdıkların silinmedi.');
-async function api(yol, { method = 'GET', govde, ham, tur, ekransiz = false } = {}) {
+async function api(yol, { method = 'GET', govde, ham, tur, ekransiz = false, kisisiz = false } = {}) {
   const ayar = { method, headers: { Accept: 'application/json' } };
+  // Özet ekranının kişi kırılımı yalnız şefe (ön test kararı 18 Aralık 2026). GIRIS=kisi'de sunucu kimliği oturumdan alır,
+  // bu başlığa bakmaz; demoda ve ortak girişte telefonda seçilen kişi okumada bu başlıkla gider.
+  // kisisiz: ortak girişli kurumda şef PIN'ini girmeden özet kişi kırılımsız okunur (kullanıcı kararı 18 Aralık 2026).
+  const okuyan = S && !kisisiz ? kisi() : null;
+  if (okuyan) ayar.headers['X-Nabiz-Kisi'] = okuyan.kod;
   if (govde) { ayar.headers['Content-Type'] = 'application/json'; ayar.body = JSON.stringify(govde); }
   if (ham) { ayar.headers['Content-Type'] = tur; ayar.body = ham; }
   // Okuma sürerken başka ekrana geçildiyse geç gelen yanıt yeni ekranın (yarım yazılmış formun) üstüne çizmesin: çağıran beklemede kalır
@@ -344,10 +349,12 @@ function kisiSec(rolSecili, rolListesi) {
       el('legend', {}, ROL[rol]),
       ...aktifKisiler().filter((k) => k.rol === rol).map((k) => el('button', {
         type: 'button', class: 'kisi-secenek' + (k.kod === kisi()?.kod ? ' secili' : ''),
-        onclick: () => { depo.yaz('nabiz_kisi', k.kod); kisiDugmesi(); $('kisi-penceresi').close(); bildir(__('{0} olarak çalışıyorsun.', [k.ad])); yonlendir(); },
+        onclick: () => { if (k.kod !== depo.oku('nabiz_kisi')) sefDogrulamasiniKapat(); depo.yaz('nabiz_kisi', k.kod); kisiDugmesi(); $('kisi-penceresi').close(); bildir(__('{0} olarak çalışıyorsun.', [k.ad])); yonlendir(); },
       }, k.ad, el('small', {}, __('{0}. vardiya', [k.vardiya]))))),
       el('button', { type: 'button', class: 'metin-dugme', onclick: () => kisiSec(undefined, true) }, __('← Rol değiştir')));
   }
+  // Demo kimliği listeden seçilir; kurumda kimlik PIN'den gelir (ön test kararı 18 Aralık 2026): ziyaretçi farkı bilsin
+  if (S.demo && !o) $('kisi-listesi').append(el('p', { class: 'ipucu demo-kimlik' }, __('Demoda rolleri denemek için kişiyi listeden seçersin. Kurumda herkes kendi PIN\'iyle girer ve yalnız kendi adına işlem yapar.')));
   if (o) $('kisi-listesi').append(...cikisDugmesi(o).filter(Boolean)); // şef: vekaleten kişi seçer, kendisi de çıkabilir
   if (!$('kisi-penceresi').open) $('kisi-penceresi').showModal();
 }
@@ -1181,6 +1188,31 @@ function etiketAcSayfasi(kod, q) {
   if (fotoBlob) fotoGoster(fotoBlob); else if (es?.foto) fotoHata.textContent = __('Sayfa yenilendi: fotoğrafı yeniden seç.');
 }
 
+/**
+ * Arıza Defteri gönderimi, bildiren/çözen kişi orada ayrıldığı için durdu (400 'ayrildi'): kayıt silinmez; şef başka kişi
+ * seçip yeniden gönderir. Diğer roller durumu görür (18 Aralık 2026).
+ */
+function gonderimKisiFormu(g, yenile) {
+  const eski = g.sonuc.kisi ? S.kisiler.find((x) => x.kod === g.sonuc.kisi)?.ad ?? g.sonuc.kisi : '–';
+  const k = kisi();
+  const sec = el('select', { 'aria-label': __('Yeni kişi') }, el('option', { value: '' }, __('Kişi seç')),
+    ...aktifKisiler().map((x) => el('option', { value: x.kod }, `${x.ad} (${ROL[x.rol]})`)));
+  return el('div', { class: 'gonderim-kisi' },
+    el('p', { class: 'hata-metin' }, g.sonuc.kisiGerekli === 'cozen'
+      ? __('Çözen kişi ({0}) Arıza Defteri\'nde ayrılmış görünüyor. Kayıt silinmedi; başka bir kişi seçilince yeniden gönderilir.', [eski])
+      : __('Bildiren kişi ({0}) Arıza Defteri\'nde ayrılmış görünüyor. Kayıt silinmedi; başka bir kişi seçilince yeniden gönderilir.', [eski])),
+    k?.rol === 'sef' ? el('form', { class: 'form satir-form', onsubmit: async (ev) => {
+      ev.preventDefault();
+      if (!sec.value) return bildir(__('Yeni kişi seçilmeli.'), 'hata');
+      try {
+        await api(`/v1/gonderim/${g.id}/kisi`, { method: 'POST', govde: { kisi: k.kod, yeni: sec.value } });
+        bildir(__('Gönderim yeni kişiyle yeniden kuyruğa alındı.'));
+        yenile();
+      } catch (err) { bildir(err.message, 'hata'); }
+    } }, sec, el('button', { type: 'submit', class: 'dugme' }, __('Yeniden gönder')))
+      : el('p', { class: 'soluk' }, __('Kişiyi vardiya amiri değiştirir.')));
+}
+
 async function etiketSayfasi(id) {
   const t = await api(`/v1/etiket/${encodeURIComponent(id)}`);
   const k = kisi();
@@ -1245,9 +1277,12 @@ async function etiketSayfasi(id) {
     sr.beklemedeDk ? [el('dt', {}, __('Beklemede')), el('dd', {}, saatDk(sr.beklemedeDk), ' · ', Object.entries(sr.beklemedeNeden || {}).map(([n, dk]) => `${NEDEN_AD[n] || n} ${saatDk(dk)}`).join(', '))] : null,
     sr.onayDk != null ? [el('dt', {}, __('Onay')), el('dd', {}, saatDk(sr.onayDk))] : null);
 
-  const atayabilir = t.durum === 'acik' && k && ['teknisyen', 'sef'].includes(k.rol);
+  // Sunucudaki kuralla aynı (kurallar.js atamaYetkisi, ön test kararı 18 Aralık 2026): atanmış etiketi şef ya da mevcut
+  // sorumlu devreder; sorumlusuz etiketi teknisyen yalnız kendine alır
+  const atayabilir = t.durum === 'acik' && k && (k.rol === 'sef' || (t.sorumlu ? k.kod === t.sorumlu && k.rol === 'teknisyen' : k.rol === 'teknisyen'));
+  const ataSecenek = k && k.rol !== 'sef' && !t.sorumlu ? sorumlular(t.renk).filter((x) => x.kod === k.kod) : sorumlular(t.renk);
   const ataSorumlu = el('select', { 'aria-label': __('Sorumlu') }, el('option', { value: '' }, __('Atanmadı')),
-    ...sorumlular(t.renk).map((x) => el('option', { value: x.kod, selected: x.kod === t.sorumlu }, `${x.ad} (${ROL[x.rol]})`)));
+    ...ataSecenek.map((x) => el('option', { value: x.kod, selected: x.kod === t.sorumlu }, `${x.ad} (${ROL[x.rol]})`)));
   const ataHedef = el('input', { type: 'date', value: t.hedef || '', min: bugunGun(), 'aria-label': __('Hedef tarih') });
   const ataForm = t.durum === 'acik' ? el('form', { class: 'form ata', onsubmit: async (ev) => {
     ev.preventDefault();
@@ -1264,7 +1299,7 @@ async function etiketSayfasi(id) {
   atayabilir ? [el('div', { class: 'satir-alanlar' }, ataSorumlu, ataHedef),
     el('small', { class: 'soluk' }, __('Hedef tarih isteğe bağlı: değiştirmezsen ya da boşaltırsan kuralın verdiği tarih ({0}) kalır. Değişiklik ertelenme olarak kayda geçer.', [hedefGun(t.hedef) || '–'])),
     el('button', { type: 'submit', class: 'dugme' }, __('Kaydet'))]
-    : el('p', { class: 'soluk' }, __('Sorumluyu ve hedef tarihi teknisyen ya da vardiya amiri değiştirir.'))) : null;
+    : el('p', { class: 'soluk' }, t.sorumlu ? __('Sorumluyu ve hedef tarihi sorumlusu ({0}) ya da vardiya amiri değiştirir.', [t.sorumluAd || t.sorumlu]) : __('Sorumluyu ve hedef tarihi teknisyen ya da vardiya amiri değiştirir.'))) : null;
 
   sayfa(
     geri(`#/e/${t.ekipman}`, t.ekipman),
@@ -1276,6 +1311,8 @@ async function etiketSayfasi(id) {
       t.maddeMetni ? [el('dt', {}, __('Kontrol maddesi')), el('dd', {}, t.maddeMetni)] : null,
       el('dt', {}, __('Açan')), el('dd', {}, `${t.kisiAd} · ${gunSaat(t.olusturma)}`),
       el('dt', {}, __('Sorumlu')), el('dd', {}, t.sorumluAd || (t.renk !== 'kirmizi' ? t.kisiAd : t.durum === 'acik' ? __('Atanmadı') : __('Atanmadan kapatıldı'))),
+      t.sorumluIzi?.length ? [el('dt', {}, __('Sorumlu değişikliği')), el('dd', {},
+        ...t.sorumluIzi.map((x) => el('div', {}, `${gunSaat(x.zaman)} · ${x.kisiAd}: ${x.eskiAd || __('Atanmadı')} → ${x.yeniAd || __('Atanmadı')}`)))] : null,
       t.hedef ? [el('dt', {}, __('Hedef')), el('dd', {}, hedefGun(t.hedef), ' ', t.gecikti ? rozet('kirmizi koyu', __('{0} gün gecikti', [t.gecikmeGun])) : null)] : null,
       t.hedefIzi.length ? [el('dt', {}, __('Hedef değişikliği')), el('dd', {}, t.erteleme ? el('strong', {}, __('İlk hedef {0}, {1} kez ertelendi', [hedefGun(t.ilkHedef), t.erteleme])) : null,
         ...t.hedefIzi.map((x) => el('div', {}, `${gunSaat(x.zaman)} · ${x.kisiAd}: ${hedefGun(x.eski) || '–'} → ${hedefGun(x.yeni)}`)))] : null,
@@ -1286,6 +1323,9 @@ async function etiketSayfasi(id) {
         el('div', {}, el('strong', {}, HEDEF[g.hedef] || g.hedef), ' ', rozet(g.durum === 'gonderildi' ? 'yesil' : g.durum === 'hata' ? 'kirmizi' : g.durum === 'benzetim' ? 'gri' : 'turuncu', GDURUM[g.durum])),
         g.sonuc?.id ? el('p', { class: 'soluk' }, __('Kayıt: {0}', [g.sonuc.id])) : null,
         g.sonuc?.not ? el('p', { class: 'soluk' }, g.sonuc.not) : null,
+        // Arıza Defteri 0.5.0: aynı ekipmanda aynı türden açık arıza varsa kayıt alınır, uyarı gelir (18 Aralık 2026)
+        g.sonuc?.uyari?.kayitlar?.length ? el('p', { class: 'uyari-metin' }, __('Bu ekipmanda aynı türden açık arıza var: #{0}. Arıza Defteri kaydı aldı; göstergeler ikisini tek arıza sayar.', [g.sonuc.uyari.kayitlar.join(', #')])) : null,
+        g.sonuc?.kisiGerekli ? gonderimKisiFormu(g, () => etiketSayfasi(id)) : null,
         g.hata ? el('p', { class: 'hata-metin' }, __('{0} (deneme {1})', [g.hata, g.deneme])) : null,
         g.durum === 'benzetim' && g.govde?.aciklama ? el('details', {}, el('summary', {}, __('Gidecek içerik')), el('pre', {}, g.govde.aciklama)) : null)))) : null,
     isDurumu,
@@ -1328,9 +1368,34 @@ async function etiketlerSayfasi(q) {
   );
 }
 
+/** Ortak girişli kurum (GIRIS=site): tek site şifresi, kişi telefonda seçilir. Şef kişi bazlı bölümleri kendi PIN'iyle açar. */
+const ortakGiris = () => S?.mod === 'kurum' && S?.girisModu !== 'kisi';
+/** Telefonda kişi değişince şefin PIN doğrulaması kapanır (ortak telefonda sonraki kişi göremesin). */
+function sefDogrulamasiniKapat() {
+  if (ortakGiris()) api('/v1/sef-pin', { method: 'POST', govde: { cikis: true } }).catch(() => {});
+}
+/** Şef seçili ama PIN'ini girmemiş: kişi bazlı bölümler yerine PIN kutusu. */
+function sefPinFormu() {
+  const pin = el('input', { type: 'password', id: 'sef-pin', inputmode: 'numeric', pattern: '\\d{6,8}', maxlength: 8, autocomplete: 'current-password', required: true });
+  return el('form', { class: 'grup form', onsubmit: async (ev) => {
+    ev.preventDefault();
+    try {
+      await api('/v1/sef-pin', { method: 'POST', govde: { kisi: kisi()?.kod, pin: pin.value } });
+      bildir(__('Kişi bazlı bölümler 15 dakika açık.'));
+      yonlendir();
+    } catch (err) { bildir(err.message, 'hata'); }
+  } }, el('h2', {}, __('Kişi bazlı bölümler')),
+  el('p', { class: 'ipucu' }, __('Ortak girişte telefondaki kişi seçimi yetmez: hızlı kontrol yapan kişiler, sorumlu başına iş ve "Gecikme kimde" için kendi PIN\'ini gir. 15 dakika açık kalır; kişi değişince kapanır.')),
+  el('div', { class: 'alan' }, el('label', { for: 'sef-pin' }, __('Vardiya amiri PIN\'i')), pin),
+  el('button', { type: 'submit', class: 'dugme' }, __('Aç')));
+}
+
 async function ozetSayfasi(q) {
   const gun = q.get('gun') || '7';
-  const [o, so] = await Promise.all([api(`/v1/ozet?gun=${encodeURIComponent(gun)}`), api('/v1/sabah-ozeti')]);
+  let pinGerekli = false;
+  // Ortak girişli kurumda şef PIN'siz 403 sef_pin alır: özet kırılımsız okunur, PIN kutusu gösterilir
+  const oku = (yol) => api(yol).catch((e) => { if (e.kod !== 'sef_pin') throw e; pinGerekli = true; return api(yol, { kisisiz: true }); });
+  const [o, so] = await Promise.all([oku(`/v1/ozet?gun=${encodeURIComponent(gun)}`), oku('/v1/sabah-ozeti')]);
   const kpi = (ad, deger, not) => el('div', { class: 'kpi' }, el('span', {}, ad), el('strong', {}, deger), not ? el('small', {}, not) : null);
   sayfa(
     el('div', { class: 'baslik-satir' }, el('h1', {}, __('TPM özeti')), el('span', { class: 'dugmeler-satir' }, el('a', { class: 'dugme kucuk', href: '#/olgunluk' }, __('7 adım')), el('a', { class: 'dugme kucuk', href: '#/qr' }, __('QR etiketleri')), el('a', { class: 'dugme kucuk', href: '#/tanimlar' }, __('Tanımlar')), S.girisModu === 'kisi' && oturumKisisi()?.rol === 'sef' ? el('a', { class: 'dugme kucuk', href: '#/pin' }, __('PIN ve iz')) : null),
@@ -1343,7 +1408,8 @@ async function ozetSayfasi(q) {
       kpi(__('Geciken'), String(o.acik.geciken), __('hedef tarihi geçmiş açık etiket') + (o.acik.ertelenen ? ` · ${__('{0} etiketin hedefi ertelendi', [o.acik.ertelenen])}` : '')),
       o.gonderim && (o.gonderim.bekliyor || o.gonderim.hata) ? kpi(__('Arıza Defteri kuyruğu'), __('{0} bekliyor · {1} hata', [o.gonderim.bekliyor, o.gonderim.hata]), o.gonderim.hata ? __('kalıcı hatalar etiket sayfasında; elle kontrol et') : __('en eskisi {0} dk', [o.gonderim.enEskiDk])) : null,
       kpi(__('Sorumlusuz kırmızı'), String(o.acik.sorumsuzKirmizi), __('atama bekliyor')),
-      kpi(__('Hızlı kontrol'), String(o.hizliKontrol.adet), o.hizliKontrol.adet ? __('bakılmadan işaretlenmiş olabilir · {0}', [o.hizliKontrol.kisiler.map((x) => `${x.ad} ${x.adet}`).join(', ')]) : __('madde başına 6 sn altı yok')),
+      kpi(__('Hızlı kontrol'), String(o.hizliKontrol.adet), !o.hizliKontrol.adet ? __('madde başına 6 sn altı yok') : o.hizliKontrol.kisiler
+        ? __('bakılmadan işaretlenmiş olabilir · {0}', [o.hizliKontrol.kisiler.map((x) => `${x.ad} ${x.adet}`).join(', ')]) : __('bakılmadan işaretlenmiş olabilir')),
       kpi(__('Kapanma (kırmızı)'), o.ortKapanmaSaat.kirmizi == null ? '–' : __('{0} sa', [o.ortKapanmaSaat.kirmizi.toLocaleString('tr-TR')]), __('ortalama')),
       kpi(__('Kapanma (beyaz)'), o.ortKapanmaSaat.beyaz == null ? '–' : __('{0} sa', [o.ortKapanmaSaat.beyaz.toLocaleString('tr-TR')]), __('ortalama'))),
     etiketsizKutusu(o.etiketsiz),
@@ -1356,7 +1422,7 @@ async function ozetSayfasi(q) {
       o.bugunUyum.eksik.length ? el('ul', { class: 'liste sade' }, ...o.bugunUyum.eksik.map((x) => el('li', {}, el('a', { href: `#/e/${x.kod}` }, x.kod), ` · ${x.vardiyalar.map((v) => __('{0}. vardiya', [v])).join(', ')}`))) : el('p', { class: 'soluk' }, __('Eksik kontrol yok.'))),
     el('section', { class: 'grup' }, el('h2', {}, __('En sık sorunlu maddeler')),
       o.sikMaddeler.length ? el('ul', { class: 'liste sade' }, ...o.sikMaddeler.map((m) => el('li', {}, el('strong', {}, `${m.adet}×`), ` ${m.ekipman} · ${sorunMetni(m.metin)}`))) : el('p', { class: 'soluk' }, __('Sorunlu madde yok.'))),
-    el('section', { class: 'grup' }, el('h2', {}, __('Sorumlu başına açık iş')),
+    pinGerekli ? sefPinFormu() : !o.sorumluYuku ? el('p', { class: 'ipucu' }, __('Kişi bazlı bölümler (hızlı kontrol yapan kişiler, sorumlu başına iş) yalnız vardiya amirinin özetinde görünür.')) : el('section', { class: 'grup' }, el('h2', {}, __('Sorumlu başına açık iş')),
       o.sorumluYuku.length ? el('div', { class: 'tablo-kap' }, el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, __('Sorumlu')), el('th', { class: 'sag' }, __('Açık')), el('th', { class: 'sag' }, __('Geciken')))),
         el('tbody', {}, ...o.sorumluYuku.map((x) => el('tr', {}, el('td', {}, el('a', { href: `#/etiketler?durum=acik&ek=&sorumlu=${x.kod}` }, x.ad)), el('td', { class: 'sag' }, String(x.acik)),
           el('td', { class: 'sag' }, x.geciken ? rozet('kirmizi', String(x.geciken)) : '0'))))))

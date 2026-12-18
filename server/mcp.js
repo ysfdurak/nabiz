@@ -36,7 +36,7 @@ export function createMcpHandler({ servis, log = () => {} }) {
     ['ekipman_karti', 'Tek ekipman: kontrol listesi, bu vardiyanın kontrolü, son kontroller, açık/kapanan etiketler, Arıza Defteri\'ndeki son arızalar.', {
       kod: z.string().max(10).describe('Ekipman kodu, ör. FL-01.'),
     }, (a) => servis.ekipmanKarti(KUM, a.kod)],
-    ['tpm_ozeti', 'Kontrol uyumu (bugün ve dönem), eksik kontroller, açık ve geciken etiketler, sorumlu başına yük, ortalama kapanma süresi, en sık sorunlu maddeler.', {
+    ['tpm_ozeti', 'Kontrol uyumu (bugün ve dönem), eksik kontroller, açık ve geciken etiketler, ortalama kapanma süresi, en sık sorunlu maddeler. Kişi kırılımı (hızlı kontrol yapan kişiler, sorumlu başına yük) yalnız vardiya amirinin ekranındadır; MCP\'de kimlik olmadığı için verilmez.', {
       gun: z.union([z.literal(1), z.literal(7), z.literal(30)]).optional().describe('Dönem: 1, 7 ya da 30 gün. Varsayılan 7.'),
     }, (a) => servis.ozet(KUM, { gun: a.gun })],
     ['oee_ve_kayiplar', 'OEE (kullanılabilirlik × performans × kalite) depo, tip, ekipman ve gün bazında; 6 büyük kayıp; arıza Pareto\'su. Veri Arıza Defteri\'nden (sentetik).', {

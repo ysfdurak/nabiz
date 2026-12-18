@@ -74,7 +74,7 @@ V1'de her kırmızı etiket Pusula'da da iş açıyordu. Kurulum aşamasında ş
 - **Bu yapı uygun değil, şöyle uygulanır:** Aynı olay iki sistemde açılıp iki sistemde kapanıyorsa biri bozulduğunda ("Pusula'da kapalı, Nabız'da açık") hangisinin doğru olduğu tartışılır. Bu, yalın dilde *çift kayıt* israfıdır. Bir olayın tek bir kaynağı olmalı; diğer sistemler ona bakmalı.
 - **Asıl ihtiyaç neydi?** Uzun süren arızanın sahibinin ve tarihinin belli olması. Bunun için kaydı başka sisteme taşımak gerekmiyordu, etikete iki alan eklemek yetti.
 - **Ne kaybettik?** Pusula'nın bildirimleri ve panosu. Karşılığında kurulumda bir hizmet hesabı, bir anahtar ve bir hata noktası (MCP çağrısı) gitti.
-- **Kurallar** (`src/cekirdek/kurallar.js`): Kırmızının sorumlusu teknisyen olur, beyazın operatör ya da teknisyen (şef sorumlu yapılmaz, işi dağıtır). Hedef verilmezse duran ekipman 1 gün, kırmızı 3 gün, beyaz 7 gün. Hedef günü içinde kapanan gecikmiş sayılmaz. Atamayı teknisyen ve şef yapar. Hedef geçmişe ve 90 günden ileriye girilemez (yanlış yıl yakalanır).
+- **Kurallar** (`src/cekirdek/kurallar.js`): Kırmızının sorumlusu teknisyen olur, beyazın operatör ya da teknisyen (şef sorumlu yapılmaz, işi dağıtır). Hedef verilmezse duran ekipman 1 gün, kırmızı 3 gün, beyaz 7 gün. Hedef günü içinde kapanan gecikmiş sayılmaz. Atamayı teknisyen ve şef yapar; atanmış etiketin sorumlusunu ve hedefini yalnız şef ya da mevcut sorumlu değiştirir, sorumlusuz etiketi teknisyen yalnız kendine alır, her sorumlu değişikliği izde (`atamaYetkisi`, 18 Aralık 2026). Vardiya başından ≤15 dk önce başlayan devir kontrolü kişinin vardiyasına yazılır (`kontrolVardiyasi`). Hedef geçmişe ve 90 günden ileriye girilemez (yanlış yıl yakalanır).
 - **Şefin sabah özeti:** Her sabah 07:30'dan sonra (Türkiye saati) şefin telefonuna tek bildirim gider: geciken etiketler (en eskisi üstte, en çok 5), sorumlusu olmayan kırmızılar, gecikme kimde birikiyor. Bildirime dokununca "Geciken" listesi açılır. Geciken ekipman duruyorsa bildirim yüksek öncelikli gelir. Sorun yoksa bildirim gitmez (her sabah "sorun yok" gürültü olur, şef bakmamayı öğrenir). Aynı metin Özet ekranında önizleme olarak da görünür; demo ziyaretçisi bildirimi böyle görür.
   - *İçeride ne oluyor:* `src/cekirdek/sabah-ozeti.js` metni üretir (saf fonksiyon, test edilir). `server/bildirim.js` 5 dakikada bir saate bakar; saati geçtiyse ve `meta` tablosunda bugünün tarihi yoksa önce tarihi yazar, sonra gönderir. Önce yazmasının nedeni: gönderim hata verirse gün içinde tekrar tekrar denenip telefonu doldurmasın.
   - *Kanal:* ntfy.sh (Diyalog Atölyesi ile aynı). Konu adı rastgele üretilir, adresi bilen okuyabildiği için tahmin edilemez olmalı. HTTP başlıkları ASCII olmak zorunda olduğundan Türkçe başlık gövdeye yazılır.
@@ -108,7 +108,7 @@ flowchart LR
 | Giden kutusu tablosu | Kalıcı, yeniden denenebilir, etiket sayfasında görünür | Bellekte kuyruk (sunucu yeniden başlarsa kaybolur), anında çağrı (kullanıcı bekler) |
 | `qrcode` paketi (sunucuda SVG) | Küçük, bağımlılığı az; tarayıcıya kitaplık gitmez | Dış QR servisi (ziyaretçi verisi dışarı çıkar) |
 | Fotoğraf telefonda küçültülür, sunucu yalnız JPEG kabul eder | Yükleme hızlı; sunucuda resim işleme kitaplığı yok; SVG/HTML yüklenemez | Sunucuda yeniden kodlama (sharp: yerel kitaplık, büyük imaj) |
-| Kişi seçimi tarayıcıda saklanır, sunucu rolü denetler | V1 sadeliği | `GIRIS=kisi` ile kişi oturumdan gelir; tarayıcıdaki seçim yalnız şef vekaletinde kullanılır |
+| Kişi seçimi tarayıcıda saklanır, sunucu rolü denetler | V1 sadeliği | `GIRIS=kisi` ile kişi oturumdan gelir; tarayıcıdaki seçim yalnız şef vekaletinde kullanılır. `GIRIS=site`'de kişi bazlı bölümler için seçim yetmez, vardiya amiri kendi PIN'ini girer (18 Aralık 2026, `POST /v1/sef-pin`) |
 
 ## 5. Kod turu
 
@@ -118,7 +118,7 @@ flowchart LR
 | `src/cekirdek/kurallar.js` | `vardiyaBul`, `yetkiliMi`, `kontrolUyumu`, `sorumluOlabilirMi`, `varsayilanHedef`, `geciktiMi` | Uyumda henüz başlamamış vardiya beklenmez; hedef günü içinde kapanan gecikmiş sayılmaz |
 | `src/cekirdek/ornek.js` | Demo için 7 günlük tohumlu geçmiş (gece vardiyası daha az uyumlu, RT-03 cuma hidrolik, sorter kırmızıları Murat Kaya'da) | Atama ayrı üreteçte: eklenince eski örnek veri değişmedi |
 | `server/store.js` | Alanlar, kontroller, etiketler, fotoğraf, giden kutusu, sayaçlar, oturumlar | Alan silinince içindekiler `ON DELETE CASCADE` ile gider |
-| `server/servis.js` | Bütün kurallar: doğrulama, yetki, sınır, kuyruğa yazma, atama, özet (geciken, sorumlu başına yük) | `kuyruk()`: alan `ana` değilse ya da bağlantı yoksa benzetim |
+| `server/servis.js` | Bütün kurallar: doğrulama, yetki, sınır, kuyruğa yazma, atama, özet (geciken, sorumlu başına yük; kişi kırılımı yalnız şefe) | `kuyruk()`: alan `ana` değilse ya da bağlantı yoksa benzetim |
 | `src/cekirdek/sabah-ozeti.js` | Şefin sabah özeti metni: geciken, sorumlusuz kırmızı, gecikme kimde; ne zaman gönderilmez | Saf fonksiyon; Özet ekranı aynı metni önizler |
 | `server/bildirim.js` | Sabah özeti zamanlayıcısı: saat, günde bir kez, ntfy'ye POST | Önce "bugün gönderildi" işaretlenir, sonra gönderilir |
 | `server/entegrasyon.js` | Arıza Defteri ve Nabız Analiz istemcileri, giden kutusu işleyicisi | Kalıcı hata (4xx) yeniden denenmez; geçici hata 6 kez denenir |
@@ -152,7 +152,7 @@ Ayrıntı: [docs/SUNUCU_KURULUMU.md](SUNUCU_KURULUMU.md).
 | `gercek-ip.test.js` | Sahte başlıkla hız sınırı atlatılamaz |
 | `cok-goz.test.js` | Çok gözlü taramanın bulguları (§8d): duruş Kayıp'a yansır ve çift sayılmaz, 30 günlük uyumun paydası, duran ekipman sayısı, etiketsiz emniyet sorunu, erteleme izi, A3 toplamları, İngilizce CSV ve A3 |
 | `ekran/ekran.json` | Çalışan uygulamada beş tür ekran denetimi (aynı sayı her ekranda aynı mı, TR/EN, geçersiz giriş, yarım kalan form, rastgele kullanım); araç: ysfdurak.com/sablonlar/ekran-testleri |
-| `tarayici/duman_test.py` | Kişi seç → kart → kontrol (1 sorun) → kırmızı etiket + foto (1280 piksele küçüldü mü) → sayfada Pusula yok → operatör kapatamaz → teknisyen sorumlu atar ve kapatır → geciken etiketler → özet (sabah özeti önizlemesi, sorumlu başına iş) → QR; konsol hatası yok |
+| `tarayici/duman_test.py` | Kişi seç → kart → kontrol (1 sorun) → kırmızı etiket + foto (1280 piksele küçüldü mü) → sayfada Pusula yok → operatör kapatamaz → teknisyen sorumlu atar ve kapatır → geciken etiketler → özet (teknisyen kişi kırılımını görmez; şef sabah özeti önizlemesi ve sorumlu başına işi görür) → QR; konsol hatası yok |
 
 Örneklem (24 Kasım 2026, yerel, üç servis birlikte):
 
