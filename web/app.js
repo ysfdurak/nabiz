@@ -258,11 +258,12 @@ const bildirimKapat = () => { clearTimeout(bildir.z); $('bildirim').classList.ad
 // (Kullanıcı gibi deneyen ajan, ortak gece yük testi, Aralık 2026.)
 const BAGLANTI_OKU = __('Sunucuya ulaşılamıyor. İnternet bağlantını kontrol et; bağlantı gelince sayfayı yenile.');
 const BAGLANTI_YAZ = __('Bağlantı yok, kaydedilmedi. Bağlantı gelince tekrar dene; yazdıkların silinmedi.');
-async function api(yol, { method = 'GET', govde, ham, tur, ekransiz = false } = {}) {
+async function api(yol, { method = 'GET', govde, ham, tur, ekransiz = false, kisisiz = false } = {}) {
   const ayar = { method, headers: { Accept: 'application/json' } };
   // Özet ekranının kişi kırılımı yalnız şefe (ön test kararı 18 Aralık 2026). GIRIS=kisi'de sunucu kimliği oturumdan alır,
   // bu başlığa bakmaz; demoda ve ortak girişte telefonda seçilen kişi okumada bu başlıkla gider.
-  const okuyan = S ? kisi() : null;
+  // kisisiz: ortak girişli kurumda şef PIN'ini girmeden özet kişi kırılımsız okunur (kullanıcı kararı 18 Aralık 2026).
+  const okuyan = S && !kisisiz ? kisi() : null;
   if (okuyan) ayar.headers['X-Nabiz-Kisi'] = okuyan.kod;
   if (govde) { ayar.headers['Content-Type'] = 'application/json'; ayar.body = JSON.stringify(govde); }
   if (ham) { ayar.headers['Content-Type'] = tur; ayar.body = ham; }
@@ -348,7 +349,7 @@ function kisiSec(rolSecili, rolListesi) {
       el('legend', {}, ROL[rol]),
       ...aktifKisiler().filter((k) => k.rol === rol).map((k) => el('button', {
         type: 'button', class: 'kisi-secenek' + (k.kod === kisi()?.kod ? ' secili' : ''),
-        onclick: () => { depo.yaz('nabiz_kisi', k.kod); kisiDugmesi(); $('kisi-penceresi').close(); bildir(__('{0} olarak çalışıyorsun.', [k.ad])); yonlendir(); },
+        onclick: () => { if (k.kod !== depo.oku('nabiz_kisi')) sefDogrulamasiniKapat(); depo.yaz('nabiz_kisi', k.kod); kisiDugmesi(); $('kisi-penceresi').close(); bildir(__('{0} olarak çalışıyorsun.', [k.ad])); yonlendir(); },
       }, k.ad, el('small', {}, __('{0}. vardiya', [k.vardiya]))))),
       el('button', { type: 'button', class: 'metin-dugme', onclick: () => kisiSec(undefined, true) }, __('← Rol değiştir')));
   }
@@ -1367,9 +1368,34 @@ async function etiketlerSayfasi(q) {
   );
 }
 
+/** Ortak girişli kurum (GIRIS=site): tek site şifresi, kişi telefonda seçilir. Şef kişi bazlı bölümleri kendi PIN'iyle açar. */
+const ortakGiris = () => S?.mod === 'kurum' && S?.girisModu !== 'kisi';
+/** Telefonda kişi değişince şefin PIN doğrulaması kapanır (ortak telefonda sonraki kişi göremesin). */
+function sefDogrulamasiniKapat() {
+  if (ortakGiris()) api('/v1/sef-pin', { method: 'POST', govde: { cikis: true } }).catch(() => {});
+}
+/** Şef seçili ama PIN'ini girmemiş: kişi bazlı bölümler yerine PIN kutusu. */
+function sefPinFormu() {
+  const pin = el('input', { type: 'password', id: 'sef-pin', inputmode: 'numeric', pattern: '\\d{6,8}', maxlength: 8, autocomplete: 'current-password', required: true });
+  return el('form', { class: 'grup form', onsubmit: async (ev) => {
+    ev.preventDefault();
+    try {
+      await api('/v1/sef-pin', { method: 'POST', govde: { kisi: kisi()?.kod, pin: pin.value } });
+      bildir(__('Kişi bazlı bölümler 15 dakika açık.'));
+      yonlendir();
+    } catch (err) { bildir(err.message, 'hata'); }
+  } }, el('h2', {}, __('Kişi bazlı bölümler')),
+  el('p', { class: 'ipucu' }, __('Ortak girişte telefondaki kişi seçimi yetmez: hızlı kontrol yapan kişiler, sorumlu başına iş ve "Gecikme kimde" için kendi PIN\'ini gir. 15 dakika açık kalır; kişi değişince kapanır.')),
+  el('div', { class: 'alan' }, el('label', { for: 'sef-pin' }, __('Vardiya amiri PIN\'i')), pin),
+  el('button', { type: 'submit', class: 'dugme' }, __('Aç')));
+}
+
 async function ozetSayfasi(q) {
   const gun = q.get('gun') || '7';
-  const [o, so] = await Promise.all([api(`/v1/ozet?gun=${encodeURIComponent(gun)}`), api('/v1/sabah-ozeti')]);
+  let pinGerekli = false;
+  // Ortak girişli kurumda şef PIN'siz 403 sef_pin alır: özet kırılımsız okunur, PIN kutusu gösterilir
+  const oku = (yol) => api(yol).catch((e) => { if (e.kod !== 'sef_pin') throw e; pinGerekli = true; return api(yol, { kisisiz: true }); });
+  const [o, so] = await Promise.all([oku(`/v1/ozet?gun=${encodeURIComponent(gun)}`), oku('/v1/sabah-ozeti')]);
   const kpi = (ad, deger, not) => el('div', { class: 'kpi' }, el('span', {}, ad), el('strong', {}, deger), not ? el('small', {}, not) : null);
   sayfa(
     el('div', { class: 'baslik-satir' }, el('h1', {}, __('TPM özeti')), el('span', { class: 'dugmeler-satir' }, el('a', { class: 'dugme kucuk', href: '#/olgunluk' }, __('7 adım')), el('a', { class: 'dugme kucuk', href: '#/qr' }, __('QR etiketleri')), el('a', { class: 'dugme kucuk', href: '#/tanimlar' }, __('Tanımlar')), S.girisModu === 'kisi' && oturumKisisi()?.rol === 'sef' ? el('a', { class: 'dugme kucuk', href: '#/pin' }, __('PIN ve iz')) : null),
@@ -1396,7 +1422,7 @@ async function ozetSayfasi(q) {
       o.bugunUyum.eksik.length ? el('ul', { class: 'liste sade' }, ...o.bugunUyum.eksik.map((x) => el('li', {}, el('a', { href: `#/e/${x.kod}` }, x.kod), ` · ${x.vardiyalar.map((v) => __('{0}. vardiya', [v])).join(', ')}`))) : el('p', { class: 'soluk' }, __('Eksik kontrol yok.'))),
     el('section', { class: 'grup' }, el('h2', {}, __('En sık sorunlu maddeler')),
       o.sikMaddeler.length ? el('ul', { class: 'liste sade' }, ...o.sikMaddeler.map((m) => el('li', {}, el('strong', {}, `${m.adet}×`), ` ${m.ekipman} · ${sorunMetni(m.metin)}`))) : el('p', { class: 'soluk' }, __('Sorunlu madde yok.'))),
-    !o.sorumluYuku ? el('p', { class: 'ipucu' }, __('Kişi bazlı bölümler (hızlı kontrol yapan kişiler, sorumlu başına iş) yalnız vardiya amirinin özetinde görünür.')) : el('section', { class: 'grup' }, el('h2', {}, __('Sorumlu başına açık iş')),
+    pinGerekli ? sefPinFormu() : !o.sorumluYuku ? el('p', { class: 'ipucu' }, __('Kişi bazlı bölümler (hızlı kontrol yapan kişiler, sorumlu başına iş) yalnız vardiya amirinin özetinde görünür.')) : el('section', { class: 'grup' }, el('h2', {}, __('Sorumlu başına açık iş')),
       o.sorumluYuku.length ? el('div', { class: 'tablo-kap' }, el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, __('Sorumlu')), el('th', { class: 'sag' }, __('Açık')), el('th', { class: 'sag' }, __('Geciken')))),
         el('tbody', {}, ...o.sorumluYuku.map((x) => el('tr', {}, el('td', {}, el('a', { href: `#/etiketler?durum=acik&ek=&sorumlu=${x.kod}` }, x.ad)), el('td', { class: 'sag' }, String(x.acik)),
           el('td', { class: 'sag' }, x.geciken ? rozet('kirmizi', String(x.geciken)) : '0'))))))

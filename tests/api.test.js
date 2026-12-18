@@ -703,6 +703,69 @@ test('ön test kararı (18 Aralık 2026): özetin kişi kırılımı (hızlı ko
   } finally { await k.kapat(); }
 });
 
+test('kullanıcı kararı (18 Aralık 2026): ortak girişli kurumda kişi kırılımı yalnız şefin kendi PIN\'iyle; başlıkla şef taklidi 403, demoda seçim serbest', async () => {
+  // Demo: kişi seçerek görüntüleme serbest (vitrin)
+  const d = await kur();
+  try {
+    const a = d.tarayici();
+    await a('/v1/baslangic');
+    const o = await a('/v1/ozet', { headers: { 'x-nabiz-kisi': 'K-AKOC' } });
+    assert.equal(o.durum, 200);
+    assert.equal(o.govde.kisiOlcu, true, 'demoda seçimle şef görünümü');
+    assert.equal((await a('/v1/sabah-ozeti', { headers: { 'x-nabiz-kisi': 'K-AKOC' } })).govde.kisiOlcu, true);
+    assert.equal((await a('/v1/sef-pin', { json: { kisi: 'K-AKOC', pin: '246801' } })).durum, 404, 'demoda PIN adımı yok');
+  } finally { await d.kapat(); }
+  // Kurum, ortak giriş (GIRIS=site): telefonda seçilen kimlik tek başına yetmez
+  const k = await kur({ MOD: 'kurum' });
+  try {
+    pinTanimla(k.store, 'K-AKOC', '246801');
+    pinTanimla(k.store, 'K-O01', '135790');
+    const t = k.tarayici();
+    assert.equal((await t('/v1/giris', { json: { sifre: SIFRE } })).durum, 200);
+    const sef = { headers: { 'x-nabiz-kisi': 'K-AKOC' } };
+    for (const yol of ['/v1/ozet', '/v1/sabah-ozeti']) {
+      const r = await t(yol, sef);
+      assert.equal(r.durum, 403, `${yol}: başlıkla şef taklidi`);
+      assert.equal(r.govde.kod, 'sef_pin');
+      assert.ok(!('sorumluYuku' in r.govde), 'kırılım sızmaz');
+    }
+    const anonim = (await t('/v1/ozet')).govde;
+    assert.equal(anonim.kisiOlcu, false, 'başlıksız özet açık, kırılımsız');
+    assert.ok(!('sorumluYuku' in anonim) && !('kisiler' in anonim.hizliKontrol));
+    assert.equal((await t('/v1/ozet', { headers: { 'x-nabiz-kisi': 'K-O01' } })).durum, 200, 'şef olmayan kişi kırılımsız 200');
+    // Yanlış PIN, şef olmayanın PIN'i, başka şefin koduyla PIN
+    assert.equal((await t('/v1/sef-pin', { json: { kisi: 'K-AKOC', pin: '000000' } })).durum, 401);
+    assert.equal((await t('/v1/sef-pin', { json: { kisi: 'K-O01', pin: '135790' } })).durum, 403, 'operatör kendi PIN\'iyle şef olamaz');
+    assert.equal((await t('/v1/ozet', sef)).durum, 403, 'başarısız denemeler kırılımı açmaz');
+    // Girişsiz (site oturumu olmadan) PIN adımı yok
+    assert.equal((await k.tarayici()('/v1/sef-pin', { json: { kisi: 'K-AKOC', pin: '246801' } })).durum, 401);
+    // Şef kendi PIN'iyle
+    const dogru = await t('/v1/sef-pin', { json: { kisi: 'K-AKOC', pin: '246801' } });
+    assert.equal(dogru.durum, 200);
+    assert.ok(dogru.govde.bitis > 0);
+    const o = await t('/v1/ozet', sef);
+    assert.equal(o.durum, 200);
+    assert.equal(o.govde.kisiOlcu, true);
+    assert.ok(Array.isArray(o.govde.sorumluYuku) && Array.isArray(o.govde.hizliKontrol.kisiler));
+    const so = await t('/v1/sabah-ozeti', sef);
+    assert.equal(so.durum, 200);
+    assert.equal(so.govde.kisiOlcu, true);
+    // Aynı telefonda başka kişi seçilince şef doğrulaması o kişiye geçmez; başka şef kodu da açmaz
+    assert.equal((await t('/v1/ozet', { headers: { 'x-nabiz-kisi': 'K-O01' } })).govde.kisiOlcu, false);
+    assert.equal((await t('/v1/ozet', { headers: { 'x-nabiz-kisi': 'K-TOZTURK' } })).durum, 403);
+    // Şef doğrulama çerezi site oturumu yerine kullanılamaz
+    const sefCerez = dogru.cerez.get('nabiz_sef');
+    assert.ok(sefCerez, 'şef çerezi yazıldı');
+    assert.equal((await k.tarayici()('/v1/ozet', { headers: { cookie: `nabiz_oturum=${sefCerez}` } })).durum, 401, 'şef çerezi site girişi yerine geçmez');
+    assert.equal((await k.tarayici()('/v1/ozet', { headers: { cookie: `nabiz_sef=${sefCerez}`, 'x-nabiz-kisi': 'K-AKOC' } })).durum, 401, 'site oturumu olmadan şef çerezi yetmez');
+    // Kapatma: şef doğrulaması biter
+    assert.equal((await t('/v1/sef-pin', { json: { cikis: true } })).durum, 200);
+    assert.equal((await t('/v1/ozet', sef)).durum, 403);
+    // İz: şef doğrulaması işlem izine yazılır
+    assert.ok(k.store.izListe(50).some((x) => x.islem === 'sef_pin' && x.kaydeden === 'K-AKOC'));
+  } finally { await k.kapat(); }
+});
+
 test('ön test kararı (18 Aralık 2026): vardiya başından ≤15 dk önce başlayan devir kontrolü kişinin sonraki vardiyasına yazılır (saat oynatılarak)', async () => {
   const saat = { an: anMs('2026-11-24', 7, 50) };
   const { tarayici, kapat } = await kur({}, { saat });

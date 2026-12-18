@@ -41,6 +41,8 @@ sudo docker compose exec nabiz node server/pin.js K-AKOC
 
 Bilinen sınır: MCP kapısı salt okumadır ve anahtarla açılır; kişi kimliği taşımaz.
 
+Ortak girişte (`GIRIS=site`) kişi bazlı bölümler (hızlı kontrol yapan kişiler, sorumlu başına iş, "Gecikme kimde") yalnız vardiya amiri Özet ekranında kendi PIN'ini girince 15 dakika açılır; telefonda vardiya amirini seçmek yetmez. Bu kipte vardiya amirinin PIN'i de `sudo docker compose exec nabiz node server/pin.js K-AKOC` ile tanımlanır.
+
 ## Çalışma biçimleri
 
 | | Demo (`MOD=demo`) | Kurum (`MOD=kurum`) |

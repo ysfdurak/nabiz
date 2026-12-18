@@ -178,10 +178,10 @@ with sync_playwright() as p:
         s.goto(adres + "#/ozet")
         s.wait_for_selector(".kpi")
         # Kişi kırılımı yalnız şefe (ön test kararı 18 Aralık 2026): teknisyen sorumlu yükünü görmez, sunucu da vermez
-        s.wait_for_selector("text=yalnız şefin özetinde görünür")
+        s.wait_for_selector("text=yalnız vardiya amirinin özetinde görünür")
         assert s.locator("h2:has-text('Sorumlu başına açık iş')").count() == 0
         s.click("#kisi-dugme"); s.get_by_role("button", name="← Rol değiştir").click()
-        s.locator("#kisi-listesi button").filter(has_text="Vardiya şefi").first.click(); s.get_by_role("button", name="Ayşe Koç").click()
+        s.locator("#kisi-listesi button").filter(has_text="Vardiya amiri").first.click(); s.get_by_role("button", name="Ayşe Koç").click()
         s.wait_for_selector("h2:has-text('Sorumlu başına açık iş')")
         s.locator("details.bildirim-ac summary").click()
         s.wait_for_selector(".bildirim-onizleme pre")

@@ -1,4 +1,4 @@
-// Kişiye PIN tanımlar (GIRIS=kisi). İlk vardiya amirinin PIN'i için ya da vardiya amiri ekranına erişilemediğinde kullanılır.
+// Kişiye PIN tanımlar (GIRIS=kisi; GIRIS=site'de vardiya amirinin kişi bazlı bölümleri açtığı PIN de bu). İlk vardiya amirinin PIN'i için ya da vardiya amiri ekranına erişilemediğinde kullanılır.
 // Kullanım (sunucuda):  docker compose exec nabiz node server/pin.js K-S01        → rastgele 6 haneli PIN üretir ve yazar
 //                       docker compose exec nabiz node server/pin.js K-S01 482913 → verilen PIN'i tanımlar
 // PIN yalnız ekrana bir kez yazılır; veritabanında scrypt özeti tutulur. Kişinin açık oturumları kapanır.

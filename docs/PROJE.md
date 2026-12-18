@@ -108,7 +108,7 @@ flowchart LR
 | Giden kutusu tablosu | Kalıcı, yeniden denenebilir, etiket sayfasında görünür | Bellekte kuyruk (sunucu yeniden başlarsa kaybolur), anında çağrı (kullanıcı bekler) |
 | `qrcode` paketi (sunucuda SVG) | Küçük, bağımlılığı az; tarayıcıya kitaplık gitmez | Dış QR servisi (ziyaretçi verisi dışarı çıkar) |
 | Fotoğraf telefonda küçültülür, sunucu yalnız JPEG kabul eder | Yükleme hızlı; sunucuda resim işleme kitaplığı yok; SVG/HTML yüklenemez | Sunucuda yeniden kodlama (sharp: yerel kitaplık, büyük imaj) |
-| Kişi seçimi tarayıcıda saklanır, sunucu rolü denetler | V1 sadeliği | `GIRIS=kisi` ile kişi oturumdan gelir; tarayıcıdaki seçim yalnız şef vekaletinde kullanılır |
+| Kişi seçimi tarayıcıda saklanır, sunucu rolü denetler | V1 sadeliği | `GIRIS=kisi` ile kişi oturumdan gelir; tarayıcıdaki seçim yalnız şef vekaletinde kullanılır. `GIRIS=site`'de kişi bazlı bölümler için seçim yetmez, vardiya amiri kendi PIN'ini girer (18 Aralık 2026, `POST /v1/sef-pin`) |
 
 ## 5. Kod turu
 

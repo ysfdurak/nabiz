@@ -2,6 +2,24 @@
 
 Tarihli karar kaydı: ne kararlaştırıldı, neden, hangi seçenekler neden seçilmedi, sonucu ne oldu. En yeni üstte.
 
+## 2026-12-18 · Ortak girişte kişi bazlı bölümler yalnız şefin kendi PIN'iyle
+
+**Kullanıcı kararı (18 Aralık):** Ortak girişli kurum kurulumunda (`MOD=kurum`, `GIRIS=site`) kişi bazlı bölümler (özetteki
+"hızlı kontrol yapan kişiler" ve sorumlu başına iş, sabah özetindeki "Gecikme kimde") yalnız vardiya amiri kendi PIN'ini
+girince açılır; telefonda seçilen kişi kimliği (`X-Nabiz-Kisi`) tek başına yetmez. Demoda kişi seçerek görüntüleme serbest
+kalır (vitrin için).
+
+**Nasıl:** Başlık vardiya amirini gösteriyor ama doğrulama yoksa `/v1/ozet` ve `/v1/sabah-ozeti` 403 `sef_pin` döner; arayüz
+özeti kırılımsız okur ve "Kişi bazlı bölümler" PIN kutusunu gösterir. `POST /v1/sef-pin {kisi, pin}` doğrulamayı 15 dakikalık
+HttpOnly `nabiz_sef` çereziyle açar (oturum tablosunda `sef:` önekiyle; site oturumu yerine geçmez, site girişi olmadan işe
+yaramaz), işlem izine `sef_pin` yazılır; `{cikis: true}` ve `/v1/cikis` kapatır; telefonda kişi değişince arayüz kapatır.
+Doğrulama yalnız aynı şefin başlığıyla geçerlidir (başka kişi ya da başka şef seçilince 403/kırılımsız). Yanlış PIN girişteki
+sınırla sayılır (5 yanlış → kişi için 15 dk). Şefin PIN'i bu kipte `node server/pin.js <kod>` ile tanımlanır.
+
+**Seçilen (kararda açık değildi):** süre 15 dk (ortak telefonda kısa tutmak güvenli yol), başlıkla taklitte sessizce
+kırılımsız 200 yerine 403 (istemci farkı görsün). GIRIS=kisi değişmedi (kimlik zaten oturumdan). MCP'de kırılım yine yok.
+**Test:** `tests/api.test.js` › "kullanıcı kararı (18 Aralık 2026): ortak girişli kurumda…", `tests/tarayici/giris_test.py` › `sef_pin_ortak`.
+
 ## 2026-12-18 · Ön test kararları: devralma, kişi kırılımı yalnız şefe, demo kimlik notu, vardiya devri
 
 Kullanıcının ön test sorularına verdiği cevaplar (ortak "Pusula kararı" dahil); ayrıntı `/home/claude/on-test` bulgularında.

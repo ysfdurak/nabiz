@@ -996,5 +996,13 @@ window.I18N_EN = {
  "Gönderim bulunamadı.": "Submission not found.",
  "Bu gönderim kişi beklemiyor.": "This submission is not waiting for a person.",
  "Yeni kişi seçilmeli (kişi kodu tanınmıyor).": "Choose a new person (person code not recognised).",
- "Bu kişi pasife alınmış ya da ayrılmış; başka bir kişi seç.": "This person has been deactivated or has left; choose another person."
+ "Bu kişi pasife alınmış ya da ayrılmış; başka bir kişi seç.": "This person has been deactivated or has left; choose another person.",
+ "Kişi bazlı bölümler 15 dakika açık.": "Per-person sections are open for 15 minutes.",
+ "Kişi bazlı bölümler": "Per-person sections",
+ "Ortak girişte telefondaki kişi seçimi yetmez: hızlı kontrol yapan kişiler, sorumlu başına iş ve \"Gecikme kimde\" için kendi PIN'ini gir. 15 dakika açık kalır; kişi değişince kapanır.": "With a shared login, the person selected on the phone is not enough: enter your own PIN to see who did quick checks, open work per owner and \"Overdue with\". It stays open for 15 minutes and closes when the person changes.",
+ "Vardiya amiri PIN'i": "Shift lead PIN",
+ "Aç": "Open",
+ "Bu kurulumda vardiya amiri PIN adımı yok.": "This installation has no shift lead PIN step.",
+ "Kişi bazlı bölümleri yalnız vardiya amiri kendi PIN'iyle açar.": "Only a shift lead can open per-person sections, with their own PIN.",
+ "Kişi bazlı bölümler için vardiya amiri kendi PIN'ini girmeli.": "The shift lead must enter their own PIN for per-person sections."
 };
