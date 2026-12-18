@@ -20,10 +20,10 @@ const SIRA = { 3: 0, 1: 1, 2: 2 };
 /**
  * Kim ne yapabilir? Rol, Arıza Defteri'nin kişi listesinden gelir.
  *   kontrol ve etiket açma: herkes
- *   etiket kapatma: şef her zaman; sorumlusu atanmışsa yalnız sorumlu (17 Aralık 2026 kör testi: başkasına atanmış işi
+ *   etiket kapatma: vardiya amiri her zaman; sorumlusu atanmışsa yalnız sorumlu (17 Aralık 2026 kör testi: başkasına atanmış işi
  *     başka bir teknisyen kapatabiliyordu); atanmamışsa kırmızıyı teknisyen, beyazı açan operatör ya da teknisyen
- *   sorumlu atama ve hedef tarih değiştirme: teknisyen ve şef
- *   arıza duruşunu bitirme: teknisyen ve şef (ayar, küçük duruş gibi diğer duruşları ekipmanı yeniden çalıştıran operatör de bitirir)
+ *   sorumlu atama ve hedef tarih değiştirme: teknisyen ve vardiya amiri
+ *   arıza duruşunu bitirme: teknisyen ve vardiya amiri (ayar, küçük duruş gibi diğer duruşları ekipmanı yeniden çalıştıran operatör de bitirir)
  */
 export function yetkiliMi(kisi, eylem, etiket = null) {
   if (!kisi) return false;
@@ -42,7 +42,7 @@ export function yetkiliMi(kisi, eylem, etiket = null) {
 
 /**
  * Etiketin sorumlusu olabilir mi? Kırmızı etiketi bakım ekibi (teknisyen) giderir; beyazı herkes (operatör kendisi giderir).
- * Şef sorumlu yapılmaz: şef işi dağıtır, kendisi gidermez.
+ * Şef sorumlu yapılmaz: vardiya amiri işi dağıtır, kendisi gidermez.
  */
 export const sorumluOlabilirMi = (kisi, renk) => !!kisi && (renk === 'kirmizi' ? kisi.rol === 'teknisyen' : ['operator', 'teknisyen'].includes(kisi.rol));
 
@@ -57,7 +57,7 @@ export const varsayilanHedef = (renk, durus, acilisGunu, emniyet = false) =>
 /**
  * Hızlı kontrol: madde başına 6 saniyenin altında bitmiş kontrol (5 maddelik liste 30 sn). Freni denemek, ekipmanın
  * etrafında dönmek bundan uzun sürer; bu kadar hızlı biten kontrol büyük olasılıkla bakılmadan işaretlenmiştir
- * ("kâğıt doldurma"). Ceza değil, şefin konuşma konusu.
+ * ("kâğıt doldurma"). Ceza değil, vardiya amirinin konuşma konusu.
  */
 export const HIZLI_SN_MADDE = 6;
 export const hizliKontrolMu = (k, maddeSayisi) => (k.bitis - k.baslangic) / 1000 < maddeSayisi * HIZLI_SN_MADDE;
@@ -101,8 +101,8 @@ export const buVardiyaKontrolu = (kontroller, ekipman, simdi) => {
 
 /**
  * Kontrolde "Sorun var" denmiş ama etiketi açılmamış maddeler (tek ekipman). Etiket açılmadan çıkılan sorun kaybolmasın.
- *   emniyet maddesi : 7 gün boyunca izlenir; yalnız etiketle ya da teknisyen/şefin "Tamam" dediği kontrolle kalkar. Operatörün
- *                     sonraki kontrolü silmez (kırmızı etiketi de yalnız teknisyen ve şef kapatır).
+ *   emniyet maddesi : 7 gün boyunca izlenir; yalnız etiketle ya da teknisyen/vardiya amirinin "Tamam" dediği kontrolle kalkar. Operatörün
+ *                     sonraki kontrolü silmez (kırmızı etiketi de yalnız teknisyen ve vardiya amiri kapatır).
  *   diğer maddeler  : yalnız bu vardiyanın kontrolü; sonraki "Tamam" kaldırır.
  * @param {object[]} kontroller  ekipmanın kontrolleri (sonuc maddeleriyle)
  * @param {object[]} etiketler   ekipmanın etiketleri (açık ve kapalı)
@@ -132,7 +132,7 @@ export const vardiyaSirasi = (a, b) => SIRA[a] - SIRA[b];
 /**
  * Etiketin aşamaları (17 Aralık 2026 kör testi: yalnız açık/kapalı vardı; ne kadar beklendiği, işin ne kadar sürdüğü
  * görünmüyordu). Kapanış "onay" aşamasıdır: açan kişi sorunun gerçekten gittiğini onaylar ya da çözümü reddeder.
- * Açanın kendisi ya da şef kapatırsa onay gerekmez.
+ * Açanın kendisi ya da vardiya amiri kapatırsa onay gerekmez.
  */
 export const ASAMALAR = ['acik', 'atandi', 'mudahale', 'beklemede', 'onay', 'kapali'];
 /** Beklemenin nedeni zorunlu: "en çok neyi bekledik" raporu buradan çıkar. "Diğer"de not zorunlu. */

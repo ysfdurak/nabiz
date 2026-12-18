@@ -139,7 +139,7 @@ dene('emniyet sorunu: etiketi açılmadan çıkılırsa ekipman duruyor sayılı
   assert.equal((await satir('ST-02')).duruyor, null);
 });
 
-dene('emniyet sorununu etiketsiz yalnız teknisyen ya da şefin kontrolü kaldırır; emniyet olmayan sorunu sonraki "Tamam" kaldırır', {}, async ({ kontrol, satir }) => {
+dene('emniyet sorununu etiketsiz yalnız teknisyen ya da vardiya amirinin kontrolü kaldırır; emniyet olmayan sorunu sonraki "Tamam" kaldırır', {}, async ({ kontrol, satir }) => {
   await kontrol('ST-02', 'K-O01', ['bariyer', 'film']);
   assert.equal((await satir('ST-02')).etiketsiz.length, 2);
   await kontrol('ST-02', 'K-O02');
