@@ -148,14 +148,13 @@
  "arizaTurleri": [
   {
    "kod": "FL-AKU",
-   "operator": true,
    "tip": "forklift",
-   "ad": "Akü şarjı bitti / bağlantı gevşek",
-   "kayip": "kucuk_durus",
-   "mttr": 15,
+   "ad": "Akü soketi / kablosu hasarlı",
+   "kayip": "ariza",
+   "mttr": 45,
    "uzmanlik": "aku",
-   "onem": "dusuk",
-   "kayipAd": "Küçük duruşlar"
+   "onem": "orta",
+   "kayipAd": "Ekipman arızası"
   },
   {
    "kod": "FL-HID",
@@ -219,14 +218,13 @@
   },
   {
    "kod": "RT-AKU",
-   "operator": true,
    "tip": "reach_truck",
-   "ad": "Akü şarjı bitti / bağlantı gevşek",
-   "kayip": "kucuk_durus",
-   "mttr": 15,
+   "ad": "Akü soketi / kablosu hasarlı",
+   "kayip": "ariza",
+   "mttr": 45,
    "uzmanlik": "aku",
-   "onem": "dusuk",
-   "kayipAd": "Küçük duruşlar"
+   "onem": "orta",
+   "kayipAd": "Ekipman arızası"
   },
   {
    "kod": "RT-MAS",
@@ -394,6 +392,27 @@
  ],
  "kisiler": [
   {
+   "kod": "K-AKOC",
+   "ad": "Ayşe Koç",
+   "rol": "sef",
+   "vardiya": 1,
+   "uzmanlik": {}
+  },
+  {
+   "kod": "K-TOZTURK",
+   "ad": "Tolga Öztürk",
+   "rol": "sef",
+   "vardiya": 2,
+   "uzmanlik": {}
+  },
+  {
+   "kod": "K-SARSLAN",
+   "ad": "Selin Arslan",
+   "rol": "sef",
+   "vardiya": 3,
+   "uzmanlik": {}
+  },
+  {
    "kod": "K-MKAYA",
    "ad": "Murat Kaya",
    "rol": "teknisyen",
@@ -464,25 +483,26 @@
    }
   },
   {
-   "kod": "K-AKOC",
-   "ad": "Ayşe Koç",
-   "rol": "sef",
-   "vardiya": 1,
-   "uzmanlik": {}
-  },
-  {
-   "kod": "K-TOZTURK",
-   "ad": "Tolga Öztürk",
-   "rol": "sef",
+   "kod": "K-UTEKIN",
+   "ad": "Uğur Tekin",
+   "rol": "teknisyen",
    "vardiya": 2,
-   "uzmanlik": {}
+   "uzmanlik": {
+    "elektrik": 1,
+    "aku": 0.5,
+    "mekanik": 0.3
+   }
   },
   {
-   "kod": "K-SARSLAN",
-   "ad": "Selin Arslan",
-   "rol": "sef",
+   "kod": "K-FERDEM",
+   "ad": "Fatih Erdem",
+   "rol": "teknisyen",
    "vardiya": 3,
-   "uzmanlik": {}
+   "uzmanlik": {
+    "mekanik": 0.7,
+    "hidrolik": 0.6,
+    "aku": 0.5
+   }
   },
   {
    "kod": "K-O01",
@@ -600,7 +620,10 @@
     2,
     3
    ],
-   "bakimGun": 30
+   "bakimGun": 30,
+   "idealHiz": 24,
+   "birim": "palet hareketi",
+   "onek": "FL"
   },
   "reach_truck": {
    "ad": "Reach truck",
@@ -609,7 +632,10 @@
     2,
     3
    ],
-   "bakimGun": 30
+   "bakimGun": 30,
+   "idealHiz": 18,
+   "birim": "palet hareketi",
+   "onek": "RT"
   },
   "konveyor": {
    "ad": "Konveyör hattı",
@@ -618,7 +644,10 @@
     2,
     3
    ],
-   "bakimGun": 45
+   "bakimGun": 45,
+   "idealHiz": 900,
+   "birim": "koli",
+   "onek": "KV"
   },
   "sorter": {
    "ad": "Sorter",
@@ -626,7 +655,10 @@
     1,
     2
    ],
-   "bakimGun": 30
+   "bakimGun": 30,
+   "idealHiz": 2400,
+   "birim": "koli",
+   "onek": "SR"
   },
   "strec": {
    "ad": "Streç makinesi",
@@ -634,7 +666,10 @@
     1,
     2
    ],
-   "bakimGun": 60
+   "bakimGun": 60,
+   "idealHiz": 30,
+   "birim": "palet",
+   "onek": "ST"
   }
  },
  "vardiyalar": [

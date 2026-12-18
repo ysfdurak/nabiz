@@ -14,6 +14,9 @@ IZINLI = sorted(set(json.loads((KOK / "i18n.json").read_text(encoding="utf-8")).
                 | {x for f in (KOK / "src" / "cekirdek").glob("*.js")
                    for tam in re.findall(rf"'({_AD} {_AD})'", f.read_text(encoding="utf-8")) if tam not in _KAT
                    for x in (tam, *tam.split())}, key=len, reverse=True)
+# Örnek kişiler ortak evrenden gelir (sablonlar/evren): adları ve ad parçaları özel addır, çevrilmez.
+IZINLI = sorted(set(IZINLI) | {x for k in json.loads((KOK / "veri/evren/evren.json").read_text(encoding="utf-8"))["kisiler"]
+                               for x in (k["ad"], *k["ad"].split())}, key=len, reverse=True)
 GORUNEN_JS = """(izin) => { const out = []; const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let n; (n = w.nextNode());) { if (n.parentElement.closest('[translate=no], script, style, textarea, .gizli')) continue;
     let t = n.textContent; for (const k of izin) t = t.split(k).join(''); if (/[çğıöşüÇĞİÖŞÜ]/.test(t)) out.push(n.textContent.trim().slice(0, 120)); }
@@ -95,7 +98,7 @@ with sync_playwright() as p:
         s.locator("fieldset.durus-soru label", has_text="Hayır").click()
         # Operatör kırmızıda sorumlu/hedef seçmez (bakım belirler); "kimi çağırdın" notu düşer
         assert s.locator("#sorumlu").is_hidden() and s.locator("#hedef").is_hidden()
-        assert s.locator("#cagrilan option").count() >= 7, "kimseyi + 6 teknisyen + şef"
+        assert s.locator("#cagrilan option").count() >= 7, "kimseyi + 6 teknisyen + vardiya amiri"
         s.select_option("#cagrilan", "K-MKAYA")
         s.screenshot(path=str(cikti / "etiket-ac.png"), full_page=True)
         etiketi_ac(s, "Etiketi aç", "Yine de yeni etiket aç")
@@ -103,7 +106,7 @@ with sync_playwright() as p:
         s.wait_for_selector("img.foto")
         assert s.locator("text=Benzetim").count() == 1, "yalnız Arıza Defteri gönderimi (benzetim)"
         assert s.locator("text=Pusula").count() == 0, "Pusula bağlantısı kaldırıldı"
-        assert s.locator("text=Sorumluyu ve hedef tarihi teknisyen ya da şef değiştirir").count() == 1
+        assert s.locator("text=Sorumluyu ve hedef tarihi teknisyen ya da vardiya amiri değiştirir").count() == 1
         assert s.locator("text=Murat Kaya adlı kişiyi çağırdı").count() == 1
         s.screenshot(path=str(cikti / "etiket.png"), full_page=True)
         # Görsel yavaş makinede (CI) geç yüklenir; yüklenene kadar bekle (wait_for_function CSP'ye takılır)
@@ -115,7 +118,7 @@ with sync_playwright() as p:
             s.wait_for_timeout(100)
         assert genislik == beklenen_genislik, f"fotoğraf genişliği {beklenen_genislik} olmalı, gelen: {genislik}"
         # Operatör kırmızıyı kapatamaz; teknisyene geç ve kapat
-        assert s.locator("text=Kırmızı etiketi teknisyen ya da şef kapatır").count() == 1
+        assert s.locator("text=Kırmızı etiketi teknisyen ya da vardiya amiri kapatır").count() == 1
         s.click("#kisi-dugme"); s.get_by_role("button", name="← Rol değiştir").click()
         s.locator("#kisi-listesi button").filter(has_text="Teknisyen").first.click(); s.get_by_role("button", name="Serkan Aydın").click()
         s.wait_for_selector("form.ata select")
