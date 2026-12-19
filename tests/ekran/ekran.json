@@ -297,10 +297,10 @@
      "sayfa": "#/",
      "adimlar": [
       {
-       "js": "async () => { const g = async (y, b) => { const r = await fetch(y, b === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b)}); if (!r.ok) throw new Error(y + ' ' + r.status); return r.json(); }; const l = (await g('/v1/ekipman/FL-01')).kontrolListesi; const t = await g('/v1/baslangic'); await g('/v1/kontrol', {ekipman: 'FL-01', kisi: t.kisiler.find(k => k.rol === 'operator').kod, sonuc: l.map(m => ({madde: m.kod, durum: [\"hidrolik\", \"fren\"].includes(m.kod) ? 'nok' : 'ok'}))}); }"
+       "js": "async () => { const g = async (y, b) => { const r = await fetch(y, b === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b)}); if (!r.ok) throw new Error(y + ' ' + r.status); return r.json(); }; const t = await g('/v1/baslangic'); const acik = (await g('/v1/etiket?durum=acik')).etiketler; window.__k = t.ekipmanlar.find(e => e.tip === 'forklift' && !acik.some(x => x.ekipman === e.kod && ['hidrolik', 'fren'].includes(x.madde))).kod; const l = (await g('/v1/ekipman/' + window.__k)).kontrolListesi; await g('/v1/kontrol', {ekipman: window.__k, kisi: t.kisiler.find(k => k.rol === 'operator').kod, sonuc: l.map(m => ({madde: m.kod, durum: [\"hidrolik\", \"fren\"].includes(m.kod) ? 'nok' : 'ok'}))}); }"
       },
       {
-       "js": "async () => { const g = async (y, b) => { const r = await fetch(y, b === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b)}); if (!r.ok) throw new Error(y + ' ' + r.status); return r.json(); }; const t = await g('/v1/baslangic'); window.__e = await g('/v1/etiket', {ekipman: 'FL-01', renk: 'kirmizi', madde: 'hidrolik', aciklama: 'ekran testi', kisi: t.kisiler.find(k => k.rol === 'operator').kod, durus: false, yineDeAc: true}); }"
+       "js": "async () => { const g = async (y, b) => { const r = await fetch(y, b === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b)}); if (!r.ok) throw new Error(y + ' ' + r.status); return r.json(); }; const t = await g('/v1/baslangic'); window.__e = await g('/v1/etiket', {ekipman: window.__k, renk: 'kirmizi', madde: 'hidrolik', aciklama: 'ekran testi', kisi: t.kisiler.find(k => k.rol === 'operator').kod, durus: false, yineDeAc: true}); }"
       },
       {
        "js": "() => { location.hash = '#/etiket/' + window.__e.id }"
@@ -719,7 +719,7 @@
     },
     {
      "ad": "hedef ertele",
-     "js": "async () => { const g = async (y, b) => { const r = await fetch(y, b === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b)}); if (!r.ok) throw new Error(y + ' ' + r.status); return r.json(); }; const sec = d => d[window.__r(d.length)]; const t = await g('/v1/baslangic'); const op = () => sec(t.kisiler.filter(k => k.rol === 'operator')).kod; const tek = () => sec(t.kisiler.filter(k => k.rol === 'teknisyen')).kod; const e = sec((await g('/v1/etiket?durum=acik')).etiketler); await g('/v1/etiket/' + e.id + '/ata', {kisi: tek(), hedefTarih: new Date(Date.now() + (10 + window.__r(40)) * 864e5).toISOString().slice(0, 10)}); return e.ekipman; }"
+     "js": "async () => { const g = async (y, b) => { const r = await fetch(y, b === undefined ? {} : {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b)}); if (!r.ok) throw new Error(y + ' ' + r.status); return r.json(); }; const sec = d => d[window.__r(d.length)]; const t = await g('/v1/baslangic'); const op = () => sec(t.kisiler.filter(k => k.rol === 'operator')).kod; const tek = () => sec(t.kisiler.filter(k => k.rol === 'teknisyen')).kod; const e = sec((await g('/v1/etiket?durum=acik')).etiketler); const sor = t.kisiler.find(k => k.kod === e.sorumlu); await g('/v1/etiket/' + e.id + '/ata', {kisi: !e.sorumlu ? tek() : sor?.rol === 'teknisyen' ? sor.kod : t.kisiler.find(k => k.rol === 'sef').kod, hedefTarih: new Date(Date.now() + (10 + window.__r(40)) * 864e5).toISOString().slice(0, 10)}); return e.ekipman; }"
     },
     {
      "ad": "duruş",
