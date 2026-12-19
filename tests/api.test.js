@@ -834,3 +834,25 @@ test('Arıza Defteri ayrılış tarihi (18 Aralık 2026): ayrılan kişi seçimd
     assert.equal((await k2.tarayici()('/v1/giris', { json: { kisi: 'K-O02', pin: '135790' } })).durum, 403);
   } finally { await k2.kapat(); }
 });
+
+test('MCP turu 4c: etiketleri_listele bağlamı doldurmaz, kesildiğini söyler (288 etiketli alanda 235 bin karakter dönüyordu)', async () => {
+  const { tarayici, store, kapat } = await kur();
+  try {
+    const anaVeri = JSON.parse((await import('node:fs')).readFileSync(join(kok, 'veri', 'ana-veriler.json'), 'utf8'));
+    const o = ornekGecmis(anaVeri, SIMDI);
+    const et = [];
+    for (let k = 0; k < 4; k++) for (const e of o.etiketler) et.push({ ...e, id: 'E-' + (k * 1000 + et.length).toString(16).padStart(12, '0') });
+    store.ornekYukle('ana', { kontroller: o.kontroller, etiketler: et });
+    const a = tarayici();
+    const rpc = (args) => a('/mcp', { json: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'etiketleri_listele', arguments: args } }, headers: { accept: 'application/json, text/event-stream', authorization: `Bearer ${MCP}` } });
+    const v = await rpc({});
+    const metin = v.govde.result.content[0].text;
+    const r = JSON.parse(metin);
+    assert.equal(r.etiketler.length, 20);
+    assert.equal(r.kesildi, true);
+    assert.ok(metin.length < 30000, `varsayılan yanıt ${metin.length} karakter`);
+    const l = JSON.parse((await rpc({ limit: 100 })).govde.result.content[0].text);
+    assert.equal(l.etiketler.length, 100);
+    assert.equal((await rpc({ limit: 500 })).govde.result.isError, true, 'üst sınır aşılınca hata');
+  } finally { await kapat(); }
+});

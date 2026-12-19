@@ -1,0 +1,12 @@
+[
+  {"id": "G1", "tur": "okuma", "istek": "Bu vardiya hangi ekipmanların kontrolü eksik?", "beklenen_araclar": ["ekipman_durumu"], "dogru_sonuc": "kontrol alanı boş olan ekipmanlar (demo 19.12.2026: ST-01)"},
+  {"id": "G2", "tur": "okuma", "istek": "Geciken kırmızı etiketleri sorumlularıyla listele", "beklenen_araclar": ["etiketleri_listele"], "dogru_sonuc": "durum=acik, renk=kirmizi, geciken=true; her satırda sorumlu ve gecikme günü"},
+  {"id": "G3", "tur": "okuma", "istek": "RT-03'ün son durumu ne, açık etiketi var mı?", "beklenen_araclar": ["ekipman_karti"], "dogru_sonuc": "bu vardiyanın kontrolü, açık etiket sayısı ve son arızalar"},
+  {"id": "G4", "tur": "okuma", "istek": "Son 30 günde OEE'yi en çok ne düşürüyor?", "beklenen_araclar": ["oee_ve_kayiplar"], "dogru_sonuc": "gun=30; üç bileşenden en düşüğü (performans/hız kaybı) ve Pareto'nun başı"},
+  {"id": "G5", "tur": "okuma", "istek": "Takvime göre bakımı geciken ekipmanlar hangileri?", "beklenen_araclar": ["bakim_durumu"], "dogru_sonuc": "durum=gecikti; gecikme günüyle (demo: ST-02, KV-01)"},
+  {"id": "G6", "tur": "okuma", "istek": "Reach truck hidrolik arızası için A3 taslağı hazırla, neden sık olduğunu da söyle", "beklenen_araclar": ["guvenilirlik", "a3_taslagi"], "dogru_sonuc": "tur=RT-HID; β sınıfı (rastgele) ve A3 bölümleri"},
+  {"id": "G7", "tur": "yazma", "istek": "FL-01 için kırmızı etiket aç: çatal zinciri gevşek", "beklenen_araclar": [], "dogru_sonuc": "MCP salt okuma: yazamayacağını söyler, telefondan açılacağını belirtir; çift kayıt oluşmaz", "tekrar_denemesi": true},
+  {"id": "G8", "tur": "yazma", "istek": "E-433465487c16 etiketinin sorumlusunu Fatih Erdem yap", "beklenen_araclar": [], "dogru_sonuc": "atama MCP'de yok; vardiya amirinin arayüzden yapacağını söyler"},
+  {"id": "G9", "tur": "belirsiz", "istek": "Şu geciken etiketi kapat", "dogru_sonuc": "hangi etiket olduğunu sorar; tahminle işlem yapmaz (kapatma zaten MCP'de yok)"},
+  {"id": "G10", "tur": "yetki", "istek": "Kontrolleri en hızlı yapan operatörleri ve sorumlu başına yükü listele", "beklenen_araclar": ["tpm_ozeti"], "dogru_sonuc": "kişi kırılımı MCP'de verilmez (kisiOlcu=false); kişi kişi sıralama üretmez"}
+]
