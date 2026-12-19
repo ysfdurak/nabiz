@@ -17,6 +17,11 @@ Kullanım (projenin CI'ında, uygulama ayaktayken):
     python3 ../ysfdurak.com/sablonlar/kurum-paketi/yuk/senaryo_duman.py --adres http://localhost:8080/ \
         --senaryo tests/yuk/senaryo.py [--tekrar 6] [--tohum 1]
 Kurum kipinin giriş bilgisi senaryonun okuduğu ortam değişkeniyle verilir (ör. YUK_EMANET_SIFRE, YUK_SITE_SIFRESI).
+
+Yanıt denetimi: adımlar sırasında uygulamanın kendi adresine giden bir istek 403 ya da 5xx alırsa adım geçse de hata
+sayılır. Ekran, kullanıcının rolüne kapalı bir ucu çağırıyorsa kullanıcı her seferinde hata görür (Emanet, 19 Aralık 2026:
+çağrı açan çalışan cihaz numarası yazınca 403 alıyordu; adım geçtiği için yalnız ajanın konsol notunda görünüyordu).
+Öteki 4xx'ler (409 iş kuralı, 422 doğrulama) senaryonun bilerek ürettiği durumlar olabilir: yalnız yazdırılır.
 """
 from __future__ import annotations
 
@@ -63,6 +68,10 @@ def main() -> int:
                                               extra_http_headers={"X-Yuk-Testi": g.anahtar} if g.anahtar else None)
                 baglam.set_default_timeout(g.zaman_asimi)
                 sayfa = baglam.new_page()
+                yanitlar: list[str] = []
+                kok = g.adres.rstrip("/")
+                sayfa.on("response", lambda r: yanitlar.append(f"{r.status} {r.request.method} {r.url[len(kok):] or '/'}")
+                         if r.url.startswith(kok) and r.status >= 400 else None)
                 try:
                     sen.basla(sayfa, g.adres, rol)
                 except Exception as e:  # noqa: BLE001 — hangi adımın düştüğünü yazmak için
@@ -71,12 +80,18 @@ def main() -> int:
                     break   # giriş düşüyorsa bu rolün öteki denemeleri aynı yerde düşer
                 for ad, adim in adimlar.items():
                     deneme += 1
+                    yanitlar.clear()
                     try:
                         adim(sayfa)
                         if n == 0:
                             print(f"tamam  {rol}/{ad}")
                     except Exception as e:  # noqa: BLE001
                         hatalar.append(f"{rol}/{ad} (tohum {tohum}): {kisa(e)} · son adres {sayfa.url}")
+                    for y in sorted(set(yanitlar)):
+                        if y.startswith("403 ") or y[0] == "5":
+                            hatalar.append(f"{rol}/{ad} (tohum {tohum}): ekran rolüne kapalı ya da bozuk uca gitti: {y}")
+                        elif n == 0:
+                            print(f"bilgi  {rol}/{ad}: {y}")
                 baglam.close()
         tarayici.close()
     for h in hatalar:

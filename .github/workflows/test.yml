@@ -66,7 +66,8 @@ jobs:
           DATA_DIR=./tmp/kurum-duman PORT=8084 APP_URL=http://localhost:8084/ MOD=kurum GIRIS=site SITE_SIFRESI=duman-testi-site-sifresi \
             ARIZA_DEFTERI_URL=http://localhost:8091 ANALIZ_URL=http://localhost:8093 DAKIKALIK_ISTEK=1000 IP_GUNLUK_ALAN=1000 npm start > kurum.log 2>&1 &
           for i in $(seq 1 60); do curl -fs http://localhost:8084/healthz && break; sleep 1; done
-          YUK_SITE_SIFRESI=duman-testi-site-sifresi python3 tests/yuk/senaryo_duman.py --adres http://localhost:8084/ --senaryo tests/yuk/senaryo.py --tekrar 2
+          DATA_DIR=./tmp/kurum-duman MOD=kurum node server/pin.js K-AKOC 48291736   # vardiya amirinin PIN'i (#58)
+          YUK_SITE_SIFRESI=duman-testi-site-sifresi YUK_SEF_PIN=48291736 python3 tests/yuk/senaryo_duman.py --adres http://localhost:8084/ --senaryo tests/yuk/senaryo.py --tekrar 3
       - name: Hata olursa servis kayıtları
         if: failure()
         run: tail -n 40 sunucu.log ekran.log kurum.log ../ariza.log ../analiz.log || true
