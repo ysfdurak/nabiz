@@ -8,6 +8,8 @@ import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node';
 import { z } from 'zod';
 import { KuralHatasi } from './servis.js';
 
+const LISTE_VARSAYILAN = 20;
+const LISTE_AZAMI = 100;
 const OKUMA = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
 export const MCP_ARAC_ADLARI = ['ekipman_durumu', 'etiketleri_listele', 'etiket_detayi', 'ekipman_karti', 'tpm_ozeti', 'oee_ve_kayiplar', 'guvenilirlik', 'a3_taslagi', 'bakim_durumu', 'otonom_bakim_olgunlugu'];
 
@@ -23,13 +25,19 @@ export function createMcpHandler({ servis, log = () => {} }) {
   const ARACLAR = [
     ['ekipman_durumu', 'Bu vardiyada her ekipmanın kontrolü yapıldı mı, sorunlu madde sayısı ve açık kırmızı/beyaz etiketleri.', {},
       () => servis.ekipmanlar(KUM)],
-    ['etiketleri_listele', 'Etiketler (açıklarda geciken önce, sonra yeniden eskiye; kapalılarda son kapanan önce): sorumlu, hedef tarih ve gecikme dahil. Filtreler isteğe bağlı; "geciken" ile yalnız hedefi geçmiş açık etiketler.', {
-      durum: z.enum(['acik', 'kapali']).optional(),
-      renk: z.enum(['kirmizi', 'beyaz']).optional(),
+    ['etiketleri_listele', `Etiketler (açıklarda geciken önce, sonra yeniden eskiye; kapalılarda son kapanan önce): sorumlu, hedef tarih ve gecikme dahil. Filtreler isteğe bağlı; "geciken" ile yalnız hedefi geçmiş açık etiketler. Varsayılan ${LISTE_VARSAYILAN} etiket döner (limit ile en çok ${LISTE_AZAMI}); "kesildi": true ise daha fazlası var: filtre (durum, ekipman, sorumlu) ekle. Sayı için tpm_ozeti daha uygundur.`, {
+      durum: z.enum(['acik', 'kapali']).optional().describe('acik ya da kapali. Boşsa ikisi birden (açıklar önce).'),
+      renk: z.enum(['kirmizi', 'beyaz']).optional().describe('kirmizi = bakım ekibi gerekir, beyaz = operatör giderir.'),
       ekipman: z.string().max(10).optional().describe('Ekipman kodu, ör. RT-03.'),
       sorumlu: z.string().max(12).optional().describe('Sorumlu kişi kodu, ör. K-MKAYA.'),
       geciken: z.boolean().optional().describe('true: yalnız hedef tarihi geçmiş açık etiketler.'),
-    }, (a) => servis.etiketler(KUM, a)],
+      limit: z.number().int().min(1).max(LISTE_AZAMI).optional().describe(`Dönecek en çok etiket. Varsayılan ${LISTE_VARSAYILAN}.`),
+    }, (a) => {
+      // Kurum alanında yüzlerce etiket olur: hepsi tek yanıtta bağlamı doldurur (MCP turu 4c, 19 Aralık 2026: 288 etikette 235 bin karakter, 200'de sessizce kesiliyordu).
+      const { limit = LISTE_VARSAYILAN, ...filtre } = a;
+      const { etiketler } = servis.etiketler(KUM, filtre);
+      return { donen: Math.min(limit, etiketler.length), kesildi: etiketler.length > limit, etiketler: etiketler.slice(0, limit) };
+    }],
     ['etiket_detayi', 'Tek etiket: açıklama, kim açtı/kapattı, sorumlu ve hedef tarih, Arıza Defteri gönderimlerinin durumu.', {
       id: z.string().max(20).describe('Etiket kimliği, ör. E-1a2b3c4d5e6f.'),
     }, (a) => servis.etiketDetay(KUM, a.id)],
@@ -66,7 +74,7 @@ export function createMcpHandler({ servis, log = () => {} }) {
     for (const [name, description, inputSchema, calistir] of ARACLAR) {
       server.registerTool(name, { description, inputSchema: z.object(inputSchema), annotations: OKUMA }, async (args) => {
         try {
-          return { content: [{ type: 'text', text: JSON.stringify(await calistir(args), null, 2) }] };
+          return { content: [{ type: 'text', text: JSON.stringify(await calistir(args)) }] };
         } catch (err) {
           if (err instanceof KuralHatasi) return { isError: true, content: [{ type: 'text', text: err.message }] };
           log(`MCP hatası (${name}): ${err?.stack || err}`);
