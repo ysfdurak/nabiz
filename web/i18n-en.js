@@ -260,7 +260,7 @@ window.I18N_EN = {
  "Açık kırmızı": "Open red",
  "Açıklama": "Description",
  "Açılış": "Opened",
- "Açılış testi 1 kez hata verdi, ikinci denemede geçti": "Start-up test failed once, passed on the second try",
+ "Açılış testi 1 kez hata verdi, ikinci denemede geçti": "Start-up test failed 1 time, passed on the second try",
  "Açılış testi hatasız bitti": "Start-up test finished without errors",
  "Açılış testi tamamlandı": "Start-up test completed",
  "Açılışta ısınma / test turu uzun sürdü": "Warm-up / test run at start-up took long",
