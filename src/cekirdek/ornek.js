@@ -64,7 +64,11 @@ export function ornekGecmis(ana, simdi, gunSayisi = 7) {
         const normal = r.tam(55, 150); // r her durumda çekilir: dizinin geri kalanı değişmesin
         const sure = ra.sayi() < 0.08 ? ra.tam(12, 25) : normal;
         const k = { ekipman: e.kod, kisi: kisi.kod, gun, vardiya: v, baslangic: bas, bitis: bas + sure * 1000, sonuc };
-        kontroller.push(k);
+        // Şu an süren kontrol örnek veriye bitmiş diye yazılmaz (19 Aralık 2026: 08:35'te Ali Yılmaz'ın 08:35–08:37
+        // kontrolü "bitmiş" görünüyor, aynı kişinin yeni kontrolü çakışma diye reddediliyordu; etiketi de gelecekte açılıyordu).
+        // Üreteç çekimleri aynen yapılır, yalnız kayıtlar eklenmez: verinin geri kalanı değişmez.
+        const bitti = k.bitis <= simdi;
+        if (bitti) kontroller.push(k);
         const kontrolSira = kontroller.length - 1;
         for (const s of sonuc.filter((x) => x.durum === 'nok')) {
           const m = liste.find((x) => x.kod === s.madde);
@@ -77,8 +81,10 @@ export function ornekGecmis(ana, simdi, gunSayisi = 7) {
           const durus = (m.renk === 'kirmizi' && r.sayi() < 0.12) || m.emniyet === true; // emniyet maddesi ekipmanı kilitler
           // Sorumlu: beyazda açan operatör; kırmızıda sorter → Murat Kaya, diğerleri çoğunlukla bir teknisyen (bazısı atanmamış).
           const sorumlu = m.renk === 'beyaz' ? kisi.kod : e.tip === 'sorter' ? 'K-MKAYA' : ra.sayi() < 0.8 ? ra.sec(teknisyen).kod : null;
+          const aciklama = r.sec(ACIKLAMALAR[m.kod] || [__('Kontrolde sorun görüldü')]);
+          if (!bitti || acilis > simdi) continue;
           etiketler.push({
-            ekipman: e.kod, renk: m.renk, madde: m.kod, tur: m.tur, aciklama: r.sec(ACIKLAMALAR[m.kod] || [__('Kontrolde sorun görüldü')]),
+            ekipman: e.kod, renk: m.renk, madde: m.kod, tur: m.tur, aciklama,
             kisi: kisi.kod, olusturma: acilis, durus, sorumlu, hedef: varsayilanHedef(m.renk, durus, istanbulGunu(acilis), m.emniyet === true), kontrolSira,
             durum: kapali ? 'kapali' : 'acik', kapatan: kapali ? kapatan.kod : null, kapanis: kapali ? kapanis : null,
             kapatmaNotu: kapali ? (m.renk === 'beyaz' ? __('Temizlendi / düzeltildi') : __('Parça değiştirildi, test edildi')) : null,
