@@ -12,7 +12,7 @@ from datetime import datetime, timedelta
 
 ROLLER = {"operator": 8, "teknisyen": 2, "sef": 1}
 ROL_EKRAN = {"operator": 390, "teknisyen": 390, "sef": 1280}
-ROL_ADI = {"operator": "Operatör", "teknisyen": "Teknisyen", "sef": "Vardiya şefi"}
+ROL_ADI = {"operator": "Operatör", "teknisyen": "Teknisyen", "sef": "Vardiya amiri"}  # unvan 18 Aralık 2026 (#57) değişti
 KISI = {"operator": ["Ali Yılmaz", "Mehmet Kurt", "Fatma Doğan", "Kemal Aksoy"], "teknisyen": ["Serkan Aydın", "Murat Kaya"], "sef": ["Ayşe Koç"]}
 EKIPMAN = ["FL-01", "FL-02", "FL-03", "RT-01", "RT-02", "RT-03", "KV-01", "KV-02", "SR-01", "ST-01"]
 ADRES = {}
@@ -63,6 +63,10 @@ def etiket_ac(sayfa):
     git(sayfa, f"#/etiket-ac/{random.choice(EKIPMAN)}", "#aciklama")
     if random.random() < 0.3:  # kırmızı: teknisyen işi (Arıza Defteri'ne gider)
         sayfa.check("input[name=renk][value=kirmizi]")
+        # Kırmızıda "Ekipman çalışabiliyor mu?" zorunlu (kör test 1, 17 Aralık 2026). Cevapsız form gönderilmez, ekran
+        # yerinde kalır; senaryo bunu bilmediği için ajan her kırmızıda 30 sn takılıyordu (19 Aralık 2026).
+        # Sahada kırmızıların çoğu ekipmanı durdurmaz; onda biri "Hayır" (duruyor, Arıza Defteri'ne arıza da düşer).
+        sayfa.check("input[name=durus][value=hayir]" if random.random() < 0.1 else "input[name=durus][value=evet]")
     sayfa.fill("#aciklama", f"Sağ ön tekerde aşınma, titreşim var ({random.randint(1, 10**6)})")  # aynı açıklama "zaten açık" sorusunu getirir
     sayfa.get_by_role("button", name="Etiketi aç").click()
     sayfa.wait_for_url("**#/etiket/*")
