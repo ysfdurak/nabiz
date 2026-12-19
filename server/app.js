@@ -419,9 +419,23 @@ export function createApp({ config, store, ana: anaHam, ariza, analiz, log = () 
     if (m) {
       const [, id, alt] = m;
       if (!alt && !yazma) return json(res, 200, servis.etiketDetay(kum, id));
-      if (alt === '/kapat' && yazma) return json(res, 200, servis.etiketKapat(kum, id, await govde()));
+      // Ortak girişte (GIRIS=site) kimlik telefonda seçilir, doğrulanmaz: "açan kişi kapattı" ya da "şef kapattı" diye onaysız
+      // kapanış seçimle taklit edilebiliyordu. Orada şefin kapatması PIN ister (sefOzel), şef dışındaki herkesin kapatması
+      // onaya düşer ve onayı yalnız PIN'li şef verir (ek karar 19 Aralık 2026).
+      if (alt === '/kapat' && yazma) return json(res, 200, servis.etiketKapat(kum, id, await govde({ sefOzel: true }), { onayZorunlu: ortakGiris }));
       if (alt === '/ata' && yazma) return json(res, 200, servis.etiketAta(kum, id, await govde({ sefOzel: true })));
-      if (alt === '/asama' && yazma) return json(res, 200, servis.etiketAsama(kum, id, await govde({ sefOzel: true })));
+      if (alt === '/asama' && yazma) {
+        const g = await govde({ sefOzel: true });
+        // Ek karar (19 Aralık 2026): ortak girişte HER onay ve ret şef PIN'i ister. Eskiden yalnız gövdedeki kişi şefse PIN
+        // soruluyordu; şef olmayan biri telefonda kendini etiketi açan kişi seçip onay verebiliyordu.
+        if (ortakGiris && (g.eylem === 'onayla' || g.eylem === 'reddet')) {
+          const sef = sefDogrulamasi(req);
+          if (!sef || g.kisi !== sef) {
+            throw new KuralHatasi(__('Ortak girişte onayı ve reddi vardiya amiri verir: telefonda vardiya amirini seç ve PIN\'ini gir (15 dakika açık kalır), sonra yeniden dene.'), { durum: 403, kod: 'sef_pin' });
+          }
+        }
+        return json(res, 200, servis.etiketAsama(kum, id, g));
+      }
       if (alt === '/foto' && yazma) {
         if (!/^image\/jpeg$/i.test(String(req.headers['content-type'] || ''))) throw new KuralHatasi(__('Fotoğraf image/jpeg olarak gönderilmeli.'), { durum: 415 });
         if (aktor) store.izEkle(simdi(), aktor.kod, null, path, id);

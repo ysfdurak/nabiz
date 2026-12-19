@@ -2,6 +2,18 @@
 
 Tarihli karar kaydı: ne kararlaştırıldı, neden, hangi seçenekler neden seçilmedi, sonucu ne oldu. En yeni üstte.
 
+## 2026-12-19 (ek) · Ortak girişte her onay ve ret şef PIN'i ister
+
+**Kullanıcı kararı (19 Aralık, uygulama sonrası):** ortak şifreyle girişte (`GIRIS=site`) şef olmayan biri telefonda
+kendini etiketi açan kişi seçip onay verebiliyordu (önceki karar yalnız gövdedeki kişi şefse PIN istiyordu). Artık
+`/asama` `onayla` ve `reddet` ortak girişte her zaman şefin 15 dakikalık PIN doğrulamasını ister ve gövdedeki kişi o şef
+olmalı (`403 sef_pin`).
+
+**Seçilen (kararda açık değildi), aşma yolu:** aynı kipte "açan kişi kapattı" (doğrudan `kapali`) ve "şef kapattı" da
+seçimle taklit edilebiliyordu; ikisi de onaysız kapanış demekti. Ortak girişte şef dışında herkesin kapatması `onay`
+aşamasına düşer; şef olarak kapatmak PIN ister. Kişi girişi (`GIRIS=kisi`) ve demo değişmedi: orada açan kişi kendi
+oturumuyla onaylar. Test: `tests/ek-karar-19.test.js`.
+
 ## 2026-12-19 · PIN ağ sınırında doğru PIN geçer; ortak girişte şefe özel yazma PIN'li; kurumda varsayılan GIRIS=kisi; analizde döngü dışı arıza
 
 **Kullanıcı kararları (19 Aralık, tur 2 soruları):**

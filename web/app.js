@@ -1216,6 +1216,12 @@ function gonderimKisiFormu(g, yenile) {
 async function etiketSayfasi(id) {
   const t = await api(`/v1/etiket/${encodeURIComponent(id)}`);
   const k = kisi();
+  // Ortak girişte (GIRIS=site) kimlik doğrulanmaz: onayı ve reddi yalnız PIN'li vardiya amiri verir; şef dışında herkesin
+  // kapatması onaya düşer (ek karar 19 Aralık 2026). PIN istenince kutu işlemin yanında açılır.
+  const ortak = ortakGiris();
+  const pinYeri = el('div');
+  const pinIste = (err) => { if (ortak && err.kod === 'sef_pin') { pinYeri.replaceChildren(sefPinFormu()); pinYeri.querySelector('input')?.focus(); } };
+  const onayaDuser = (kk) => kk.rol !== 'sef' && (ortak || kk.kod !== t.kisi);
   // Sunucudaki kuralla aynı (kurallar.js yetkiliMi): atanmışsa yalnız sorumlu ya da vardiya amiri kapatır
   const kapatabilir = t.durum === 'acik' && k && (k.rol === 'sef' || (t.sorumlu ? k.kod === t.sorumlu
     : t.renk === 'beyaz' ? k.rol === 'teknisyen' || (k.rol === 'operator' && k.kod === t.kisi) : k.rol === 'teknisyen'));
@@ -1231,11 +1237,11 @@ async function etiketSayfasi(id) {
       taslak.sil(`kapat:${id}`);
       bildir(__('Etiket kapatıldı.'));
       etiketSayfasi(id);
-    } catch (err) { bildir(err.message, 'hata'); }
+    } catch (err) { bildir(err.message, 'hata'); pinIste(err); }
   } },
   el('h2', {}, __('Etiketi kapat')),
-  kapatabilir ? [not, k.kod !== t.kisi && k.rol !== 'sef' ? el('small', { class: 'soluk' }, __('Etiketi açan kişi ({0}) onaylayınca kapanır.', [t.kisiAd])) : null,
-    el('button', { type: 'submit', class: 'dugme birincil' }, k.kod !== t.kisi && k.rol !== 'sef' ? __('Çözüldü, onaya gönder') : __('Kapat'))]
+  kapatabilir ? [not, onayaDuser(k) ? el('small', { class: 'soluk' }, ortak ? __('Ortak girişte vardiya amiri PIN\'iyle onaylayınca kapanır.') : __('Etiketi açan kişi ({0}) onaylayınca kapanır.', [t.kisiAd])) : null,
+    el('button', { type: 'submit', class: 'dugme birincil' }, onayaDuser(k) ? __('Çözüldü, onaya gönder') : __('Kapat'))]
     : el('p', { class: 'soluk' }, !k ? __('Kapatmak için kişi seç.') : t.sorumlu ? __('Bu etiketi sorumlusu ({0}) ya da vardiya amiri kapatır.', [t.sorumluAd || t.sorumlu])
       : t.renk === 'kirmizi' ? __('Kırmızı etiketi teknisyen ya da vardiya amiri kapatır. Kişi seçimini değiştirerek deneyebilirsin.') : __('Beyaz etiketi açan kişi, bir teknisyen ya da vardiya amiri kapatır.'))) : null;
 
@@ -1247,11 +1253,11 @@ async function etiketSayfasi(id) {
       await api(`/v1/etiket/${t.id}/asama`, { method: 'POST', govde: { kisi: kk.kod, ...govde } });
       bildir(__('Kaydedildi.'));
       etiketSayfasi(id);
-    } catch (err) { bildir(err.message, 'hata'); }
+    } catch (err) { bildir(err.message, 'hata'); pinIste(err); }
   };
   const yonetir = k && (k.rol === 'sef' || (t.sorumlu && k.kod === t.sorumlu));
   const ustlenebilir = k && !t.sorumlu && k.rol !== 'sef' && (t.renk === 'kirmizi' ? k.rol === 'teknisyen' : ['operator', 'teknisyen'].includes(k.rol));
-  const onaylar = k && (k.rol === 'sef' || k.kod === t.kisi);
+  const onaylar = k && (k.rol === 'sef' || (!ortak && k.kod === t.kisi));
   const bekletNeden = el('select', { 'aria-label': __('Bekleme nedeni') }, el('option', { value: '' }, __('Neden bekliyor?')), ...Object.entries(NEDEN_AD).map(([v, ad]) => el('option', { value: v }, ad)));
   const bekletNot = el('input', { type: 'text', maxlength: 300, placeholder: __('Not (ör. conta siparişte, Cuma gelir)'), 'aria-label': __('Not') });
   const retNeden = el('textarea', { rows: 2, maxlength: 300, required: true, 'aria-label': __('Neden'), placeholder: __('Ne gitmedi? Ör. hâlâ yağ damlıyor') });
@@ -1266,10 +1272,11 @@ async function etiketSayfasi(id) {
     t.asama === 'beklemede' ? [el('p', {}, __('Bekliyor: {0}', [NEDEN_AD[(t.asamaIzi.at(-1) || {}).neden] || '–']), (t.asamaIzi.at(-1) || {}).not ? ` · ${t.asamaIzi.at(-1).not}` : ''),
       yonetir ? el('button', { type: 'button', class: 'dugme', onclick: () => asamaYap({ eylem: 'devam' }) }, __('Devam et')) : null] : null)
     : t.asama === 'onay' ? el('section', { class: 'grup is-durumu' }, el('h2', {}, __('Sorun giderildi mi?')),
-      el('p', { class: 'soluk' }, __('{0} çözdü: "{1}". Etiketi açan kişi sorunun gittiğini onaylar; gitmediyse reddeder, etiket yeniden açılır.', [t.kapatanAd, t.kapatmaNotu || ''])),
+      el('p', { class: 'soluk' }, ortak ? __('{0} çözdü: "{1}". Ortak girişte sorunun gittiğini vardiya amiri PIN\'iyle onaylar; gitmediyse reddeder, etiket yeniden açılır.', [t.kapatanAd, t.kapatmaNotu || ''])
+        : __('{0} çözdü: "{1}". Etiketi açan kişi sorunun gittiğini onaylar; gitmediyse reddeder, etiket yeniden açılır.', [t.kapatanAd, t.kapatmaNotu || ''])),
       onaylar ? [el('button', { type: 'button', class: 'dugme birincil', onclick: () => asamaYap({ eylem: 'onayla' }) }, __('Onayla, sorun gitti')),
         el('form', { class: 'form', onsubmit: (ev) => { ev.preventDefault(); asamaYap({ eylem: 'reddet', neden: retNeden.value }); } }, retNeden, el('button', { type: 'submit', class: 'dugme' }, __('Çözümü reddet')))]
-        : el('p', { class: 'soluk' }, __('Onayı etiketi açan kişi ({0}) ya da vardiya amiri verir.', [t.kisiAd]))) : null;
+        : el('p', { class: 'soluk' }, ortak ? __('Ortak girişte onayı vardiya amiri verir: telefonda vardiya amirini seç ve PIN\'ini gir.') : __('Onayı etiketi açan kişi ({0}) ya da vardiya amiri verir.', [t.kisiAd])), t.asama === 'onay' ? pinYeri : null) : null;
   const sr = t.sureler || {};
   const sureler = el('dl', { class: 'bilgiler' },
     el('dt', {}, __('Bekleme')), el('dd', {}, saatDk(sr.beklemeDk), el('small', { class: 'soluk' }, ' ' + __('(açılıştan müdahaleye)'))),
@@ -1334,6 +1341,7 @@ async function etiketSayfasi(id) {
         el('ul', { class: 'liste sade' }, ...t.asamaIzi.map((x) => el('li', {}, `${gunSaat(x.zaman)} · ${x.kisiAd}: ${ASAMA_AD[x.eski] || x.eski || '–'} → ${ASAMA_AD[x.yeni] || x.yeni}${x.neden ? ` (${NEDEN_AD[x.neden] || x.neden})` : ''}${x.not ? ` · ${x.not}` : ''}`)))) : null),
     ataForm,
     kapatForm,
+    t.asama !== 'onay' ? pinYeri : null,
   );
 }
 
