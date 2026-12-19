@@ -111,3 +111,24 @@ test('Arıza Defteri 0.5.0 (18 Aralık 2026): kişi ayrılmış 400 → kayıt s
   assert.deepEqual([u.durum, u.sonuc.id, u.sonuc.uyari.kayitlar], ['gonderildi', 'G-9', ['G-3']]);
   assert.ok(!('mesaj' in u.sonuc.uyari), 'karşı servisin metni değil, kayıt numaraları saklanır (ekran kendi dilinde yazar)');
 });
+
+test('tur 2 (19 Aralık 2026): Arıza Defteri kaydı başka uygulamayla kapatılmışsa (409 kapali) kapatma "gönderildi, zaten kapalı" olur, hataya düşmez', async () => {
+  const { arizaDefteriIstemcisi } = await import('../server/entegrasyon.js');
+  const s = depo();
+  const id = etiket(s);
+  s.etiketBaglanti('ana', id, { arizaId: 'G-20261219-85b5f3c0' });
+  const fetchImpl = async () => ({ ok: false, status: 409, json: async () => ({ hata: 'Kayıt zaten kapalı.', kod: 'kapali' }) });
+  const ariza = arizaDefteriIstemcisi({ url: 'http://ad.test', anahtar: 'k', fetchImpl });
+  s.gidenEkle('ana', { etiket: id, hedef: 'ariza_kapat', govde: { cozen: 'K-MKAYA', islem: 'hortum', bitis: '2026-12-19T02:30:00+03:00' } }, 0);
+  await gidenIsleyici({ store: s, ariza, simdi: () => 0 }).isle();
+  const [g] = s.gidenler('ana', id);
+  assert.equal(g.durum, 'gonderildi');
+  assert.deepEqual(g.sonuc, { id: 'G-20261219-85b5f3c0', zatenKapali: true });
+  // Başka bir 409 (ör. iptal edilmiş kayıt değil, bilinmeyen) hâlâ hata olur
+  const s2 = depo(); const id2 = etiket(s2);
+  s2.etiketBaglanti('ana', id2, { arizaId: 'G-20261219-00000000' });
+  const baska = arizaDefteriIstemcisi({ url: 'http://ad.test', anahtar: 'k', fetchImpl: async () => ({ ok: false, status: 400, json: async () => ({ hata: 'Bitiş, başlangıçtan önce olamaz.', kod: 'kural' }) }) });
+  s2.gidenEkle('ana', { etiket: id2, hedef: 'ariza_kapat', govde: {} }, 0);
+  await gidenIsleyici({ store: s2, ariza: baska, simdi: () => 0 }).isle();
+  assert.equal(s2.gidenler('ana', id2)[0].durum, 'hata');
+});
