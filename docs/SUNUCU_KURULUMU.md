@@ -25,7 +25,7 @@ Tek site şifresinde (`GIRIS=site`, eski varsayılan) şifreyi bilen herkes herk
 - Herkes **kişi kodu + 6-8 haneli PIN** ile girer (depo telefonlarında SSO'dan pratik). PIN scrypt özetiyle saklanır.
 - Kontrol, etiket, duruş, kapatma ve atama kayıtları **oturumdaki kişiye** bağlanır. Başka kişi adına kayıt reddedilir (403).
 - **Şef vekaleti:** şef, telefonu olmayan operatör adına kayıt açabilir; işlem izinde "kaydeden: şef, kimin adına: operatör" olarak görünür.
-- 5 yanlış PIN: o bağlantıdan ve **o kişi için** 15 dakika giriş kapanır (farklı cihazlardan tahmin de durur).
+- **Kişi başına** 5 yanlış PIN o kişinin girişini 15 dakika kapatır (farklı cihazlardan tahmin de durur). **Ağ başına** 20 yanlıştan sonra o ağdan yanlış PIN 429 alır, ama **doğru PIN yine girer** (0.3.2, 19 Aralık 2026): depoda telefonlar tek dış adresten çıktığı için bir kişinin yanlışları bütün vardiyayı kilitliyordu.
 - Şef ekranı: Özet → **PIN ve iz** (`#/pin`): PIN üret/yenile (eski PIN ve açık oturumlar kapanır), son 200 işlem.
 
 Geçiş adımları:
@@ -41,7 +41,9 @@ sudo docker compose exec nabiz node server/pin.js K-AKOC
 
 Bilinen sınır: MCP kapısı salt okumadır ve anahtarla açılır; kişi kimliği taşımaz.
 
-Ortak girişte (`GIRIS=site`) kişi bazlı bölümler (hızlı kontrol yapan kişiler, sorumlu başına iş, "Gecikme kimde") yalnız vardiya amiri Özet ekranında kendi PIN'ini girince 15 dakika açılır; telefonda vardiya amirini seçmek yetmez. Bu kipte vardiya amirinin PIN'i de `sudo docker compose exec nabiz node server/pin.js K-AKOC` ile tanımlanır.
+**Kurum kipinde varsayılan `GIRIS=kisi` (0.3.2, 19 Aralık 2026).** `.env`'de `GIRIS` yazmıyorsa kurum kurulumu kişi kodu + PIN'le açılır. Eski kurulumda `SITE_SIFRESI` dolu ve `GIRIS` yazılmamışsa sunucu başlamaz ve ne yapılacağını söyler: ortak şifreyle devam için `GIRIS=site` ekleyin, kişi girişine geçmek için yukarıdaki adımları izleyip `SITE_SIFRESI`'ni silin. (Sessizce kişi girişine geçseydi PIN'i olmayan herkes dışarıda kalırdı.)
+
+Ortak girişte (`GIRIS=site`) kişi bazlı bölümler (hızlı kontrol yapan kişiler, sorumlu başına iş, "Gecikme kimde") ve **vardiya amirine özel yazma işleri** (sorumlu atama, aşama: onay/ret, kontrol listesi tanımları, Arıza Defteri gönderiminde kişi değiştirme) yalnız vardiya amiri Özet ekranında kendi PIN'ini girince 15 dakika açılır (yazma işleri 0.3.2'den beri); telefonda vardiya amirini seçmek yetmez, istek `403 sef_pin` alır. Teknisyenin ve operatörün kendi işleri PIN istemez. Bu kipte vardiya amirinin PIN'i de `sudo docker compose exec nabiz node server/pin.js K-AKOC` ile tanımlanır.
 
 ## Çalışma biçimleri
 

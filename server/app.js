@@ -202,23 +202,34 @@ export function createApp({ config, store, ana: anaHam, ariza, analiz, log = () 
   let ornekUret = () => ({ kontroller: [], etiketler: [] });
 
   const kisiGirisi = config.girisModu === 'kisi';
+  /** Kişinin PIN'i doğru mu (sabit sürede karşılaştırılır; PIN'i tanımlı olmayan kişi için false). */
+  function pinDogruMu(kod, pin) {
+    const k = ana().kisiler.find((x) => x.kod === kod);
+    const kayit = k ? store.pinOku(k.kod) : null;
+    return !!kayit && typeof pin === 'string' && PIN_BICIMI.test(pin)
+      && timingSafeEqual(Buffer.from(pinOzeti(k.kod, pin, kayit.tuz), 'hex'), Buffer.from(kayit.ozet, 'hex'));
+  }
   const girisVar = kisiGirisi || !!sifreOzeti;
 
   async function giris(req, res) {
     // IP başına ve kişi başına yalnız yanlış denemeler sayılır (yukarıdaki hataDolu/hataSay); yük testinde de geçerli.
     if (!girisVar) throw new KuralHatasi(__('Bu kurulumda giriş tanımlı değil.'), { durum: 404, kod: 'yok' });
     const ipAnahtar = `giris:${ipOzeti(req)}`;
-    if (hataDolu(ipAnahtar, GIRIS_IP_HATA, GIRIS_PENCERE)) throw new KuralHatasi(__('Bu ağdan çok fazla yanlış deneme yapıldı. 15 dakika sonra yeniden dene.'), { durum: 429, kod: 'sinir' });
+    const agDolu = hataDolu(ipAnahtar, GIRIS_IP_HATA, GIRIS_PENCERE);
+    // Ortak site şifresinde kişi başı sınır yok: ağ sınırı dolunca doğru şifre de bekler (tahmin sınırsız kalmasın)
+    if (agDolu && !kisiGirisi) throw new KuralHatasi(__('Bu ağdan çok fazla yanlış deneme yapıldı. 15 dakika sonra yeniden dene.'), { durum: 429, kod: 'sinir' });
     const g = await jsonOku(req);
     if (kisiGirisi) {
       // Kişi kodu + PIN. Kişi başına da sınır: aynı kişiye farklı cihazlardan tahmin yapılamasın.
       const kod = typeof g.kisi === 'string' ? g.kisi : '';
       if (hataDolu(`giris-kisi:${kod}`, GIRIS_KISI_HATA, GIRIS_PENCERE)) throw new KuralHatasi(__('Bu kişi için çok fazla deneme. 15 dakika sonra yeniden dene ya da vardiya amirinden PIN’ini yenilemesini iste.'), { durum: 429, kod: 'sinir' });
+      const dogru = pinDogruMu(kod, g.pin);
       const kisi = ana().kisiler.find((k) => k.kod === kod);
       const kayit = kisi ? store.pinOku(kisi.kod) : null;
-      const dogru = !!kayit && typeof g.pin === 'string' && PIN_BICIMI.test(g.pin)
-        && timingSafeEqual(Buffer.from(pinOzeti(kisi.kod, g.pin, kayit.tuz), 'hex'), Buffer.from(kayit.ozet, 'hex'));
       if (!dogru) { hataSay(ipAnahtar, GIRIS_PENCERE); hataSay(`giris-kisi:${kod}`, GIRIS_PENCERE); }
+      // Ağ sınırı (19 Aralık 2026 kararı): depoda telefonlar tek adresten çıkar; 20 yanlış bütün vardiyayı kilitliyordu.
+      // Doğru PIN ağ sınırında da girer; yanlış PIN ağ sınırında 429 alır. Tahmini kişi başı sınır (5 / 15 dk) durdurur.
+      if (!dogru && agDolu) throw new KuralHatasi(__('Bu ağdan çok fazla yanlış deneme yapıldı. Doğru PIN\'le girebilirsin; yanlışlar 15 dakika sayılır.'), { durum: 429, kod: 'sinir' });
       if (!dogru) throw new KuralHatasi(kisi && !kayit ? __('Bu kişiye henüz PIN tanımlanmamış; vardiya amirine başvur.') : __('Kişi ya da PIN yanlış.'), { durum: 401, kod: 'sifre' });
       // Ayrılan kişi (Arıza Defteri Tanımlar'da pasif) PIN'i bilse de giremez (ön test 18 Aralık 2026)
       if (kisi.pasif) throw new KuralHatasi(__('Bu kişi pasife alınmış; giriş yapamaz. Vardiya amirine başvur.'), { durum: 403, kod: 'pasif' });
@@ -287,9 +298,22 @@ export function createApp({ config, store, ana: anaHam, ariza, analiz, log = () 
     // Oturum açıkken pasife alınan kişi (ayrıldı) 12 saatlik oturumla okumaya ve onay/ret gibi aşama işlerine devam ediyordu
     if (aktor?.pasif) throw new KuralHatasi(__('Bu kişi pasife alınmış; oturum kapandı.'), { durum: 401, kod: 'giris', girisModu: config.girisModu });
     const sefMi = aktor?.rol === 'sef';
-    /** Gövdedeki kişiyi oturumdaki kişiyle bağlar; başkası adına kayıt yalnız vardiya amiri vekaletiyle ve izle. */
-    async function govde() {
+    const ortakGiris = config.mod === 'kurum' && !kisiGirisi && kum === 'ana';
+    /**
+     * Gövdedeki kişiyi oturumdaki kişiyle bağlar; başkası adına kayıt yalnız vardiya amiri vekaletiyle ve izle.
+     * sefOzel: ortak girişte (GIRIS=site) şefe özel yazma işi (atama, aşama: onay/ret, tanım, gönderim kişisi). Gövdedeki
+     * kişi şefse, o şefin kendi PIN'iyle açtığı 15 dakikalık doğrulama gerekir (19 Aralık 2026 kararı): telefonda şefi
+     * seçmek ya da gövdeye şefin kodunu yazmak yetmez. Teknisyenin kendi işi (kendine alma, kapatma) etkilenmez.
+     */
+    async function govde({ sefOzel = false } = {}) {
       const g = await jsonOku(req);
+      if (sefOzel && ortakGiris) {
+        const kim = typeof g.kisi === 'string' ? ana().kisiler.find((k) => k.kod === g.kisi) : null;
+        if (kim?.rol === 'sef' && sefDogrulamasi(req) !== kim.kod) {
+          throw new KuralHatasi(__('Bu iş vardiya amirine özel: Özet ekranında vardiya amiri PIN\'ini gir (15 dakika açık kalır), sonra yeniden dene.'), { durum: 403, kod: 'sef_pin' });
+        }
+        if (kim?.rol === 'sef') store.izEkle(simdi(), kim.kod, null, path, null);
+      }
       if (!aktor) return g;
       if (g.kisi == null || g.kisi === aktor.kod) g.kisi = aktor.kod;
       else if (!sefMi) throw new KuralHatasi(__('Başkası adına kayıt açamazsın; kendi adınla giriş yaptın. (Vekaleten kayıt yalnız vardiya amiri içindir.)'), { durum: 403, kod: 'yetki' });
@@ -323,10 +347,9 @@ export function createApp({ config, store, ana: anaHam, ariza, analiz, log = () 
     }
     if (path === '/v1/etiket' && !yazma) return json(res, 200, servis.etiketler(kum, q));
     m = /^\/v1\/gonderim\/(\d{1,12})\/kisi$/.exec(path);
-    if (m && yazma) return json(res, 200, servis.gonderimKisi(kum, m[1], await govde()));
+    if (m && yazma) return json(res, 200, servis.gonderimKisi(kum, m[1], await govde({ sefOzel: true })));
     // Ortak girişli kurum (GIRIS=site): şef kişi bazlı bölümleri kendi PIN'iyle açar (kullanıcı kararı 18 Aralık 2026).
     // Telefonda seçilen kimlik (X-Nabiz-Kisi) tek başına yetmez. Doğrulama 15 dk sürer, işlem izine yazılır; { cikis: true } kapatır.
-    const ortakGiris = config.mod === 'kurum' && !kisiGirisi && kum === 'ana';
     if (path === '/v1/sef-pin' && yazma) {
       if (!ortakGiris) return json(res, 404, { hata: __('Bu kurulumda vardiya amiri PIN adımı yok.') });
       const g = await jsonOku(req);
@@ -335,12 +358,16 @@ export function createApp({ config, store, ana: anaHam, ariza, analiz, log = () 
       if (g.cikis === true) { cerezYaz(res, SEF_CEREZI, '', 0); return json(res, 200, { tamam: true }); }
       const ipAnahtar = `giris:${ipOzeti(req)}`;
       const kod = typeof g.kisi === 'string' ? g.kisi : '';
-      if (hataDolu(ipAnahtar, GIRIS_IP_HATA, GIRIS_PENCERE) || hataDolu(`giris-kisi:${kod}`, GIRIS_KISI_HATA, GIRIS_PENCERE)) throw new KuralHatasi(__('Bu kişi için çok fazla deneme. 15 dakika sonra yeniden dene ya da vardiya amirinden PIN’ini yenilemesini iste.'), { durum: 429, kod: 'sinir' });
+      // Kişi başı sınır doğru PIN'i de bekletir; ağ sınırı yalnız yanlışı (19 Aralık 2026 kararı, giriş ile aynı)
+      if (hataDolu(`giris-kisi:${kod}`, GIRIS_KISI_HATA, GIRIS_PENCERE)) throw new KuralHatasi(__('Bu kişi için çok fazla deneme. 15 dakika sonra yeniden dene ya da vardiya amirinden PIN’ini yenilemesini iste.'), { durum: 429, kod: 'sinir' });
+      const agDolu = hataDolu(ipAnahtar, GIRIS_IP_HATA, GIRIS_PENCERE);
       const k = ana().kisiler.find((x) => x.kod === kod);
-      const kayit = k ? store.pinOku(k.kod) : null;
-      const dogru = !!kayit && typeof g.pin === 'string' && PIN_BICIMI.test(g.pin)
-        && timingSafeEqual(Buffer.from(pinOzeti(k.kod, g.pin, kayit.tuz), 'hex'), Buffer.from(kayit.ozet, 'hex'));
-      if (!dogru) { hataSay(ipAnahtar, GIRIS_PENCERE); hataSay(`giris-kisi:${kod}`, GIRIS_PENCERE); throw new KuralHatasi(__('Kişi ya da PIN yanlış.'), { durum: 401, kod: 'sifre' }); }
+      const dogru = pinDogruMu(kod, g.pin);
+      if (!dogru) {
+        hataSay(ipAnahtar, GIRIS_PENCERE); hataSay(`giris-kisi:${kod}`, GIRIS_PENCERE);
+        if (agDolu) throw new KuralHatasi(__('Bu ağdan çok fazla yanlış deneme yapıldı. Doğru PIN\'le girebilirsin; yanlışlar 15 dakika sayılır.'), { durum: 429, kod: 'sinir' });
+        throw new KuralHatasi(__('Kişi ya da PIN yanlış.'), { durum: 401, kod: 'sifre' });
+      }
       if (k.pasif || k.rol !== 'sef') throw new KuralHatasi(__('Kişi bazlı bölümleri yalnız vardiya amiri kendi PIN\'iyle açar.'), { durum: 403, kod: 'yetki' });
       const anahtar = randomBytes(32).toString('base64url');
       const bitis = simdi() + SEF_DAKIKA * 60_000;
@@ -381,9 +408,9 @@ export function createApp({ config, store, ana: anaHam, ariza, analiz, log = () 
     if (m && !yazma) return json(res, 200, await servis.a3(m[1], q));
     // Tanımlar (17 Aralık 2026 kör testi): kontrol listeleri şefçe düzenlenir, Excel'den aktarılır
     if (path === '/v1/tanimlar' && !yazma) return json(res, 200, servis.tanimlar(kum));
-    if (path === '/v1/tanimlar/kontrol' && yazma) return json(res, 200, servis.kontrolTanimKaydet(kum, await govde()));
-    if (path === '/v1/tanimlar/kontrol/varsayilan' && yazma) return json(res, 200, servis.kontrolTanimVarsayilan(kum, await govde()));
-    if (path === '/v1/tanimlar/kontrol/ice' && yazma) return json(res, 200, servis.kontrolCsvIce(kum, await govde()));
+    if (path === '/v1/tanimlar/kontrol' && yazma) return json(res, 200, servis.kontrolTanimKaydet(kum, await govde({ sefOzel: true })));
+    if (path === '/v1/tanimlar/kontrol/varsayilan' && yazma) return json(res, 200, servis.kontrolTanimVarsayilan(kum, await govde({ sefOzel: true })));
+    if (path === '/v1/tanimlar/kontrol/ice' && yazma) return json(res, 200, servis.kontrolCsvIce(kum, await govde({ sefOzel: true })));
     if (path === '/v1/disa/kontrol-listeleri.csv' && !yazma) {
       const { basliklar, satirlar } = servis.disaKontrolListeleri(kum);
       return csvGonder(res, `nabiz-${globalThis.I18N_DIL() === 'en' ? 'checklists' : 'kontrol-listeleri'}.csv`, csv(basliklar, satirlar));
@@ -393,8 +420,8 @@ export function createApp({ config, store, ana: anaHam, ariza, analiz, log = () 
       const [, id, alt] = m;
       if (!alt && !yazma) return json(res, 200, servis.etiketDetay(kum, id));
       if (alt === '/kapat' && yazma) return json(res, 200, servis.etiketKapat(kum, id, await govde()));
-      if (alt === '/ata' && yazma) return json(res, 200, servis.etiketAta(kum, id, await govde()));
-      if (alt === '/asama' && yazma) return json(res, 200, servis.etiketAsama(kum, id, await govde()));
+      if (alt === '/ata' && yazma) return json(res, 200, servis.etiketAta(kum, id, await govde({ sefOzel: true })));
+      if (alt === '/asama' && yazma) return json(res, 200, servis.etiketAsama(kum, id, await govde({ sefOzel: true })));
       if (alt === '/foto' && yazma) {
         if (!/^image\/jpeg$/i.test(String(req.headers['content-type'] || ''))) throw new KuralHatasi(__('Fotoğraf image/jpeg olarak gönderilmeli.'), { durum: 415 });
         if (aktor) store.izEkle(simdi(), aktor.kod, null, path, id);
