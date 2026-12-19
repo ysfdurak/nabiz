@@ -42,7 +42,10 @@
   "Nabız",
   "form ata",
   "input[name=renk][value={0}]",
-  "{0} deneme alanı silindi."
+  "{0} deneme alanı silindi.",
+  "'ü",
+  "'sı",
+  "'ı"
  ],
  "dokunma_desen": [
   "^[A-ZÇĞİÖŞÜ][a-zçğıöşü]+ [A-ZÇĞİÖŞÜ][a-zçğıöşü]+$"

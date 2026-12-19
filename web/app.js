@@ -737,7 +737,7 @@ async function analizSayfasi() {
   ].filter(Boolean).map((m) => m.replace(/^./, (h) => h.toLocaleUpperCase('tr-TR')));
   const turKarti = (t) => el('li', { class: 'tur-satir' },
     el('div', { class: 'tur-ust' }, el('a', { href: `#/a3/${t.tur}` }, el('strong', {}, t.tur)), ' ', t.ad, ' ', rozet(SINIF[t.sinif][1], SINIF[t.sinif][0])),
-    el('div', { class: 'tur-alt' }, betaCubugu(t), el('span', { class: 'soluk' }, __('β {0} · {1} arıza · ort. {2} dk', [t.beta == null ? '–' : sayi(t.beta, 2), t.n, sayi(t.ortSureDk)]))));
+    el('div', { class: 'tur-alt' }, betaCubugu(t), el('span', { class: 'soluk' }, __('β {0} · {1} · ort. {2} dk', [t.beta == null ? '–' : sayi(t.beta, 2), arizaSayisiMetni(t), sayi(t.ortSureDk)]))));
   // Bakım takvimi: dikkat isteyenler açık, zamanında olanlar açılır bölümde
   const dikkat = b ? b.satirlar.filter((x) => x.durum !== 'normal') : [];
   const normal = b ? b.satirlar.filter((x) => x.durum === 'normal') : [];
@@ -1368,6 +1368,24 @@ async function etiketlerSayfasi(q) {
   );
 }
 
+/**
+ * Sayıya iyelik eki (2'si, 3'ü, 40'ı, 100'ü): Türkçede ek, sayının okunuşunun son sözcüğüne göre seçilir.
+ * Yalnız Türkçe metinde kullanılır; İngilizcede sayı eksiz yazılır.
+ */
+function iyelikEki(n) {
+  const birler = ['', "'i", "'si", "'ü", "'ü", "'i", "'sı", "'si", "'i", "'u"];      // bir, iki, üç, dört, beş, altı, yedi, sekiz, dokuz
+  const onlar = ['', "'u", "'si", "'u", "'ı", "'si", "'ı", "'i", "'i", "'ı"];         // on, yirmi, otuz, kırk, elli, altmış, yetmiş, seksen, doksan
+  const ek = n % 10 ? birler[n % 10] : n % 100 ? onlar[(n % 100) / 10] : n % 1000 ? "'ü" : n % 1e6 ? "'i" : "'u"; // yüz, bin, milyon
+  return window.DIL === 'en' ? String(n) : `${n}${n === 0 ? "'ı" : ek}`;
+}
+/**
+ * Nabız Analiz tür satırındaki arıza sayısı. Analiz ilk bakımdan önceki arızaları yöntem gereği saymaz (donguDisi);
+ * Arıza Defteri sayar. Fark yazılır (19 Aralık 2026 kararı): "47 arıza (2'si ilk bakımdan önce, hesaba girmedi)".
+ */
+function arizaSayisiMetni(t) {
+  return t.donguDisi > 0 ? __('{0} arıza ({1} ilk bakımdan önce, hesaba girmedi)', [t.n, iyelikEki(t.donguDisi)]) : __('{0} arıza', [t.n]);
+}
+
 /** Ortak girişli kurum (GIRIS=site): tek site şifresi, kişi telefonda seçilir. Şef kişi bazlı bölümleri kendi PIN'iyle açar. */
 const ortakGiris = () => S?.mod === 'kurum' && S?.girisModu !== 'kisi';
 /** Telefonda kişi değişince şefin PIN doğrulaması kapanır (ortak telefonda sonraki kişi göremesin). */
@@ -1385,7 +1403,7 @@ function sefPinFormu() {
       yonlendir();
     } catch (err) { bildir(err.message, 'hata'); }
   } }, el('h2', {}, __('Kişi bazlı bölümler')),
-  el('p', { class: 'ipucu' }, __('Ortak girişte telefondaki kişi seçimi yetmez: hızlı kontrol yapan kişiler, sorumlu başına iş ve "Gecikme kimde" için kendi PIN\'ini gir. 15 dakika açık kalır; kişi değişince kapanır.')),
+  el('p', { class: 'ipucu' }, __('Ortak girişte telefondaki kişi seçimi yetmez: kişi bazlı bölümler (hızlı kontrol yapan kişiler, sorumlu başına iş, "Gecikme kimde") ve vardiya amirine özel işler (sorumlu atama, onay/ret, tanımlar) için kendi PIN\'ini gir. 15 dakika açık kalır; kişi değişince kapanır.')),
   el('div', { class: 'alan' }, el('label', { for: 'sef-pin' }, __('Vardiya amiri PIN\'i')), pin),
   el('button', { type: 'submit', class: 'dugme' }, __('Aç')));
 }

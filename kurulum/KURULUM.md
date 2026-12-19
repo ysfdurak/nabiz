@@ -40,7 +40,7 @@ curl -s http://127.0.0.1:8080/healthz
 | Ayar | Ne yazılır |
 |---|---|
 | `APP_URL` | HTTPS adres (ör. `https://nabiz.kurum.local/`) |
-| `GIRIS` | `kisi` önerilir: herkes kendi hesabıyla |
+| `GIRIS` | `kisi` (kurumda varsayılan, 0.3.2): herkes kendi kişi kodu + PIN'iyle. `site`: ortak şifre (`SITE_SIFRESI`); bu kipte vardiya amirine özel işler şefin PIN'ini ister |
 | `ARIZA_DEFTERI_URL / ARIZA_YAZMA_ANAHTARI` | İsteğe bağlı: arızalar Arıza Defteri'ne de yazılsın |
 | `ANALIZ_URL` | İsteğe bağlı: Nabız Analiz servisi |
 

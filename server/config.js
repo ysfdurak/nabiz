@@ -25,8 +25,13 @@ export function loadConfig(env = process.env) {
   const mod = env.MOD === 'kurum' ? 'kurum' : 'demo';
   // GIRIS=kisi: herkes kendi kişi kodu + PIN'iyle girer, kayıtlar oturumdaki kişiye bağlanır (önerilen).
   // GIRIS=site (eski davranış): tek site şifresi, kişi tarayıcıda seçilir; herkes herkes adına kayıt açabilir.
-  const girisModu = env.GIRIS === 'kisi' ? 'kisi' : 'site';
+  // Kurum kipinde varsayılan kisi (19 Aralık 2026 kararı); demoda site (giriş yok, ziyaretçi alanı).
   const siteSifresi = String(env.SITE_SIFRESI || '');
+  if (env.GIRIS && !['kisi', 'site'].includes(env.GIRIS)) errors.push('GIRIS kisi ya da site olmalı.');
+  const girisModu = env.GIRIS === 'kisi' || env.GIRIS === 'site' ? env.GIRIS : mod === 'kurum' ? 'kisi' : 'site';
+  // Eski kurum kurulumu (varsayılan site iken) SITE_SIFRESI ile çalışıyordu: sessizce kişi girişine geçip PIN'i olmayan
+  // herkesi dışarıda bırakmasın, seçimi söylesin.
+  if (mod === 'kurum' && !env.GIRIS && siteSifresi) errors.push('MOD=kurum için varsayılan giriş artık GIRIS=kisi (kişi kodu + PIN). SITE_SIFRESI ile ortak girişe devam etmek için .env\'e GIRIS=site yaz; kişi girişine geçmek için SITE_SIFRESI\'ni sil ve PIN tanımla (docs/SUNUCU_KURULUMU.md).');
   if (mod === 'kurum' && girisModu === 'site' && siteSifresi.length < 12) errors.push('MOD=kurum ve GIRIS=site için SITE_SIFRESI en az 12 karakter olmalı (herkesçe bilinen parola yalnız demoda olmaz). Önerilen: GIRIS=kisi.');
   if (siteSifresi && siteSifresi.length < 12) errors.push('SITE_SIFRESI en az 12 karakter olmalı.');
 

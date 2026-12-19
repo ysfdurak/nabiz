@@ -2,6 +2,28 @@
 
 Tarihli karar kaydı: ne kararlaştırıldı, neden, hangi seçenekler neden seçilmedi, sonucu ne oldu. En yeni üstte.
 
+## 2026-12-19 · PIN ağ sınırında doğru PIN geçer; ortak girişte şefe özel yazma PIN'li; kurumda varsayılan GIRIS=kisi; analizde döngü dışı arıza
+
+**Kullanıcı kararları (19 Aralık, tur 2 soruları):**
+1. **Ağ başına PIN sınırı (B):** aynı ağdan 20 yanlış PIN herkesi 15 dakika kilitliyordu (depoda telefonlar tek adresten
+   çıkar). Artık ağ sınırı dolunca yanlış PIN 429 alır ama doğru PIN girer; kişi başı sınır (5 / 15 dk) doğru PIN'i de
+   bekletir. Aynı kural ortak girişteki şef PIN adımında (`/v1/sef-pin`). Ortak site şifresinde (`GIRIS=site`, `/v1/giris
+   {sifre}`) kişi başı sınır olmadığı için ağ sınırı değişmedi: doğru şifreyi geçirmek tahmini sınırsız bırakırdı.
+2. **Ortak girişte şefe özel yazma (B):** atama (`/etiket/{id}/ata`), aşama (`/asama`: onay/ret ve şefin yönettiği adımlar),
+   tanımlar (`/tanimlar/kontrol`, `/varsayilan`, `/ice`) ve gönderim kişisi (`/gonderim/{id}/kisi`) gövdedeki kişi şefse
+   o şefin 15 dakikalık PIN doğrulamasını ister (`403 sef_pin`). Başka şefin koduyla aşılamaz (doğrulama kişiye bağlı).
+   Teknisyenin kendine alması ve kapatması PIN istemez. Kayıt işlem izine şefin koduyla yazılır.
+3. **Kurumda varsayılan GIRIS=kisi (C):** `MOD=kurum` ve `GIRIS` yazılmamışsa kişi girişi. **Seçilen (kararda açık değildi):**
+   `SITE_SIFRESI` dolu ve `GIRIS` yazılmamış eski kurulum sessizce kişi girişine geçmez, sunucu başlamaz ve seçimi ister;
+   aksi hâlde PIN'i olmayan herkes güncellemeden sonra dışarıda kalırdı.
+4. **Nabız Analiz döngü dışı arıza (A):** Analiz yanıtındaki `donguDisi` alanı Bakım ekranında yazılır: "47 arıza (2'si ilk
+   bakımdan önce, hesaba girmedi)". İyelik eki sayının okunuşuna göre seçilir (`iyelikEki`); alan yoksa (eski Analiz) yalnız
+   "47 arıza".
+
+**Arıza Defteri 0.6.0 ile uyum:** kurumda anahtarsız okumada kişi alanları boş gelir; Nabız `/v1/arizalar`'ı anahtarsız
+okur ve ekipman kartında yalnız süreyi gösterir (çözen adı yok). Kaydı yalnız açan istemci kapatır: Nabız kendi açtığını
+kapatır. Üç servis birlikte yerelde denendi (bildir → kapat, ekipman kartı, Bakım, Kayıp, OEE, A3).
+
 ## 2026-12-18 · Ortak girişte kişi bazlı bölümler yalnız şefin kendi PIN'iyle
 
 **Kullanıcı kararı (18 Aralık):** Ortak girişli kurum kurulumunda (`MOD=kurum`, `GIRIS=site`) kişi bazlı bölümler (özetteki

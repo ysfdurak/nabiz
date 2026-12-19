@@ -290,9 +290,10 @@ test('kurum girişi: yanlış şifre 401, ağ başına 20 yanlıştan sonra 429;
 });
 
 test('kurum modu: girişsiz hiçbir veri açılmaz; zayıf şifre ayarı reddedilir', async () => {
-  assert.ok(loadConfig({ MOD: 'kurum' }).errors.length);
-  assert.ok(loadConfig({ MOD: 'kurum', SITE_SIFRESI: 'kisa' }).errors.length);
-  const { tarayici, kapat } = await kur({ MOD: 'kurum' });
+  // 19 Aralık 2026: kurumda varsayılan GIRIS=kisi (site şifresi gerekmez); ortak şifre açıkça GIRIS=site ister
+  assert.ok(loadConfig({ MOD: 'kurum', GIRIS: 'site' }).errors.length);
+  assert.ok(loadConfig({ MOD: 'kurum', GIRIS: 'site', SITE_SIFRESI: 'kisa' }).errors.length);
+  const { tarayici, kapat } = await kur({ MOD: 'kurum', GIRIS: 'site' });
   try {
     const a = tarayici();
     const s = await a('/v1/baslangic');
@@ -482,7 +483,7 @@ test('web kancası: kurum verisinde açılan etiket imzalı gider; demo alanınd
 });
 
 test('MCP varsayılan kapalı: MCP_ENABLED yazılmamışsa /mcp 404 (kurum kurulumu yapay zekâ bağlantısını kendisi açar)', async () => {
-  for (const ek of [{ MCP_ENABLED: undefined, MCP_ANAHTARLARI: undefined }, { MOD: 'kurum', MCP_ENABLED: undefined, MCP_ANAHTARLARI: undefined }]) {
+  for (const ek of [{ MCP_ENABLED: undefined, MCP_ANAHTARLARI: undefined }, { MOD: 'kurum', GIRIS: 'site', MCP_ENABLED: undefined, MCP_ANAHTARLARI: undefined }]) {
     const { tarayici, kapat } = await kur(ek);
     try {
       const iste = tarayici();
@@ -716,7 +717,7 @@ test('kullanıcı kararı (18 Aralık 2026): ortak girişli kurumda kişi kırı
     assert.equal((await a('/v1/sef-pin', { json: { kisi: 'K-AKOC', pin: '246801' } })).durum, 404, 'demoda PIN adımı yok');
   } finally { await d.kapat(); }
   // Kurum, ortak giriş (GIRIS=site): telefonda seçilen kimlik tek başına yetmez
-  const k = await kur({ MOD: 'kurum' });
+  const k = await kur({ MOD: 'kurum', GIRIS: 'site' });
   try {
     pinTanimla(k.store, 'K-AKOC', '246801');
     pinTanimla(k.store, 'K-O01', '135790');
