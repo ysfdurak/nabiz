@@ -434,6 +434,7 @@ Cevaplar (önce kendin dene): Hayır, benzetim olarak saklanır · Hayır, 403; 
 
 | Tarih | Değişiklik |
 | --- | --- |
+| 2026-12-19 | 0.3.3 · Ek karar: ortak girişte (`GIRIS=site`) her onay/ret şef PIN'i ister; şef dışında herkesin kapatması onaya düşer, şef olarak kapatmak PIN ister (`docs/kararlar.md`) |
 | 2026-12-17 | Çok gözlü tarama düzeltmeleri (§8d) ve ekran testleri |
 | 2026-12-02 | 0.3.0 · Kuruma hazır paket: Excel'e aktarma, web kancası, yedek, sürüm geçişi testi, /healthz sürüm; yük testi ve Intl bellek birikmesi (§8b) |
 | 2026-12-02 | 0.1.1 · Pilot çıkışı denetimi (§7d): istek sınırı girişli kullanıcıda oturum başına (şirket NAT'ı); turuncu rozet kontrastı; pilot bitiş ölçütleri (§7e) |

@@ -439,7 +439,7 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
     },
 
     /** Etiketi kapatır. Bağlı Arıza Defteri kaydı da kapatılır (kuyrukla). */
-    etiketKapat(kum, id, g = {}) {
+    etiketKapat(kum, id, g = {}, { onayZorunlu = false } = {}) {
       if (!kimlikBicimi(id, 'E')) throw new KuralHatasi(__('Etiket kimliği geçersiz.'));
       const etiket = store.etiketBul(kum, id);
       if (!etiket) throw new KuralHatasi(__('Etiket bulunamadı.'), { durum: 404, kod: 'yok' });
@@ -448,7 +448,8 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
       const not = metin(g.not, __('Yapılan işlem'), { zorunlu: true });
       const an = simdi();
       // Açanın kendisi ya da vardiya amiri kapatırsa iş biter; başkası kapattıysa açan kişi "sorun gitti mi" diye onaylar (kör test)
-      const asama = kisi.kod === etiket.kisi || kisi.rol === 'sef' ? 'kapali' : 'onay';
+      // onayZorunlu: ortak girişte (GIRIS=site) açanın kimliği doğrulanmaz; şef dışında herkesin kapatması şefin onayını bekler.
+      const asama = kisi.rol === 'sef' || (!onayZorunlu && kisi.kod === etiket.kisi) ? 'kapali' : 'onay';
       if (!store.etiketKapat(kum, id, { kapatan: kisi.kod, kapanis: an, not, asama })) throw new KuralHatasi(__('Etiket zaten kapalı.'), { durum: 409, kod: 'kapali' });
       const gidenler = store.gidenler(kum, id);
       if (gidenler.some((x) => x.hedef === 'ariza_bildir')) {
