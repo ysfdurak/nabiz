@@ -40,7 +40,7 @@ curl -s http://127.0.0.1:8080/healthz
 | Ayar | Ne yazılır |
 |---|---|
 | `APP_URL` | HTTPS adres (ör. `https://nabiz.kurum.local/`) |
-| `GIRIS` | `kisi` (kurumda varsayılan, 0.3.2): herkes kendi kişi kodu + PIN'iyle. `site`: ortak şifre (`SITE_SIFRESI`); bu kipte vardiya amirine özel işler ve her onay/ret şefin PIN'ini ister, şef dışında herkesin kapattığı etiket şefin onayına düşer (0.3.3) |
+| `GIRIS` | `kisi` (kurumda varsayılan, 0.3.2): herkes kendi kişi kodu + PIN'iyle. `site`: ortak şifre (`SITE_SIFRESI`); bu kipte mühendislik yöneticisine özel işler ve her onay/ret mühendislik yöneticisinin PIN'ini ister, mühendislik yöneticisi dışında herkesin kapattığı etiket mühendislik yöneticisinin onayına düşer (0.3.3) |
 | `ARIZA_DEFTERI_URL / ARIZA_YAZMA_ANAHTARI` | İsteğe bağlı: arızalar Arıza Defteri'ne de yazılsın |
 | `ANALIZ_URL` | İsteğe bağlı: Nabız Analiz servisi |
 
@@ -58,7 +58,7 @@ uygulama o zaman ad yerine "yazma" görünür). Geçişte önce 1–3'ü yapın,
 
 Arıza Defteri'nde bir kişiye **ayrılış tarihi** girilirse Nabız o günden sonra kişiyi listelerde pasif gösterir (en geç
 bir saatte; ana veri saatlik yenilenir). Arada açılmış bir kaydın gönderimi "kişi ayrılmış" diye dönerse kayıt silinmez;
-etiket sayfasında şef başka kişi seçip yeniden gönderir.
+etiket sayfasında mühendislik yöneticisi başka kişi seçip yeniden gönderir.
 
 **Kullanıcılar:** depodaki `docs/SUNUCU_KURULUMU.md` → "Kişiye özel giriş".
 
@@ -84,7 +84,7 @@ satırları yeter. `APP_URL` bu adresle aynı olmalı (çerezler buna göre `Sec
 | Kap güvenliği | Kök dosya sistemi salt okunur, Linux yetkileri kapalı, yetki yükseltme yok, bellek ve süreç sınırlı (`compose.yml`). |
 | Güncelleme | `.env`'de `SURUM`'u yeni sürüme yazın → `docker compose pull && docker compose up -d` (internetsiz: yeni imaj arşivini `docker load`). Veri birimi korunur. |
 | Claude bağlantısı (MCP) | Varsayılan **kapalı** (`MCP_ENABLED=false`). Açılırsa erişim anahtarla; araçlar salt okumadır ve kişi kimliği taşımadığı için kişi bazlı ölçüleri (hızlı kontrol yapan kişiler, sorumlu başına yük) vermez. Ayrıntı: depodaki [docs/SUNUCU_KURULUMU.md](https://github.com/ysfdurak/nabiz/blob/main/docs/SUNUCU_KURULUMU.md) → "Yapay zekâ bağlantısı (MCP)". |
-| Kim neyi görür? | Etiket listeleri herkese açıktır (görsel yönetim). Özet ekranının kişi bazlı bölümleri ve sabah özetindeki "Gecikme kimde" yalnız şefe; atanmış etiketin sorumlusunu yalnız şef ya da mevcut sorumlu değiştirir, sorumlusuz etiketi teknisyen kendine alır; her sorumlu değişikliği etiketin geçmişinde. |
+| Kim neyi görür? | Etiket listeleri herkese açıktır (görsel yönetim). Özet ekranının kişi bazlı bölümleri ve sabah özetindeki "Gecikme kimde" yalnız mühendislik yöneticisine; atanmış etiketin sorumlusunu yalnız mühendislik yöneticisi ya da mevcut sorumlu değiştirir, sorumlusuz etiketi teknisyen kendine alır; her sorumlu değişikliği etiketin geçmişinde. |
 
 Ayrıntılı sunucu notları ve kurum hesabıyla giriş (OIDC): depodaki [docs/SUNUCU_KURULUMU.md](https://github.com/ysfdurak/nabiz/blob/main/docs/SUNUCU_KURULUMU.md).
 

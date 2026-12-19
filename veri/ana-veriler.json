@@ -392,24 +392,10 @@
  ],
  "kisiler": [
   {
-   "kod": "K-AKOC",
-   "ad": "Ayşe Koç",
+   "kod": "K-EYILDIRIM",
+   "ad": "Elif Yıldırım",
    "rol": "sef",
    "vardiya": 1,
-   "uzmanlik": {}
-  },
-  {
-   "kod": "K-TOZTURK",
-   "ad": "Tolga Öztürk",
-   "rol": "sef",
-   "vardiya": 2,
-   "uzmanlik": {}
-  },
-  {
-   "kod": "K-SARSLAN",
-   "ad": "Selin Arslan",
-   "rol": "sef",
-   "vardiya": 3,
    "uzmanlik": {}
   },
   {

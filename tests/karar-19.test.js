@@ -20,10 +20,18 @@ import { anMs } from '../src/cekirdek/zaman.js';
 const SIMDI = anMs('2026-11-24', 10, 30);
 const SIFRE = 'kurum-sifresi-uzun-1';
 
+function ikiSefli() {
+  const v = JSON.parse(readFileSync(join(kok, 'veri', 'ana-veriler.json'), 'utf8'));
+  v.kisiler.push({ kod: 'K-DKARACA', ad: 'Deniz Karaca', rol: 'sef', vardiya: 2, uzmanlik: {} });
+  return v;
+}
 async function kur(ek = {}) {
   const config = loadConfig({ DATA_DIR: mkdtempSync(join(tmpdir(), 'nabiz-k19-')), APP_URL: 'https://nabiz.ornek.test/', ...ek });
   assert.deepEqual(config.errors, []);
   const store = openStore(join(config.dataDir, 'n.db'));
+  // İkinci mühendislik yöneticisi (19 Aralık 2026: şef rolü vardiya amirlerinden tek kişiye geçti); "başka şefin koduyla
+  // aşılamaz" denemesi için kurumda iki kişi gerekir.
+  store.metaYaz('ana_veri', JSON.stringify(ikiSefli()));
   const ariza = arizaDefteriIstemcisi({});
   const ana = anaVeriKaynagi({ store, ariza, kok });
   const app = createApp({ config, store, ana: ana.al, ariza, simdi: () => SIMDI });
@@ -68,12 +76,12 @@ test('PIN girişi: ağ sınırı (20 yanlış) dolunca doğru PIN yine girer; ya
 test('ortak girişte şef PIN adımı: ağ sınırı dolunca şefin doğru PIN\'i yine geçer', async () => {
   const { tarayici, store, kapat } = await kur({ MOD: 'kurum', GIRIS: 'site', SITE_SIFRESI: SIFRE });
   try {
-    pinTanimla(store, 'K-AKOC', '246801');
+    pinTanimla(store, 'K-EYILDIRIM', '246801');
     const a = tarayici();
     assert.equal((await a('/v1/giris', { json: { sifre: SIFRE } })).durum, 200);
     for (let i = 0; i < 20; i++) await tarayici()('/v1/giris', { json: { sifre: 'yanlis-sifre' } });
-    assert.equal((await a('/v1/sef-pin', { json: { kisi: 'K-AKOC', pin: '000000' } })).durum, 429);
-    assert.equal((await a('/v1/sef-pin', { json: { kisi: 'K-AKOC', pin: '246801' } })).durum, 200);
+    assert.equal((await a('/v1/sef-pin', { json: { kisi: 'K-EYILDIRIM', pin: '000000' } })).durum, 429);
+    assert.equal((await a('/v1/sef-pin', { json: { kisi: 'K-EYILDIRIM', pin: '246801' } })).durum, 200);
     // Ortak site şifresinde kişi başı sınır yok: ağ sınırı dolunca doğru şifre de bekler (değişmedi)
     assert.equal((await tarayici()('/v1/giris', { json: { sifre: SIFRE } })).durum, 429);
   } finally { await kapat(); }
@@ -83,19 +91,19 @@ test('ortak girişte şef PIN adımı: ağ sınırı dolunca şefin doğru PIN\'
 test('ortak girişte şefe özel yazma (atama, onay/ret, tanım) şefin PIN doğrulamasını ister; başka şefin koduyla aşılamaz', async () => {
   const { tarayici, store, kapat } = await kur({ MOD: 'kurum', GIRIS: 'site', SITE_SIFRESI: SIFRE });
   try {
-    pinTanimla(store, 'K-AKOC', '246801');
+    pinTanimla(store, 'K-EYILDIRIM', '246801');
     const a = tarayici();
     assert.equal((await a('/v1/giris', { json: { sifre: SIFRE } })).durum, 200);
     const e = await a('/v1/etiket', { json: { yineDeAc: true, ekipman: 'FL-01', renk: 'kirmizi', aciklama: 'hortum sızıyor', kisi: 'K-O01' } });
     assert.equal(e.durum, 201);
-    const ata = await a(`/v1/etiket/${e.govde.id}/ata`, { json: { kisi: 'K-AKOC', sorumlu: 'K-MKAYA' } });
+    const ata = await a(`/v1/etiket/${e.govde.id}/ata`, { json: { kisi: 'K-EYILDIRIM', sorumlu: 'K-MKAYA' } });
     assert.equal(ata.durum, 403, 'telefonda şef seçmek atamaya yetmez');
     assert.equal(ata.govde.kod, 'sef_pin');
     const liste = (await a('/v1/baslangic')).govde.kontrolListeleri.forklift;
-    const tanim = await a('/v1/tanimlar/kontrol', { json: { kisi: 'K-AKOC', tip: 'forklift', liste } });
+    const tanim = await a('/v1/tanimlar/kontrol', { json: { kisi: 'K-EYILDIRIM', tip: 'forklift', liste } });
     assert.equal(tanim.durum, 403);
-    assert.equal((await a('/v1/tanimlar/kontrol/varsayilan', { json: { kisi: 'K-AKOC', tip: 'forklift' } })).durum, 403);
-    assert.equal((await a('/v1/tanimlar/kontrol/ice', { json: { kisi: 'K-AKOC', csv: 'Tip;Madde\nforklift;Ayna temiz' } })).durum, 403);
+    assert.equal((await a('/v1/tanimlar/kontrol/varsayilan', { json: { kisi: 'K-EYILDIRIM', tip: 'forklift' } })).durum, 403);
+    assert.equal((await a('/v1/tanimlar/kontrol/ice', { json: { kisi: 'K-EYILDIRIM', csv: 'Tip;Madde\nforklift;Ayna temiz' } })).durum, 403);
     // Teknisyen kendi işini yapmaya devam eder (şef PIN'i istenmez): sorumlusuz etiketi kendine alır, kapatır
     assert.equal((await a(`/v1/etiket/${e.govde.id}/ata`, { json: { kisi: 'K-MKAYA', sorumlu: 'K-MKAYA' } })).durum, 200);
     assert.equal((await a(`/v1/etiket/${e.govde.id}/kapat`, { json: { kisi: 'K-MKAYA', not: 'hortum değişti' } })).durum, 200);
@@ -105,23 +113,23 @@ test('ortak girişte şefe özel yazma (atama, onay/ret, tanım) şefin PIN doğ
     const bk = await a(`/v1/etiket/${b.govde.id}/kapat`, { json: { kisi: 'K-SAYDIN', not: 'balata değişti' } });
     assert.equal(bk.durum, 200, JSON.stringify(bk.govde));
     assert.equal((await a(`/v1/etiket/${b.govde.id}`)).govde.asama, 'onay');
-    const onay = await a(`/v1/etiket/${b.govde.id}/asama`, { json: { kisi: 'K-AKOC', eylem: 'onayla' } });
+    const onay = await a(`/v1/etiket/${b.govde.id}/asama`, { json: { kisi: 'K-EYILDIRIM', eylem: 'onayla' } });
     assert.equal(onay.durum, 403);
     assert.equal(onay.govde.kod, 'sef_pin');
-    assert.equal((await a(`/v1/etiket/${b.govde.id}/asama`, { json: { kisi: 'K-AKOC', eylem: 'reddet', neden: 'hâlâ kırık' } })).durum, 403);
+    assert.equal((await a(`/v1/etiket/${b.govde.id}/asama`, { json: { kisi: 'K-EYILDIRIM', eylem: 'reddet', neden: 'hâlâ kırık' } })).durum, 403);
     // Şef kendi PIN'iyle doğrular: aynı işler geçer
-    assert.equal((await a('/v1/sef-pin', { json: { kisi: 'K-AKOC', pin: '246801' } })).durum, 200);
-    assert.equal((await a(`/v1/etiket/${b.govde.id}/asama`, { json: { kisi: 'K-AKOC', eylem: 'onayla' } })).durum, 200);
-    assert.equal((await a('/v1/tanimlar/kontrol', { json: { kisi: 'K-AKOC', tip: 'forklift', liste } })).durum, 200);
-    // K-AKOC'un doğrulamasıyla başka şef (K-TOZTURK) adına yazılamaz
+    assert.equal((await a('/v1/sef-pin', { json: { kisi: 'K-EYILDIRIM', pin: '246801' } })).durum, 200);
+    assert.equal((await a(`/v1/etiket/${b.govde.id}/asama`, { json: { kisi: 'K-EYILDIRIM', eylem: 'onayla' } })).durum, 200);
+    assert.equal((await a('/v1/tanimlar/kontrol', { json: { kisi: 'K-EYILDIRIM', tip: 'forklift', liste } })).durum, 200);
+    // K-EYILDIRIM'un doğrulamasıyla başka mühendislik yöneticisi (K-DKARACA) adına yazılamaz
     const c = await a('/v1/etiket', { json: { yineDeAc: true, ekipman: 'FL-03', renk: 'kirmizi', aciklama: 'fren', kisi: 'K-O01' } });
-    const baska = await a(`/v1/etiket/${c.govde.id}/ata`, { json: { kisi: 'K-TOZTURK', sorumlu: 'K-MKAYA' } });
+    const baska = await a(`/v1/etiket/${c.govde.id}/ata`, { json: { kisi: 'K-DKARACA', sorumlu: 'K-MKAYA' } });
     assert.equal(baska.durum, 403);
     assert.equal(baska.govde.kod, 'sef_pin');
-    assert.equal((await a(`/v1/etiket/${c.govde.id}/ata`, { json: { kisi: 'K-AKOC', sorumlu: 'K-MKAYA' } })).durum, 200);
+    assert.equal((await a(`/v1/etiket/${c.govde.id}/ata`, { json: { kisi: 'K-EYILDIRIM', sorumlu: 'K-MKAYA' } })).durum, 200);
     // Şef doğrulaması kapatılınca yine istenir
     await a('/v1/sef-pin', { json: { cikis: true } });
-    assert.equal((await a(`/v1/etiket/${c.govde.id}/ata`, { json: { kisi: 'K-AKOC', sorumlu: 'K-SAYDIN' } })).durum, 403);
+    assert.equal((await a(`/v1/etiket/${c.govde.id}/ata`, { json: { kisi: 'K-EYILDIRIM', sorumlu: 'K-SAYDIN' } })).durum, 403);
   } finally { await kapat(); }
 });
 
@@ -131,13 +139,13 @@ test('demo ve GIRIS=kisi: şef PIN adımı istenmez (kimlik oturumdan ya da demo
     const a = d.tarayici();
     await a('/v1/baslangic');
     const e = await a('/v1/etiket', { json: { yineDeAc: true, ekipman: 'FL-01', renk: 'kirmizi', aciklama: 'hortum', kisi: 'K-O01' } });
-    assert.equal((await a(`/v1/etiket/${e.govde.id}/ata`, { json: { kisi: 'K-AKOC', sorumlu: 'K-MKAYA' } })).durum, 200);
+    assert.equal((await a(`/v1/etiket/${e.govde.id}/ata`, { json: { kisi: 'K-EYILDIRIM', sorumlu: 'K-MKAYA' } })).durum, 200);
   } finally { await d.kapat(); }
   const k = await kur({ MOD: 'kurum', GIRIS: 'kisi' });
   try {
-    pinTanimla(k.store, 'K-AKOC', '246801');
+    pinTanimla(k.store, 'K-EYILDIRIM', '246801');
     const a = k.tarayici();
-    assert.equal((await a('/v1/giris', { json: { kisi: 'K-AKOC', pin: '246801' } })).durum, 200);
+    assert.equal((await a('/v1/giris', { json: { kisi: 'K-EYILDIRIM', pin: '246801' } })).durum, 200);
     const e = await a('/v1/etiket', { json: { yineDeAc: true, ekipman: 'FL-01', renk: 'kirmizi', aciklama: 'hortum' } });
     assert.equal((await a(`/v1/etiket/${e.govde.id}/ata`, { json: { sorumlu: 'K-MKAYA' } })).durum, 200);
   } finally { await k.kapat(); }

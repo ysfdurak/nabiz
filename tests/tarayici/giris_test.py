@@ -31,7 +31,7 @@ def site_gir(s, env):
     s.wait_for_selector("#kisi-penceresi[open]", timeout=8000)
 
 
-def kisi_gir(s, env, kod="K-AKOC"):
+def kisi_gir(s, env, kod="K-EYILDIRIM"):
     cikti = subprocess.run([*NODE, "server/pin.js", kod], cwd=KOK, env=env, capture_output=True, text=True, check=True).stdout
     s.fill("#kisi-kod", kod)
     s.fill("#pin", re.search(r"\b\d{6,8}\b", cikti).group())
@@ -84,7 +84,7 @@ def ortak_telefon(t, port, env):
 def sef_pin_ortak(t, port, env):
     """Kullanıcı kararı 18 Aralık 2026: ortak girişli kurumda (GIRIS=site) telefonda şef seçmek kişi bazlı bölümleri açmaz;
     şef kendi PIN'ini girince açılır, telefonda kişi değişince kapanır."""
-    cikti = subprocess.run([*NODE, "server/pin.js", "K-AKOC"], cwd=KOK, env=env, capture_output=True, text=True, check=True).stdout
+    cikti = subprocess.run([*NODE, "server/pin.js", "K-EYILDIRIM"], cwd=KOK, env=env, capture_output=True, text=True, check=True).stdout
     pin = re.search(r"\b\d{6,8}\b", cikti).group()
     b = t.new_context(viewport={"width": 390, "height": 844})
     s = b.new_page()
@@ -93,8 +93,8 @@ def sef_pin_ortak(t, port, env):
     s.goto(f"http://localhost:{port}/#/ozet")
     s.wait_for_selector("#sifre")
     site_gir(s, env)
-    s.get_by_role("button", name=re.compile("^Vardiya amiri")).click()
-    s.get_by_role("button", name=re.compile("Ayşe Koç")).click()
+    s.get_by_role("button", name=re.compile("^Mühendislik yöneticisi")).click()
+    s.get_by_role("button", name=re.compile("Elif Yıldırım")).click()
     s.evaluate("() => { location.hash = '#/ozet'; }")  # giriş ana ekrana döner
     s.wait_for_selector("#sef-pin", timeout=8000)
     assert s.get_by_role("heading", name="TPM özeti").count() == 1, "özet PIN'siz de açılmalı (kırılımsız)"
@@ -112,11 +112,11 @@ def sef_pin_ortak(t, port, env):
     s.get_by_role("button", name=re.compile("Rol değiştir")).click()
     s.get_by_role("button", name=re.compile("^Operatör")).click()
     s.locator("#kisi-listesi .kisi-secenek").first.click()
-    s.wait_for_selector("text=yalnız vardiya amirinin özetinde görünür", timeout=8000)
+    s.wait_for_selector("text=yalnız mühendislik yöneticisinin özetinde görünür", timeout=8000)
     s.click("#kisi-dugme")
     s.get_by_role("button", name=re.compile("Rol değiştir")).click()
-    s.get_by_role("button", name=re.compile("^Vardiya amiri")).click()
-    s.get_by_role("button", name=re.compile("Ayşe Koç")).click()
+    s.get_by_role("button", name=re.compile("^Mühendislik yöneticisi")).click()
+    s.get_by_role("button", name=re.compile("Elif Yıldırım")).click()
     s.wait_for_selector("#sef-pin", timeout=8000)
     assert not hatalar, hatalar
     b.close()

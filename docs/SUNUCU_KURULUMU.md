@@ -24,9 +24,9 @@ Tek site şifresinde (`GIRIS=site`, eski varsayılan) şifreyi bilen herkes herk
 
 - Herkes **kişi kodu + 6-8 haneli PIN** ile girer (depo telefonlarında SSO'dan pratik). PIN scrypt özetiyle saklanır.
 - Kontrol, etiket, duruş, kapatma ve atama kayıtları **oturumdaki kişiye** bağlanır. Başka kişi adına kayıt reddedilir (403).
-- **Şef vekaleti:** şef, telefonu olmayan operatör adına kayıt açabilir; işlem izinde "kaydeden: şef, kimin adına: operatör" olarak görünür.
+- **Mühendislik yöneticisi vekaleti:** mühendislik yöneticisi, telefonu olmayan operatör adına kayıt açabilir; işlem izinde "kaydeden: mühendislik yöneticisi, kimin adına: operatör" olarak görünür.
 - **Kişi başına** 5 yanlış PIN o kişinin girişini 15 dakika kapatır (farklı cihazlardan tahmin de durur). **Ağ başına** 20 yanlıştan sonra o ağdan yanlış PIN 429 alır, ama **doğru PIN yine girer** (0.3.2, 19 Aralık 2026): depoda telefonlar tek dış adresten çıktığı için bir kişinin yanlışları bütün vardiyayı kilitliyordu.
-- Şef ekranı: Özet → **PIN ve iz** (`#/pin`): PIN üret/yenile (eski PIN ve açık oturumlar kapanır), son 200 işlem.
+- Mühendislik yöneticisi ekranı: Özet → **PIN ve iz** (`#/pin`): PIN üret/yenile (eski PIN ve açık oturumlar kapanır), son 200 işlem.
 
 Geçiş adımları:
 
@@ -35,15 +35,15 @@ Geçiş adımları:
 echo 'GIRIS=kisi' >> ~/nabiz/.env
 # 2) Yeniden başlat
 cd ~/nabiz && sudo docker compose up -d
-# 3) İlk şefin PIN'i (ekrana bir kez yazılır; diğer PIN'leri şef ekrandan üretir)
-sudo docker compose exec nabiz node server/pin.js K-AKOC
+# 3) İlk mühendislik yöneticisinin PIN'i (ekrana bir kez yazılır; diğer PIN'leri mühendislik yöneticisi ekrandan üretir)
+sudo docker compose exec nabiz node server/pin.js K-EYILDIRIM
 ```
 
 Bilinen sınır: MCP kapısı salt okumadır ve anahtarla açılır; kişi kimliği taşımaz.
 
 **Kurum kipinde varsayılan `GIRIS=kisi` (0.3.2, 19 Aralık 2026).** `.env`'de `GIRIS` yazmıyorsa kurum kurulumu kişi kodu + PIN'le açılır. Eski kurulumda `SITE_SIFRESI` dolu ve `GIRIS` yazılmamışsa sunucu başlamaz ve ne yapılacağını söyler: ortak şifreyle devam için `GIRIS=site` ekleyin, kişi girişine geçmek için yukarıdaki adımları izleyip `SITE_SIFRESI`'ni silin. (Sessizce kişi girişine geçseydi PIN'i olmayan herkes dışarıda kalırdı.)
 
-Ortak girişte (`GIRIS=site`) kişi bazlı bölümler (hızlı kontrol yapan kişiler, sorumlu başına iş, "Gecikme kimde") ve **vardiya amirine özel yazma işleri** (sorumlu atama, aşama: onay/ret, kontrol listesi tanımları, Arıza Defteri gönderiminde kişi değiştirme) yalnız vardiya amiri Özet ekranında kendi PIN'ini girince 15 dakika açılır (yazma işleri 0.3.2'den beri); telefonda vardiya amirini seçmek yetmez, istek `403 sef_pin` alır. Teknisyenin ve operatörün kendi işleri PIN istemez. **0.3.3 (ek karar):** bu kipte kimlik doğrulanmadığı için onay ve ret yalnız PIN'li vardiya amirinindir (telefonda etiketi açan kişiyi seçmek yetmez, `403 sef_pin`); etiketi açan kişi kendi kapatsa da etiket vardiya amirinin onayına düşer. Bu kipte vardiya amirinin PIN'i de `sudo docker compose exec nabiz node server/pin.js K-AKOC` ile tanımlanır.
+Ortak girişte (`GIRIS=site`) kişi bazlı bölümler (hızlı kontrol yapan kişiler, sorumlu başına iş, "Gecikme kimde") ve **mühendislik yöneticisine özel yazma işleri** (sorumlu atama, aşama: onay/ret, kontrol listesi tanımları, Arıza Defteri gönderiminde kişi değiştirme) yalnız mühendislik yöneticisi Özet ekranında kendi PIN'ini girince 15 dakika açılır (yazma işleri 0.3.2'den beri); telefonda mühendislik yöneticisini seçmek yetmez, istek `403 sef_pin` alır. Teknisyenin ve operatörün kendi işleri PIN istemez. **0.3.3 (ek karar):** bu kipte kimlik doğrulanmadığı için onay ve ret yalnız PIN'li mühendislik yöneticisinindir (telefonda etiketi açan kişiyi seçmek yetmez, `403 sef_pin`); etiketi açan kişi kendi kapatsa da etiket mühendislik yöneticisinin onayına düşer. Bu kipte mühendislik yöneticisinin PIN'i de `sudo docker compose exec nabiz node server/pin.js K-EYILDIRIM` ile tanımlanır.
 
 ## Çalışma biçimleri
 
@@ -88,7 +88,7 @@ README'de (öğretici). Burada yalnız Nabız'a özgü olanlar.
 ### Kurum hesabıyla giriş (OIDC)
 
 Bilerek yok. Nabız'ı vardiyada operatörler telefondan kişi kodu + PIN (`GIRIS=kisi`) ile kullanır; depo
-operatörlerinin çoğunun kurumsal hesabı yoktur ve kişi listesinde e-posta alanı bulunmaz. Kurum şef ve teknisyenler için
+operatörlerinin çoğunun kurumsal hesabı yoktur ve kişi listesinde e-posta alanı bulunmaz. Kurum mühendislik yöneticisi ve teknisyenler için
 isterse kişi kodu ↔ e-posta eşlemesiyle eklenir (şablon hazır: `sablonlar/kurum-paketi/node/oidc.js`).
 
 ### Excel'e aktarma
