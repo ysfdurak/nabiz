@@ -14,7 +14,7 @@ test('vardiya sınırları (Türkiye saati)', () => {
   assert.deepEqual(vardiyaBul(anMs('2026-11-24', 23, 59)), { gun: '2026-11-24', no: 2 });
 });
 
-test('yetki: atanmış etiketi yalnız sorumlu ya da vardiya amiri kapatır; atanmamış kırmızıyı teknisyen, beyazı açan ya da teknisyen', () => {
+test('yetki: atanmış etiketi yalnız sorumlu ya da mühendislik yöneticisi kapatır; atanmamış kırmızıyı teknisyen, beyazı açan ya da teknisyen', () => {
   const op = { kod: 'K-O1', rol: 'operator' }, op2 = { kod: 'K-O2', rol: 'operator' }, tk = { kod: 'K-T1', rol: 'teknisyen' }, tk2 = { kod: 'K-T2', rol: 'teknisyen' }, sf = { kod: 'K-S', rol: 'sef' };
   for (const k of [op, tk, sf]) {
     assert.ok(yetkiliMi(k, 'kontrol'));
@@ -30,8 +30,8 @@ test('yetki: atanmış etiketi yalnız sorumlu ya da vardiya amiri kapatır; ata
   assert.ok(yetkiliMi(tk, 'etiket_kapat', { renk: 'kirmizi', sorumlu: 'K-T1' }));
   assert.equal(yetkiliMi(tk2, 'etiket_kapat', { renk: 'kirmizi', sorumlu: 'K-T1' }), false);
   assert.equal(yetkiliMi(tk, 'etiket_kapat', { renk: 'beyaz', kisi: 'K-O1', sorumlu: 'K-O1' }), false, 'operatörün kendi beyazını teknisyen kapatamaz');
-  assert.ok(yetkiliMi(sf, 'etiket_kapat', { renk: 'kirmizi', sorumlu: 'K-T1' }), 'vardiya amiri her zaman');
-  // duruş bitirme: arızayı teknisyen/vardiya amiri, diğerlerini operatör de
+  assert.ok(yetkiliMi(sf, 'etiket_kapat', { renk: 'kirmizi', sorumlu: 'K-T1' }), 'mühendislik yöneticisi her zaman');
+  // duruş bitirme: arızayı teknisyen/mühendislik yöneticisi, diğerlerini operatör de
   assert.equal(yetkiliMi(op, 'durus_bitir', { kayip: 'ariza' }), false);
   assert.ok(yetkiliMi(tk, 'durus_bitir', { kayip: 'ariza' }));
   assert.ok(yetkiliMi(op, 'durus_bitir', { kayip: 'ayar' }));

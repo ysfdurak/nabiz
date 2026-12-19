@@ -3,7 +3,7 @@
 Depo ekipmanı için **TPM (Toplam Verimli Bakım)** uygulaması. Telefonla kullanılır. Operatör ekipmanın üzerindeki QR kodu okutur ve vardiya başı otonom bakım kontrolünü 1-2 dakikada yapar. Gördüğü sorunu etiketler:
 
 - **Beyaz etiket:** Sorunu operatör kendisi giderir (temizlik, sıkma, akü değişimi) ve etiketi kendisi kapatır.
-- **Kırmızı etiket:** Bakım ekibi gerekir. Etiket bakım ekibinin listesine düşer; vardiya amiri ya da teknisyen bir sorumlu atar. "Ekipman çalışamıyor" işaretliyse [Arıza Defteri](https://github.com/ysfdurak/ariza-defteri)'ne arıza olarak da düşer. Teknisyen etiketi kapatınca arıza kaydı da kapanır.
+- **Kırmızı etiket:** Bakım ekibi gerekir. Etiket bakım ekibinin listesine düşer; mühendislik yöneticisi ya da teknisyen bir sorumlu atar. "Ekipman çalışamıyor" işaretliyse [Arıza Defteri](https://github.com/ysfdurak/ariza-defteri)'ne arıza olarak da düşer. Teknisyen etiketi kapatınca arıza kaydı da kapanır.
 
 Her etiketin bir **sorumlusu** ve **hedef tarihi** vardır. Tarih verilmezse kurala göre konur: duran ekipman 1 gün, kırmızı 3 gün, beyaz 7 gün. Hedefi geçen açık etiket "gecikti" olur ve Özet'te görünür.
 
@@ -18,17 +18,17 @@ Ticari olmayan bir portföy projesidir. Arayüz Türkçedir. Demo veri sentetikt
 - **QR → ekipman kartı.** Her ekipmanın QR kodu (`#/e/RT-03`) yazdırılabilir sayfada hazır durur. Telefon kamerası yeterlidir, uygulama içinde tarayıcı gerekmez.
 - **Kontrol listesi:** Tipine göre 4-6 madde, her biri "tamam" ya da "sorun var". Sorunlu madde etiket açmaya götürür; rengi ve arıza türü önerilir.
 - **Fotoğraf:** Telefonda 1280 piksele küçültülür ve JPEG'e çevrilir. Sunucu yalnız JPEG kabul eder, en çok 1,5 MB, başlık baytlarını da denetler.
-- **Takip:** Geciken etiketler, "bana atanan" listesi, sorumlu başına açık iş. Vardiya amirine her sabah telefon bildirimi (ntfy): geciken etiketler ve sorumlusuz kırmızılar; sorun yoksa gelmez. İş takibi için ayrı bir sisteme kayıt taşınmaz; arızanın tek kaynağı Arıza Defteri'dir.
+- **Takip:** Geciken etiketler, "bana atanan" listesi, sorumlu başına açık iş. Mühendislik yöneticisine her sabah telefon bildirimi (ntfy): geciken etiketler ve sorumlusuz kırmızılar; sorun yoksa gelmez. İş takibi için ayrı bir sisteme kayıt taşınmaz; arızanın tek kaynağı Arıza Defteri'dir.
 - **Kuruma hazır (0.3.0):** Etiketleri ve OEE'yi Excel'e aktarma, etiket açılınca kurumun sistemine web kancası, yedek aracı. 500 kullanıcılık yük testiyle ölçüldü; bulunan bellek birikmesi düzeltildi (docs/SUNUCU_KURULUMU.md → Kuruma hazır paket).
 - **Bağlantısız kontrol ve etiket:** Raf arasında bağlantı koparsa vardiya kontrolü ve etiket telefonda saklanır, bağlantı gelince bir kez gönderilir; saati telefondaki andır (etiketin fotoğrafı saklanmaz).
 - **Emniyet sorunu kaybolmaz:** Kontrolde emniyet maddesine "Sorun var" denip etiket açılmazsa ekipman listede, kartta ve Özet'te "Duruyor" kalır; operatörün sonraki kontrolü bunu silmez.
 - **Ertelenen hedef görünür:** Hedef tarihi değişince ilk hedef, kaç kez ve kimin ertelediği etikette kalır; Özet ertelenenleri ayrıca listeler.
 - **Gönderim kuyruğu:** Arıza Defteri o an cevap vermezse gönderim kaybolmaz. 1, 5, 15 ve 60 dakika arayla yeniden denenir. Durumu etiket sayfasında görünür.
-- **Özet:** Kontrol uyumu (bugün, 7 gün, 30 gün), eksik kontroller, açık ve geciken etiketler, sorumlu başına iş (kişi bazlı bölümler yalnız şefe), ortalama kapanma süresi ve en sık sorunlu maddeler.
+- **Özet:** Kontrol uyumu (bugün, 7 gün, 30 gün), eksik kontroller, açık ve geciken etiketler, sorumlu başına iş (kişi bazlı bölümler yalnız mühendislik yöneticisine), ortalama kapanma süresi ve en sık sorunlu maddeler.
 - **Demo:** Her ziyaretçi kendi deneme alanında çalışır. Alan örnek 7 günlük geçmişle açılır ve 72 saat sonra silinir. Gönderimler gerçek sisteme gitmez, "gidecek içerik" olarak gösterilir.
 - **Duruş kaydı (V2):** Arıza dışındaki kayıplar da (ayar, küçük duruş, hız, kalite) telefondan girilir ve Arıza Defteri'ne gider.
 - **Kayıp ve OEE (V2):** Depo, tip, ekipman ve gün bazında OEE (kullanılabilirlik × performans × kalite), kayıp şelalesi, 6 büyük kayıp, Pareto.
-- **Bakım (V3):** Planlı bakım takvimi ve sayaç (bakımdan beri çalışma saati); takvime göre geciken, 3 gün içinde gelen ve analizin önerdiği aralığı aşan ekipmanlar. Geciken bakım ekipman listesinde, ekipman kartında ve vardiya amirinin sabah özetinde görünür. [Nabız Analiz](https://github.com/ysfdurak/nabiz-analiz) (Python) her arıza türünün aşınma, rastgele ya da erken dönem davranışını, tip başına önerilen bakım aralığını ve takvim-sayaç karşılaştırmasını verir.
+- **Bakım (V3):** Planlı bakım takvimi ve sayaç (bakımdan beri çalışma saati); takvime göre geciken, 3 gün içinde gelen ve analizin önerdiği aralığı aşan ekipmanlar. Geciken bakım ekipman listesinde, ekipman kartında ve mühendislik yöneticisinin sabah özetinde görünür. [Nabız Analiz](https://github.com/ysfdurak/nabiz-analiz) (Python) her arıza türünün aşınma, rastgele ya da erken dönem davranışını, tip başına önerilen bakım aralığını ve takvim-sayaç karşılaştırmasını verir.
 - **Otonom bakımın 7 adımı (V3):** Her ekipman tipi için hangi adımda olunduğu; adım beyanla değil son 30 günün kontrol ve etiket kaydıyla geçilir. 5-7. adımlar ölçülmüyor (dürüstçe yazılıyor).
 - **A3 taslağı (V2):** Pareto'daki bir türden tek dokunuşla problem çözme sayfası açılır. Karşı önlemler kural tabanlıdır, kök nedeni ekip yazar.
 - **MCP:** Claude kurum alanını salt okuma araçlarıyla sorgular ("bu vardiya hangi ekipmanın kontrolü eksik?", "en çok duruş yaratan arıza neden sık?").

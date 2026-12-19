@@ -29,7 +29,7 @@ const PIN_BICIMI = /^\d{6,8}$/;
 /** PIN özeti: scrypt (yavaş, tuzlu). Kişi kodu tuzun parçası: aynı PIN iki kişide aynı özeti vermez. */
 export const pinOzeti = (kisi, pin, tuz) => scryptSync(`${kisi}:${pin}`, tuz, 32).toString('hex');
 export const pinUret = () => String(randomInt(0, 1_000_000)).padStart(6, '0');
-/** Bir kişiye PIN tanımlar (sunucu komutu ve vardiya amiri ekranı aynı fonksiyonu kullanır). */
+/** Bir kişiye PIN tanımlar (sunucu komutu ve mühendislik yöneticisi ekranı aynı fonksiyonu kullanır). */
 export function pinTanimla(store, kisi, pin = pinUret(), zaman = Date.now()) {
   if (!PIN_BICIMI.test(pin)) throw new KuralHatasi(__('PIN 6-8 rakam olmalı.'));
   const tuz = randomBytes(16).toString('hex');
@@ -222,7 +222,7 @@ export function createApp({ config, store, ana: anaHam, ariza, analiz, log = () 
     if (kisiGirisi) {
       // Kişi kodu + PIN. Kişi başına da sınır: aynı kişiye farklı cihazlardan tahmin yapılamasın.
       const kod = typeof g.kisi === 'string' ? g.kisi : '';
-      if (hataDolu(`giris-kisi:${kod}`, GIRIS_KISI_HATA, GIRIS_PENCERE)) throw new KuralHatasi(__('Bu kişi için çok fazla deneme. 15 dakika sonra yeniden dene ya da vardiya amirinden PIN’ini yenilemesini iste.'), { durum: 429, kod: 'sinir' });
+      if (hataDolu(`giris-kisi:${kod}`, GIRIS_KISI_HATA, GIRIS_PENCERE)) throw new KuralHatasi(__('Bu kişi için çok fazla deneme. 15 dakika sonra yeniden dene ya da mühendislik yöneticisinden PIN’ini yenilemesini iste.'), { durum: 429, kod: 'sinir' });
       const dogru = pinDogruMu(kod, g.pin);
       const kisi = ana().kisiler.find((k) => k.kod === kod);
       const kayit = kisi ? store.pinOku(kisi.kod) : null;
@@ -230,9 +230,9 @@ export function createApp({ config, store, ana: anaHam, ariza, analiz, log = () 
       // Ağ sınırı (19 Aralık 2026 kararı): depoda telefonlar tek adresten çıkar; 20 yanlış bütün vardiyayı kilitliyordu.
       // Doğru PIN ağ sınırında da girer; yanlış PIN ağ sınırında 429 alır. Tahmini kişi başı sınır (5 / 15 dk) durdurur.
       if (!dogru && agDolu) throw new KuralHatasi(__('Bu ağdan çok fazla yanlış deneme yapıldı. Doğru PIN\'le girebilirsin; yanlışlar 15 dakika sayılır.'), { durum: 429, kod: 'sinir' });
-      if (!dogru) throw new KuralHatasi(kisi && !kayit ? __('Bu kişiye henüz PIN tanımlanmamış; vardiya amirine başvur.') : __('Kişi ya da PIN yanlış.'), { durum: 401, kod: 'sifre' });
+      if (!dogru) throw new KuralHatasi(kisi && !kayit ? __('Bu kişiye henüz PIN tanımlanmamış; mühendislik yöneticisine başvur.') : __('Kişi ya da PIN yanlış.'), { durum: 401, kod: 'sifre' });
       // Ayrılan kişi (Arıza Defteri Tanımlar'da pasif) PIN'i bilse de giremez (ön test 18 Aralık 2026)
-      if (kisi.pasif) throw new KuralHatasi(__('Bu kişi pasife alınmış; giriş yapamaz. Vardiya amirine başvur.'), { durum: 403, kod: 'pasif' });
+      if (kisi.pasif) throw new KuralHatasi(__('Bu kişi pasife alınmış; giriş yapamaz. Mühendislik yöneticisine başvur.'), { durum: 403, kod: 'pasif' });
       const anahtar = randomBytes(32).toString('base64url');
       store.oturumEkle(ozet(anahtar).toString('hex'), simdi() + config.oturumSaat * 3600e3, kisi.kod);
       cerezYaz(res, OTURUM_CEREZI, anahtar, config.oturumSaat * 3600);
@@ -300,7 +300,7 @@ export function createApp({ config, store, ana: anaHam, ariza, analiz, log = () 
     const sefMi = aktor?.rol === 'sef';
     const ortakGiris = config.mod === 'kurum' && !kisiGirisi && kum === 'ana';
     /**
-     * Gövdedeki kişiyi oturumdaki kişiyle bağlar; başkası adına kayıt yalnız vardiya amiri vekaletiyle ve izle.
+     * Gövdedeki kişiyi oturumdaki kişiyle bağlar; başkası adına kayıt yalnız mühendislik yöneticisi vekaletiyle ve izle.
      * sefOzel: ortak girişte (GIRIS=site) şefe özel yazma işi (atama, aşama: onay/ret, tanım, gönderim kişisi). Gövdedeki
      * kişi şefse, o şefin kendi PIN'iyle açtığı 15 dakikalık doğrulama gerekir (19 Aralık 2026 kararı): telefonda şefi
      * seçmek ya da gövdeye şefin kodunu yazmak yetmez. Teknisyenin kendi işi (kendine alma, kapatma) etkilenmez.
@@ -310,13 +310,13 @@ export function createApp({ config, store, ana: anaHam, ariza, analiz, log = () 
       if (sefOzel && ortakGiris) {
         const kim = typeof g.kisi === 'string' ? ana().kisiler.find((k) => k.kod === g.kisi) : null;
         if (kim?.rol === 'sef' && sefDogrulamasi(req) !== kim.kod) {
-          throw new KuralHatasi(__('Bu iş vardiya amirine özel: Özet ekranında vardiya amiri PIN\'ini gir (15 dakika açık kalır), sonra yeniden dene.'), { durum: 403, kod: 'sef_pin' });
+          throw new KuralHatasi(__('Bu iş mühendislik yöneticisine özel: Özet ekranında mühendislik yöneticisi PIN\'ini gir (15 dakika açık kalır), sonra yeniden dene.'), { durum: 403, kod: 'sef_pin' });
         }
         if (kim?.rol === 'sef') store.izEkle(simdi(), kim.kod, null, path, null);
       }
       if (!aktor) return g;
       if (g.kisi == null || g.kisi === aktor.kod) g.kisi = aktor.kod;
-      else if (!sefMi) throw new KuralHatasi(__('Başkası adına kayıt açamazsın; kendi adınla giriş yaptın. (Vekaleten kayıt yalnız vardiya amiri içindir.)'), { durum: 403, kod: 'yetki' });
+      else if (!sefMi) throw new KuralHatasi(__('Başkası adına kayıt açamazsın; kendi adınla giriş yaptın. (Vekaleten kayıt yalnız mühendislik yöneticisi içindir.)'), { durum: 403, kod: 'yetki' });
       store.izEkle(simdi(), aktor.kod, g.kisi === aktor.kod ? null : g.kisi, path, null);
       return g;
     }
@@ -324,7 +324,7 @@ export function createApp({ config, store, ana: anaHam, ariza, analiz, log = () 
     if (path === '/v1/baslangic' && !yazma) return json(res, 200, { ...servis.baslangic(kum), girisVar, girisModu: config.girisModu, oturumKisi: aktor?.kod ?? null, mod: config.mod });
     // Şef: PIN tanımlama/yenileme ve işlem izi (yalnız GIRIS=kisi).
     if (path === '/v1/pin' || path === '/v1/iz') {
-      if (!aktor || !sefMi) return json(res, 403, { hata: __('Bu ekran yalnız vardiya amiri içindir.') });
+      if (!aktor || !sefMi) return json(res, 403, { hata: __('Bu ekran yalnız mühendislik yöneticisi içindir.') });
       if (path === '/v1/iz' && !yazma) return json(res, 200, { iz: store.izListe(200) });
       if (path === '/v1/pin' && !yazma) return json(res, 200, { kisiler: store.pinliKisiler() });
       if (path === '/v1/pin' && yazma) {
@@ -351,7 +351,7 @@ export function createApp({ config, store, ana: anaHam, ariza, analiz, log = () 
     // Ortak girişli kurum (GIRIS=site): şef kişi bazlı bölümleri kendi PIN'iyle açar (kullanıcı kararı 18 Aralık 2026).
     // Telefonda seçilen kimlik (X-Nabiz-Kisi) tek başına yetmez. Doğrulama 15 dk sürer, işlem izine yazılır; { cikis: true } kapatır.
     if (path === '/v1/sef-pin' && yazma) {
-      if (!ortakGiris) return json(res, 404, { hata: __('Bu kurulumda vardiya amiri PIN adımı yok.') });
+      if (!ortakGiris) return json(res, 404, { hata: __('Bu kurulumda mühendislik yöneticisi PIN adımı yok.') });
       const g = await jsonOku(req);
       const sc = cerezler(req)[SEF_CEREZI];
       if (sc) store.oturumSil(ozet(sc).toString('hex'));
@@ -359,7 +359,7 @@ export function createApp({ config, store, ana: anaHam, ariza, analiz, log = () 
       const ipAnahtar = `giris:${ipOzeti(req)}`;
       const kod = typeof g.kisi === 'string' ? g.kisi : '';
       // Kişi başı sınır doğru PIN'i de bekletir; ağ sınırı yalnız yanlışı (19 Aralık 2026 kararı, giriş ile aynı)
-      if (hataDolu(`giris-kisi:${kod}`, GIRIS_KISI_HATA, GIRIS_PENCERE)) throw new KuralHatasi(__('Bu kişi için çok fazla deneme. 15 dakika sonra yeniden dene ya da vardiya amirinden PIN’ini yenilemesini iste.'), { durum: 429, kod: 'sinir' });
+      if (hataDolu(`giris-kisi:${kod}`, GIRIS_KISI_HATA, GIRIS_PENCERE)) throw new KuralHatasi(__('Bu kişi için çok fazla deneme. 15 dakika sonra yeniden dene ya da mühendislik yöneticisinden PIN’ini yenilemesini iste.'), { durum: 429, kod: 'sinir' });
       const agDolu = hataDolu(ipAnahtar, GIRIS_IP_HATA, GIRIS_PENCERE);
       const k = ana().kisiler.find((x) => x.kod === kod);
       const dogru = pinDogruMu(kod, g.pin);
@@ -368,7 +368,7 @@ export function createApp({ config, store, ana: anaHam, ariza, analiz, log = () 
         if (agDolu) throw new KuralHatasi(__('Bu ağdan çok fazla yanlış deneme yapıldı. Doğru PIN\'le girebilirsin; yanlışlar 15 dakika sayılır.'), { durum: 429, kod: 'sinir' });
         throw new KuralHatasi(__('Kişi ya da PIN yanlış.'), { durum: 401, kod: 'sifre' });
       }
-      if (k.pasif || k.rol !== 'sef') throw new KuralHatasi(__('Kişi bazlı bölümleri yalnız vardiya amiri kendi PIN\'iyle açar.'), { durum: 403, kod: 'yetki' });
+      if (k.pasif || k.rol !== 'sef') throw new KuralHatasi(__('Kişi bazlı bölümleri yalnız mühendislik yöneticisi kendi PIN\'iyle açar.'), { durum: 403, kod: 'yetki' });
       const anahtar = randomBytes(32).toString('base64url');
       const bitis = simdi() + SEF_DAKIKA * 60_000;
       store.oturumEkle(ozet(anahtar).toString('hex'), bitis, SEF_ONEK + k.kod);
@@ -382,7 +382,7 @@ export function createApp({ config, store, ana: anaHam, ariza, analiz, log = () 
     if ((path === '/v1/ozet' || path === '/v1/sabah-ozeti') && !yazma) {
       const okuyan = kisiGirisi && kum === 'ana' ? aktor : ana().kisiler.find((k) => k.kod === req.headers['x-nabiz-kisi'] && !k.pasif);
       if (ortakGiris && okuyan?.rol === 'sef' && sefDogrulamasi(req) !== okuyan.kod) {
-        return json(res, 403, { hata: __('Kişi bazlı bölümler için vardiya amiri kendi PIN\'ini girmeli.'), kod: 'sef_pin' });
+        return json(res, 403, { hata: __('Kişi bazlı bölümler için mühendislik yöneticisi kendi PIN\'ini girmeli.'), kod: 'sef_pin' });
       }
       const kisiOlcu = okuyan?.rol === 'sef';
       return json(res, 200, path === '/v1/ozet' ? servis.ozet(kum, q, { kisiOlcu }) : await servis.sabahOzeti(kum, { kisiOlcu }));
@@ -431,7 +431,7 @@ export function createApp({ config, store, ana: anaHam, ariza, analiz, log = () 
         if (ortakGiris && (g.eylem === 'onayla' || g.eylem === 'reddet')) {
           const sef = sefDogrulamasi(req);
           if (!sef || g.kisi !== sef) {
-            throw new KuralHatasi(__('Ortak girişte onayı ve reddi vardiya amiri verir: telefonda vardiya amirini seç ve PIN\'ini gir (15 dakika açık kalır), sonra yeniden dene.'), { durum: 403, kod: 'sef_pin' });
+            throw new KuralHatasi(__('Ortak girişte onayı ve reddi mühendislik yöneticisi verir: telefonda mühendislik yöneticisini seç ve PIN\'ini gir (15 dakika açık kalır), sonra yeniden dene.'), { durum: 403, kod: 'sef_pin' });
           }
         }
         return json(res, 200, servis.etiketAsama(kum, id, g));

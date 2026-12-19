@@ -12,8 +12,8 @@ from datetime import datetime, timedelta
 
 ROLLER = {"operator": 8, "teknisyen": 2, "sef": 1}
 ROL_EKRAN = {"operator": 390, "teknisyen": 390, "sef": 1280}
-ROL_ADI = {"operator": "Operatör", "teknisyen": "Teknisyen", "sef": "Vardiya amiri"}  # unvan 18 Aralık 2026 (#57) değişti
-KISI = {"operator": ["Ali Yılmaz", "Mehmet Kurt", "Fatma Doğan", "Kemal Aksoy"], "teknisyen": ["Serkan Aydın", "Murat Kaya"], "sef": ["Ayşe Koç"]}
+ROL_ADI = {"operator": "Operatör", "teknisyen": "Teknisyen", "sef": "Mühendislik yöneticisi"}  # unvan 18 Aralık 2026 (#57) değişti
+KISI = {"operator": ["Ali Yılmaz", "Mehmet Kurt", "Fatma Doğan", "Kemal Aksoy"], "teknisyen": ["Serkan Aydın", "Murat Kaya"], "sef": ["Elif Yıldırım"]}
 EKIPMAN = ["FL-01", "FL-02", "FL-03", "RT-01", "RT-02", "RT-03", "KV-01", "KV-02", "SR-01", "ST-01"]
 ADRES = {}
 
@@ -32,9 +32,9 @@ def basla(sayfa, adres, rol):
     sayfa.locator("#kisi-listesi button").filter(has_text=ROL_ADI[rol]).first.click()
     sayfa.get_by_role("button", name=random.choice(KISI[rol])).click()
     sayfa.wait_for_selector(".liste .satir")
-    # Ortak girişli kurumda vardiya amirinin kişi bazlı bölümleri kendi PIN'iyle açılır (#58, 18 Aralık 2026); PIN'siz
-    # özet 403 alır ve kırılımsız gelir. Vardiya amiri sahada vardiya başında bir kez PIN girer. PIN'i yük testi kabında
-    # kurum_tohum tanımlar (node server/pin.js K-AKOC $YUK_SEF_PIN).
+    # Ortak girişli kurumda mühendislik yöneticisinin kişi bazlı bölümleri kendi PIN'iyle açılır (#58, 18 Aralık 2026); PIN'siz
+    # özet 403 alır ve kırılımsız gelir. Mühendislik yöneticisi sahada vardiya başında bir kez PIN girer. PIN'i yük testi kabında
+    # kurum_tohum tanımlar (node server/pin.js K-EYILDIRIM $YUK_SEF_PIN).
     pin = os.environ.get("YUK_SEF_PIN")
     if rol == "sef" and sifre and pin:
         git(sayfa, "#/ozet", "main h1")

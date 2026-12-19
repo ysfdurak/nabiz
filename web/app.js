@@ -209,7 +209,7 @@ function etiketsizKutusu(liste, ekipman) {
 }
 /** Liste maddeleri olumlu yazılıdır ("Fren tutuyor"): sorun olarak gösterilirken öyle okunmasın. */
 const sorunMetni = (metin) => __('Uygun değil: "{0}"', [window.__d(metin)]);
-const ROL = { operator: __('Operatör'), teknisyen: __('Teknisyen'), sef: __('Vardiya amiri') };
+const ROL = { operator: __('Operatör'), teknisyen: __('Teknisyen'), sef: __('Mühendislik yöneticisi') };
 const HEDEF = { ariza_bildir: __('Arıza Defteri: arıza bildir'), ariza_kapat: __('Arıza Defteri: arızayı kapat') };
 const GDURUM = { bekliyor: __('Gönderilecek'), gonderildi: __('Gönderildi'), hata: __('Gönderilemedi'), benzetim: __('Benzetim') };
 const ekipmanBul = (kod) => S.ekipmanlar.find((e) => e.kod === kod);
@@ -217,7 +217,7 @@ const ekipmanBul = (kod) => S.ekipmanlar.find((e) => e.kod === kod);
 const pasifAd = (ad, x) => (x.pasif ? `${ad} · ${__('pasif')}` : ad);
 const aktifKisiler = () => S.kisiler.filter((k) => !k.pasif);
 const aktifTurler = (tip) => S.arizaTurleri.filter((t) => t.tip === tip && !t.pasif);
-// GIRIS=kisi: kişi oturumdan gelir; vardiya amiri vekaleten başka birini seçebilir (sunucu iz kaydı tutar).
+// GIRIS=kisi: kişi oturumdan gelir; mühendislik yöneticisi vekaleten başka birini seçebilir (sunucu iz kaydı tutar).
 const oturumKisisi = () => (S?.oturumKisi ? S.kisiler.find((k) => k.kod === S.oturumKisi) || null : null);
 const kisi = () => {
   const o = oturumKisisi();
@@ -470,10 +470,10 @@ function durusSatiri(d) {
   const li = el('li', { class: 'durus' },
     el('div', {}, el('strong', {}, d.turAd), ' ', rozet(d.bitis ? 'gri' : 'turuncu', d.bitis ? saatDk(d.sureDk) : __('Devam ediyor'))),
     el('p', { class: 'soluk' }, `${gunSaat(d.baslangic)} · ${KAYIP_AD[d.kayip] || d.kayip} · ${d.kisiAd}${d.bitirenAd && d.bitiren !== d.kisi ? ` → ${__('bitiren {0}', [d.bitirenAd])}` : ''}${d.aciklama ? ` · ${d.aciklama}` : ''}`));
-  // Arıza duruşunu teknisyen ya da vardiya amiri bitirir; ayar, küçük duruş gibileri ekipmanı yeniden çalıştıran operatör de (kurallar.js)
+  // Arıza duruşunu teknisyen ya da mühendislik yöneticisi bitirir; ayar, küçük duruş gibileri ekipmanı yeniden çalıştıran operatör de (kurallar.js)
   const k = kisi();
   const bitirebilir = !k || d.kayip !== 'ariza' || ['teknisyen', 'sef'].includes(k.rol);
-  if (!d.bitis && !bitirebilir) li.append(el('p', { class: 'soluk' }, __('Arıza duruşunu teknisyen ya da vardiya amiri bitirir.')));
+  if (!d.bitis && !bitirebilir) li.append(el('p', { class: 'soluk' }, __('Arıza duruşunu teknisyen ya da mühendislik yöneticisi bitirir.')));
   if (!d.bitis && bitirebilir) {
     const not = taslak.bagla(`bitir:${d.id}`, el('input', { type: 'text', maxlength: 300, placeholder: __('Ne yapıldı?'), required: true, 'aria-label': __('Yapılan işlem') }));
     li.append(el('form', { class: 'satir-form', onsubmit: async (ev) => {
@@ -860,7 +860,7 @@ async function kontrolSayfasi(kod) {
   // Arıza Defteri'nde yeni eklenen tipin listesi yoksa ya da ekipman pasifse kontrol açılmaz (sunucu da reddeder)
   if (e.pasif || !liste.length) {
     sayfa(geri(`#/e/${kod}`, e.kod), el('h1', {}, __('Vardiya kontrolü')),
-      el('p', { class: 'uyari-kutu', role: 'status' }, e.pasif ? __('Bu ekipman pasife alınmış: yeni kontrol, etiket ya da duruş açılmaz.') : __('Bu ekipman tipi için kontrol listesi tanımlı değil. Vardiya amiri, Özet → Tanımlar\'dan ekler.')),
+      el('p', { class: 'uyari-kutu', role: 'status' }, e.pasif ? __('Bu ekipman pasife alınmış: yeni kontrol, etiket ya da duruş açılmaz.') : __('Bu ekipman tipi için kontrol listesi tanımlı değil. Mühendislik yöneticisi, Özet → Tanımlar\'dan ekler.')),
       kisi()?.rol === 'sef' && !e.pasif ? el('a', { class: 'dugme', href: `#/tanimlar?tip=${encodeURIComponent(e.tip)}` }, __('Tanımlar')) : null);
     return;
   }
@@ -1030,7 +1030,7 @@ function etiketAcSayfasi(kod, q) {
   const cagrilanAlani = el('div', { class: 'alan gizli' }, el('label', { for: 'cagrilan' }, __('Kimi çağırdın? (isteğe bağlı)')), cagrilanSec,
     el('small', { class: 'soluk' }, __('Sorumluyu ve hedef tarihi bakım ekibi belirler; çağırdığın kişi etikette görünür.')));
   const operatorKirmizi = () => kisi()?.rol === 'operator' && renk() === 'kirmizi';
-  const emniyetUyari = el('p', { class: 'durum kirmizi gizli' }, __('Emniyet maddesi: ekipmanı kullanma, vardiya amirine haber ver. Etiket kırmızı açılır, ekipman duruyor sayılır, hedef bugün.'));
+  const emniyetUyari = el('p', { class: 'durum kirmizi gizli' }, __('Emniyet maddesi: ekipmanı kullanma, mühendislik yöneticisine haber ver. Etiket kırmızı açılır, ekipman duruyor sayılır, hedef bugün.'));
   const gonder = el('button', { type: 'submit', class: 'dugme birincil genis' }, __('Etiketi aç'));
   let fotoBlob = null;
   let fotoIsi = null; // küçültme sürerken gönderilirse fotoğraf beklenir
@@ -1107,7 +1107,7 @@ function etiketAcSayfasi(kod, q) {
     sayfa(
       el('h1', {}, __('Bağlantı yok: etiket telefonda saklandı')),
       el('p', { class: 'durum sari' }, __('Bağlantı gelince kendiliğinden gönderilecek; açılış saati şimdiki an olarak yazılır. Bu sayfayı kapatabilirsin.')),
-      govde.durus ? el('p', { class: 'durum kirmizi' }, __('Ekipmanı kullanma ve vardiya amirine haber ver: etiket henüz bakım ekibine ulaşmadı.'))
+      govde.durus ? el('p', { class: 'durum kirmizi' }, __('Ekipmanı kullanma ve mühendislik yöneticisine haber ver: etiket henüz bakım ekibine ulaşmadı.'))
         : govde.renk === 'kirmizi' ? el('p', { class: 'uyari-kutu' }, __('Etiket henüz bakım ekibine ulaşmadı; acilse ayrıca haber ver.')) : null,
       fotoVar ? el('p', { class: 'uyari-kutu' }, __('Fotoğraf saklanamadı: etiket fotoğrafsız gönderilecek.')) : null,
       el('a', { class: 'dugme', href: `#/e/${kod}` }, __('Ekipmana dön')));
@@ -1210,19 +1210,19 @@ function gonderimKisiFormu(g, yenile) {
         yenile();
       } catch (err) { bildir(err.message, 'hata'); }
     } }, sec, el('button', { type: 'submit', class: 'dugme' }, __('Yeniden gönder')))
-      : el('p', { class: 'soluk' }, __('Kişiyi vardiya amiri değiştirir.')));
+      : el('p', { class: 'soluk' }, __('Kişiyi mühendislik yöneticisi değiştirir.')));
 }
 
 async function etiketSayfasi(id) {
   const t = await api(`/v1/etiket/${encodeURIComponent(id)}`);
   const k = kisi();
-  // Ortak girişte (GIRIS=site) kimlik doğrulanmaz: onayı ve reddi yalnız PIN'li vardiya amiri verir; şef dışında herkesin
+  // Ortak girişte (GIRIS=site) kimlik doğrulanmaz: onayı ve reddi yalnız PIN'li mühendislik yöneticisi verir; şef dışında herkesin
   // kapatması onaya düşer (ek karar 19 Aralık 2026). PIN istenince kutu işlemin yanında açılır.
   const ortak = ortakGiris();
   const pinYeri = el('div');
   const pinIste = (err) => { if (ortak && err.kod === 'sef_pin') { pinYeri.replaceChildren(sefPinFormu()); pinYeri.querySelector('input')?.focus(); } };
   const onayaDuser = (kk) => kk.rol !== 'sef' && (ortak || kk.kod !== t.kisi);
-  // Sunucudaki kuralla aynı (kurallar.js yetkiliMi): atanmışsa yalnız sorumlu ya da vardiya amiri kapatır
+  // Sunucudaki kuralla aynı (kurallar.js yetkiliMi): atanmışsa yalnız sorumlu ya da mühendislik yöneticisi kapatır
   const kapatabilir = t.durum === 'acik' && k && (k.rol === 'sef' || (t.sorumlu ? k.kod === t.sorumlu
     : t.renk === 'beyaz' ? k.rol === 'teknisyen' || (k.rol === 'operator' && k.kod === t.kisi) : k.rol === 'teknisyen'));
   const not = taslak.bagla(`kapat:${id}`, el('textarea', { rows: 2, maxlength: 300, required: true, 'aria-label': __('Yapılan işlem'), placeholder: __('Ne yaptın? Ör. hortum değiştirildi, test edildi') }));
@@ -1240,12 +1240,12 @@ async function etiketSayfasi(id) {
     } catch (err) { bildir(err.message, 'hata'); pinIste(err); }
   } },
   el('h2', {}, __('Etiketi kapat')),
-  kapatabilir ? [not, onayaDuser(k) ? el('small', { class: 'soluk' }, ortak ? __('Ortak girişte vardiya amiri PIN\'iyle onaylayınca kapanır.') : __('Etiketi açan kişi ({0}) onaylayınca kapanır.', [t.kisiAd])) : null,
+  kapatabilir ? [not, onayaDuser(k) ? el('small', { class: 'soluk' }, ortak ? __('Ortak girişte mühendislik yöneticisi PIN\'iyle onaylayınca kapanır.') : __('Etiketi açan kişi ({0}) onaylayınca kapanır.', [t.kisiAd])) : null,
     el('button', { type: 'submit', class: 'dugme birincil' }, onayaDuser(k) ? __('Çözüldü, onaya gönder') : __('Kapat'))]
-    : el('p', { class: 'soluk' }, !k ? __('Kapatmak için kişi seç.') : t.sorumlu ? __('Bu etiketi sorumlusu ({0}) ya da vardiya amiri kapatır.', [t.sorumluAd || t.sorumlu])
-      : t.renk === 'kirmizi' ? __('Kırmızı etiketi teknisyen ya da vardiya amiri kapatır. Kişi seçimini değiştirerek deneyebilirsin.') : __('Beyaz etiketi açan kişi, bir teknisyen ya da vardiya amiri kapatır.'))) : null;
+    : el('p', { class: 'soluk' }, !k ? __('Kapatmak için kişi seç.') : t.sorumlu ? __('Bu etiketi sorumlusu ({0}) ya da mühendislik yöneticisi kapatır.', [t.sorumluAd || t.sorumlu])
+      : t.renk === 'kirmizi' ? __('Kırmızı etiketi teknisyen ya da mühendislik yöneticisi kapatır. Kişi seçimini değiştirerek deneyebilirsin.') : __('Beyaz etiketi açan kişi, bir teknisyen ya da mühendislik yöneticisi kapatır.'))) : null;
 
-  // İş durumu: müdahaleyi sorumlu ya da vardiya amiri yönetir; sorumlusuz etiketi uygun kişi üstlenir; onayı açan ya da vardiya amiri verir
+  // İş durumu: müdahaleyi sorumlu ya da mühendislik yöneticisi yönetir; sorumlusuz etiketi uygun kişi üstlenir; onayı açan ya da mühendislik yöneticisi verir
   const asamaYap = async (govde) => {
     const kk = kisiZorunlu();
     if (!kk) return;
@@ -1264,7 +1264,7 @@ async function etiketSayfasi(id) {
   const isDurumu = t.durum === 'acik' ? el('section', { class: 'grup is-durumu' }, el('h2', {}, __('İş durumu')),
     ['acik', 'atandi'].includes(t.asama) ? ((yonetir || ustlenebilir)
       ? el('button', { type: 'button', class: 'dugme birincil', onclick: () => asamaYap({ eylem: 'basla' }) }, ustlenebilir ? __('Üstlen ve müdahaleye başla') : __('Müdahaleye başla'))
-      : el('p', { class: 'soluk' }, __('Müdahaleye sorumlu ya da vardiya amiri başlar.'))) : null,
+      : el('p', { class: 'soluk' }, __('Müdahaleye sorumlu ya da mühendislik yöneticisi başlar.'))) : null,
     t.asama === 'mudahale' ? (yonetir
       ? el('form', { class: 'form satir-form', onsubmit: (ev) => { ev.preventDefault(); if (!bekletNeden.value) return bildir(__('Bekleme nedeni seçilmeli.'), 'hata'); asamaYap({ eylem: 'beklet', neden: bekletNeden.value, not: bekletNot.value || null }); } },
         el('p', { class: 'soluk' }, __('İş sürüyor. Bir şey beklenecekse nedenini seçip beklet; beklenen süre iş süresine sayılmaz.')), bekletNeden, bekletNot, el('button', { type: 'submit', class: 'dugme' }, __('Beklet')))
@@ -1272,11 +1272,11 @@ async function etiketSayfasi(id) {
     t.asama === 'beklemede' ? [el('p', {}, __('Bekliyor: {0}', [NEDEN_AD[(t.asamaIzi.at(-1) || {}).neden] || '–']), (t.asamaIzi.at(-1) || {}).not ? ` · ${t.asamaIzi.at(-1).not}` : ''),
       yonetir ? el('button', { type: 'button', class: 'dugme', onclick: () => asamaYap({ eylem: 'devam' }) }, __('Devam et')) : null] : null)
     : t.asama === 'onay' ? el('section', { class: 'grup is-durumu' }, el('h2', {}, __('Sorun giderildi mi?')),
-      el('p', { class: 'soluk' }, ortak ? __('{0} çözdü: "{1}". Ortak girişte sorunun gittiğini vardiya amiri PIN\'iyle onaylar; gitmediyse reddeder, etiket yeniden açılır.', [t.kapatanAd, t.kapatmaNotu || ''])
+      el('p', { class: 'soluk' }, ortak ? __('{0} çözdü: "{1}". Ortak girişte sorunun gittiğini mühendislik yöneticisi PIN\'iyle onaylar; gitmediyse reddeder, etiket yeniden açılır.', [t.kapatanAd, t.kapatmaNotu || ''])
         : __('{0} çözdü: "{1}". Etiketi açan kişi sorunun gittiğini onaylar; gitmediyse reddeder, etiket yeniden açılır.', [t.kapatanAd, t.kapatmaNotu || ''])),
       onaylar ? [el('button', { type: 'button', class: 'dugme birincil', onclick: () => asamaYap({ eylem: 'onayla' }) }, __('Onayla, sorun gitti')),
         el('form', { class: 'form', onsubmit: (ev) => { ev.preventDefault(); asamaYap({ eylem: 'reddet', neden: retNeden.value }); } }, retNeden, el('button', { type: 'submit', class: 'dugme' }, __('Çözümü reddet')))]
-        : el('p', { class: 'soluk' }, ortak ? __('Ortak girişte onayı vardiya amiri verir: telefonda vardiya amirini seç ve PIN\'ini gir.') : __('Onayı etiketi açan kişi ({0}) ya da vardiya amiri verir.', [t.kisiAd])), t.asama === 'onay' ? pinYeri : null) : null;
+        : el('p', { class: 'soluk' }, ortak ? __('Ortak girişte onayı mühendislik yöneticisi verir: telefonda mühendislik yöneticisini seç ve PIN\'ini gir.') : __('Onayı etiketi açan kişi ({0}) ya da mühendislik yöneticisi verir.', [t.kisiAd])), t.asama === 'onay' ? pinYeri : null) : null;
   const sr = t.sureler || {};
   const sureler = el('dl', { class: 'bilgiler' },
     el('dt', {}, __('Bekleme')), el('dd', {}, saatDk(sr.beklemeDk), el('small', { class: 'soluk' }, ' ' + __('(açılıştan müdahaleye)'))),
@@ -1306,7 +1306,7 @@ async function etiketSayfasi(id) {
   atayabilir ? [el('div', { class: 'satir-alanlar' }, ataSorumlu, ataHedef),
     el('small', { class: 'soluk' }, __('Hedef tarih isteğe bağlı: değiştirmezsen ya da boşaltırsan kuralın verdiği tarih ({0}) kalır. Değişiklik ertelenme olarak kayda geçer.', [hedefGun(t.hedef) || '–'])),
     el('button', { type: 'submit', class: 'dugme' }, __('Kaydet'))]
-    : el('p', { class: 'soluk' }, t.sorumlu ? __('Sorumluyu ve hedef tarihi sorumlusu ({0}) ya da vardiya amiri değiştirir.', [t.sorumluAd || t.sorumlu]) : __('Sorumluyu ve hedef tarihi teknisyen ya da vardiya amiri değiştirir.'))) : null;
+    : el('p', { class: 'soluk' }, t.sorumlu ? __('Sorumluyu ve hedef tarihi sorumlusu ({0}) ya da mühendislik yöneticisi değiştirir.', [t.sorumluAd || t.sorumlu]) : __('Sorumluyu ve hedef tarihi teknisyen ya da mühendislik yöneticisi değiştirir.'))) : null;
 
   sayfa(
     geri(`#/e/${t.ekipman}`, t.ekipman),
@@ -1411,8 +1411,8 @@ function sefPinFormu() {
       yonlendir();
     } catch (err) { bildir(err.message, 'hata'); }
   } }, el('h2', {}, __('Kişi bazlı bölümler')),
-  el('p', { class: 'ipucu' }, __('Ortak girişte telefondaki kişi seçimi yetmez: kişi bazlı bölümler (hızlı kontrol yapan kişiler, sorumlu başına iş, "Gecikme kimde") ve vardiya amirine özel işler (sorumlu atama, onay/ret, tanımlar) için kendi PIN\'ini gir. 15 dakika açık kalır; kişi değişince kapanır.')),
-  el('div', { class: 'alan' }, el('label', { for: 'sef-pin' }, __('Vardiya amiri PIN\'i')), pin),
+  el('p', { class: 'ipucu' }, __('Ortak girişte telefondaki kişi seçimi yetmez: kişi bazlı bölümler (hızlı kontrol yapan kişiler, sorumlu başına iş, "Gecikme kimde") ve mühendislik yöneticisine özel işler (sorumlu atama, onay/ret, tanımlar) için kendi PIN\'ini gir. 15 dakika açık kalır; kişi değişince kapanır.')),
+  el('div', { class: 'alan' }, el('label', { for: 'sef-pin' }, __('Mühendislik yöneticisi PIN\'i')), pin),
   el('button', { type: 'submit', class: 'dugme' }, __('Aç')));
 }
 
@@ -1441,14 +1441,14 @@ async function ozetSayfasi(q) {
     etiketsizKutusu(o.etiketsiz),
     el('section', { class: 'grup' }, el('h2', {}, __('Geciken etiketler')), o.gecikenler.length ? etiketListesi(o.gecikenler) : el('p', { class: 'soluk' }, __('Geciken etiket yok.'))),
     o.ertelenenler.length ? el('section', { class: 'grup' }, el('h2', {}, __('Hedefi ertelenen etiketler')), etiketListesi(o.ertelenenler)) : null,
-    el('details', { class: 'grup bildirim-ac' }, el('summary', {}, __('Vardiya amirinin sabah bildirimi: {0}', [so.gonderilecek ? so.baslik : __('bugün gönderilmez')])),
-      el('p', { class: 'ipucu' }, S.demo ? __('Kurulumda her sabah vardiya amirinin telefonuna bildirim olarak gider. Demoda yalnız burada görünür.') : __('Her sabah vardiya amirinin telefonuna bildirim olarak gider (BILDIRIM_URL tanımlıysa).')),
+    el('details', { class: 'grup bildirim-ac' }, el('summary', {}, __('Mühendislik yöneticisinin sabah bildirimi: {0}', [so.gonderilecek ? so.baslik : __('bugün gönderilmez')])),
+      el('p', { class: 'ipucu' }, S.demo ? __('Kurulumda her sabah mühendislik yöneticisinin telefonuna bildirim olarak gider. Demoda yalnız burada görünür.') : __('Her sabah mühendislik yöneticisinin telefonuna bildirim olarak gider (BILDIRIM_URL tanımlıysa).')),
       el('div', { class: 'bildirim-onizleme' }, el('strong', {}, so.baslik), el('pre', {}, so.gonderilecek ? so.metin : __('{0} Bugün bildirim gönderilmez.', [so.metin])))),
     el('section', { class: 'grup' }, el('h2', {}, __('Bugün eksik kontroller')),
       o.bugunUyum.eksik.length ? el('ul', { class: 'liste sade' }, ...o.bugunUyum.eksik.map((x) => el('li', {}, el('a', { href: `#/e/${x.kod}` }, x.kod), ` · ${x.vardiyalar.map((v) => __('{0}. vardiya', [v])).join(', ')}`))) : el('p', { class: 'soluk' }, __('Eksik kontrol yok.'))),
     el('section', { class: 'grup' }, el('h2', {}, __('En sık sorunlu maddeler')),
       o.sikMaddeler.length ? el('ul', { class: 'liste sade' }, ...o.sikMaddeler.map((m) => el('li', {}, el('strong', {}, `${m.adet}×`), ` ${m.ekipman} · ${sorunMetni(m.metin)}`))) : el('p', { class: 'soluk' }, __('Sorunlu madde yok.'))),
-    pinGerekli ? sefPinFormu() : !o.sorumluYuku ? el('p', { class: 'ipucu' }, __('Kişi bazlı bölümler (hızlı kontrol yapan kişiler, sorumlu başına iş) yalnız vardiya amirinin özetinde görünür.')) : el('section', { class: 'grup' }, el('h2', {}, __('Sorumlu başına açık iş')),
+    pinGerekli ? sefPinFormu() : !o.sorumluYuku ? el('p', { class: 'ipucu' }, __('Kişi bazlı bölümler (hızlı kontrol yapan kişiler, sorumlu başına iş) yalnız mühendislik yöneticisinin özetinde görünür.')) : el('section', { class: 'grup' }, el('h2', {}, __('Sorumlu başına açık iş')),
       o.sorumluYuku.length ? el('div', { class: 'tablo-kap' }, el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, __('Sorumlu')), el('th', { class: 'sag' }, __('Açık')), el('th', { class: 'sag' }, __('Geciken')))),
         el('tbody', {}, ...o.sorumluYuku.map((x) => el('tr', {}, el('td', {}, el('a', { href: `#/etiketler?durum=acik&ek=&sorumlu=${x.kod}` }, x.ad)), el('td', { class: 'sag' }, String(x.acik)),
           el('td', { class: 'sag' }, x.geciken ? rozet('kirmizi', String(x.geciken)) : '0'))))))
@@ -1510,7 +1510,7 @@ let girisModuIpucu = null;
 function kisiGirisSayfasi() {
   const kod = el('input', { id: 'kisi-kod', autocomplete: 'username', required: true, placeholder: __('ör. K-O01'), autocapitalize: 'characters', value: depo.oku('nabiz_kisi') || '' });
   const pin = el('input', { type: 'password', id: 'pin', inputmode: 'numeric', pattern: '\\d{6,8}', autocomplete: 'current-password', required: true });
-  sayfa(el('h1', {}, __('Kurum girişi')), el('p', { class: 'ipucu' }, __('Kişi kodunu ve sana verilen PIN\'i gir. Kayıtların senin adınla tutulur. PIN\'in yoksa ya da unuttuysan vardiya amirine başvur.')),
+  sayfa(el('h1', {}, __('Kurum girişi')), el('p', { class: 'ipucu' }, __('Kişi kodunu ve sana verilen PIN\'i gir. Kayıtların senin adınla tutulur. PIN\'in yoksa ya da unuttuysan mühendislik yöneticisine başvur.')),
     el('form', { class: 'form', onsubmit: async (ev) => {
       ev.preventDefault();
       try {
@@ -1598,7 +1598,7 @@ async function tanimlarSayfasi(q) {
     el('h1', {}, __('Tanımlar')),
     el('section', { class: 'grup' }, el('h2', {}, __('Vardiya kontrol listeleri')),
       el('p', { class: 'ipucu' }, sef ? __('Her ekipman tipinin vardiya başı kontrol maddeleri. Az madde: kontrol 1-2 dakikada bitmeli. Emniyet maddesi kırmızıdır; sorun varsa ekipman kullanılmaz.')
-        : __('Listeyi vardiya amiri değiştirir. Kişi seçimini vardiya amiri yaparak düzenleyebilirsin.')),
+        : __('Listeyi mühendislik yöneticisi değiştirir. Kişi seçimini mühendislik yöneticisi yaparak düzenleyebilirsin.')),
       el('span', { class: 'filtreler' }, ...tipler.map((t) => el('a', { class: 'filtre' + (t === tip ? ' secili' : ''), 'aria-current': t === tip ? 'true' : null, href: `#/tanimlar?tip=${t}` }, __d(v.tipler[t].ad)))),
       v.ozel.includes(tip) ? el('p', { class: 'soluk' }, __('Bu liste bu alanda değiştirildi.')) : el('p', { class: 'soluk' }, __('Hazır liste kullanılıyor.')),
       satirlarYeri, pasifYeri,

@@ -139,7 +139,7 @@ dene('emniyet sorunu: etiketi açılmadan çıkılırsa ekipman duruyor sayılı
   assert.equal((await satir('ST-02')).duruyor, null);
 });
 
-dene('emniyet sorununu etiketsiz yalnız teknisyen ya da vardiya amirinin kontrolü kaldırır; emniyet olmayan sorunu sonraki "Tamam" kaldırır', {}, async ({ kontrol, satir }) => {
+dene('emniyet sorununu etiketsiz yalnız teknisyen ya da mühendislik yöneticisinin kontrolü kaldırır; emniyet olmayan sorunu sonraki "Tamam" kaldırır', {}, async ({ kontrol, satir }) => {
   await kontrol('ST-02', 'K-O01', ['bariyer', 'film']);
   assert.equal((await satir('ST-02')).etiketsiz.length, 2);
   await kontrol('ST-02', 'K-O02');
@@ -198,11 +198,11 @@ dene('ertelenen hedefin izi kalır: ilk hedef, erteleyen kişi, Özet\'te ertele
   saat.an += 5 * 86400e3;
   assert.equal((await iste('/v1/ozet')).govde.acik.geciken, 1);
   const yeni = gunEkle(istanbulGunu(saat.an), 4);
-  const a = (await iste(`/v1/etiket/${e.id}/ata`, { kisi: 'K-AKOC', hedefTarih: yeni })).govde;
-  assert.deepEqual([a.erteleme, a.ilkHedef, a.hedefIzi.map((x) => [x.kisiAd, x.eski, x.yeni])], [1, e.hedef, [['Ayşe Koç', e.hedef, yeni]]]);
+  const a = (await iste(`/v1/etiket/${e.id}/ata`, { kisi: 'K-EYILDIRIM', hedefTarih: yeni })).govde;
+  assert.deepEqual([a.erteleme, a.ilkHedef, a.hedefIzi.map((x) => [x.kisiAd, x.eski, x.yeni])], [1, e.hedef, [['Elif Yıldırım', e.hedef, yeni]]]);
   const o = (await iste('/v1/ozet')).govde;
   assert.deepEqual([o.acik.geciken, o.acik.ertelenen, o.ertelenenler[0].id], [0, 1, e.id]);
-  await iste(`/v1/etiket/${e.id}/ata`, { kisi: 'K-AKOC', sorumlu: 'K-MKAYA' });
+  await iste(`/v1/etiket/${e.id}/ata`, { kisi: 'K-EYILDIRIM', sorumlu: 'K-MKAYA' });
   assert.equal((await iste(`/v1/etiket/${e.id}`)).govde.erteleme, 1, 'yalnız sorumlu değişince iz eklenmez');
 });
 

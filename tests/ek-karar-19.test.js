@@ -47,7 +47,7 @@ async function kur(ek = {}) {
 
 async function siteKur() {
   const k = await kur({ MOD: 'kurum', GIRIS: 'site', SITE_SIFRESI: SIFRE });
-  pinTanimla(k.store, 'K-AKOC', '246801');
+  pinTanimla(k.store, 'K-EYILDIRIM', '246801');
   const a = k.tarayici();
   assert.equal((await a('/v1/giris', { json: { sifre: SIFRE } })).durum, 200);
   const etiket = async (ekipman) => {
@@ -71,19 +71,19 @@ test('ortak girişte açan kişiyi seçmek onay ve ret için yetmez: şef PIN\'i
     const onay = await s.a(`/v1/etiket/${id}/asama`, { json: { kisi: 'K-O01', eylem: 'onayla' } });
     assert.equal(onay.durum, 403, 'eskiden 200: telefonda açan kişi seçilince onay geçiyordu');
     assert.equal(onay.govde.kod, 'sef_pin');
-    assert.match(onay.govde.hata, /vardiya amiri/);
+    assert.match(onay.govde.hata, /mühendislik yöneticisi/);
     const ret = await s.a(`/v1/etiket/${id}/asama`, { json: { kisi: 'K-O01', eylem: 'reddet', neden: 'hâlâ damlıyor' } });
     assert.equal(ret.durum, 403);
     assert.equal(ret.govde.kod, 'sef_pin');
     assert.equal((await s.a(`/v1/etiket/${id}`)).govde.asama, 'onay', 'etiket onayda bekliyor');
     // Şef PIN'ini girdikten sonra bile seçili kişi şef olmalı: doğrulama açıkken operatör adına onay da yok
-    assert.equal((await s.a('/v1/sef-pin', { json: { kisi: 'K-AKOC', pin: '246801' } })).durum, 200);
+    assert.equal((await s.a('/v1/sef-pin', { json: { kisi: 'K-EYILDIRIM', pin: '246801' } })).durum, 200);
     assert.equal((await s.a(`/v1/etiket/${id}/asama`, { json: { kisi: 'K-O01', eylem: 'onayla' } })).govde.kod, 'sef_pin');
-    const sef = await s.a(`/v1/etiket/${id}/asama`, { json: { kisi: 'K-AKOC', eylem: 'reddet', neden: 'hâlâ damlıyor' } });
+    const sef = await s.a(`/v1/etiket/${id}/asama`, { json: { kisi: 'K-EYILDIRIM', eylem: 'reddet', neden: 'hâlâ damlıyor' } });
     assert.equal(sef.durum, 200, JSON.stringify(sef.govde));
     assert.equal(sef.govde.asama, 'mudahale', 'ret etiketi müdahaleye geri açar');
     // İz: ret şefin adıyla
-    assert.ok(s.store.izListe(50).some((x) => x.kaydeden === 'K-AKOC' && String(x.islem).includes('/asama')), JSON.stringify(s.store.izListe(5)));
+    assert.ok(s.store.izListe(50).some((x) => x.kaydeden === 'K-EYILDIRIM' && String(x.islem).includes('/asama')), JSON.stringify(s.store.izListe(5)));
   } finally { await s.kapat(); }
 });
 
@@ -98,20 +98,20 @@ test('ortak girişte aşma yolu: açan kişi seçilip kapatınca etiket onaysız
     assert.equal(kendi.govde.asama, 'onay', 'eskiden kapali');
     // Şef seçili ama PIN girilmemiş: kapatma 403 (eskiden 200 ve doğrudan kapali)
     const id = await s.etiket('FL-03');
-    const sefPinsiz = await s.a(`/v1/etiket/${id}/kapat`, { json: { kisi: 'K-AKOC', not: 'kontrol ettim' } });
+    const sefPinsiz = await s.a(`/v1/etiket/${id}/kapat`, { json: { kisi: 'K-EYILDIRIM', not: 'kontrol ettim' } });
     assert.equal(sefPinsiz.durum, 403);
     assert.equal(sefPinsiz.govde.kod, 'sef_pin');
     assert.equal((await s.a(`/v1/etiket/${id}`)).govde.durum, 'acik');
     // PIN'li şef kapatır (onaysız) ve onaydaki beyaz etiketi onaylar
-    assert.equal((await s.a('/v1/sef-pin', { json: { kisi: 'K-AKOC', pin: '246801' } })).durum, 200);
-    assert.equal((await s.a(`/v1/etiket/${id}/kapat`, { json: { kisi: 'K-AKOC', not: 'kontrol ettim' } })).govde.asama, 'kapali');
-    assert.equal((await s.a(`/v1/etiket/${b.govde.id}/asama`, { json: { kisi: 'K-AKOC', eylem: 'onayla' } })).govde.asama, 'kapali');
+    assert.equal((await s.a('/v1/sef-pin', { json: { kisi: 'K-EYILDIRIM', pin: '246801' } })).durum, 200);
+    assert.equal((await s.a(`/v1/etiket/${id}/kapat`, { json: { kisi: 'K-EYILDIRIM', not: 'kontrol ettim' } })).govde.asama, 'kapali');
+    assert.equal((await s.a(`/v1/etiket/${b.govde.id}/asama`, { json: { kisi: 'K-EYILDIRIM', eylem: 'onayla' } })).govde.asama, 'kapali');
     // Doğrulama başka telefonda geçmez (çerez bu tarayıcıda)
     const id2 = await s.etiket('FL-04');
     await s.onayaGonder(id2);
     const baska = s.tarayici();
     assert.equal((await baska('/v1/giris', { json: { sifre: SIFRE } })).durum, 200);
-    assert.equal((await baska(`/v1/etiket/${id2}/asama`, { json: { kisi: 'K-AKOC', eylem: 'onayla' } })).govde.kod, 'sef_pin');
+    assert.equal((await baska(`/v1/etiket/${id2}/asama`, { json: { kisi: 'K-EYILDIRIM', eylem: 'onayla' } })).govde.kod, 'sef_pin');
   } finally { await s.kapat(); }
 });
 
