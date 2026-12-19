@@ -1,0 +1,74 @@
+{
+ "operator/durus": {
+  "dokunus": 1,
+  "alan": 3,
+  "ekran": 2,
+  "sure_ms": 230,
+  "olculemedi": false,
+  "adres_kisayolu": false
+ },
+ "operator/ekipman_karti": {
+  "dokunus": 0,
+  "alan": 0,
+  "ekran": 1,
+  "sure_ms": 44,
+  "olculemedi": false,
+  "adres_kisayolu": true
+ },
+ "operator/etiket_ac": {
+  "dokunus": 1,
+  "alan": 1,
+  "ekran": 2,
+  "sure_ms": 113,
+  "olculemedi": false,
+  "adres_kisayolu": false
+ },
+ "operator/vardiya_kontrolu": {
+  "dokunus": 6,
+  "alan": 0,
+  "ekran": 1,
+  "sure_ms": 370,
+  "olculemedi": false,
+  "adres_kisayolu": false
+ },
+ "sef/etiketler": {
+  "dokunus": 0,
+  "alan": 0,
+  "ekran": 1,
+  "sure_ms": 46,
+  "olculemedi": false,
+  "adres_kisayolu": true
+ },
+ "sef/kayip": {
+  "dokunus": 0,
+  "alan": 0,
+  "ekran": 1,
+  "sure_ms": 60,
+  "olculemedi": false,
+  "adres_kisayolu": true
+ },
+ "sef/ozet": {
+  "dokunus": 0,
+  "alan": 0,
+  "ekran": 1,
+  "sure_ms": 24,
+  "olculemedi": false,
+  "adres_kisayolu": true
+ },
+ "teknisyen/ekipman_karti": {
+  "dokunus": 0,
+  "alan": 0,
+  "ekran": 1,
+  "sure_ms": 42,
+  "olculemedi": false,
+  "adres_kisayolu": true
+ },
+ "teknisyen/etiketler": {
+  "dokunus": 0,
+  "alan": 0,
+  "ekran": 1,
+  "sure_ms": 40,
+  "olculemedi": false,
+  "adres_kisayolu": true
+ }
+}

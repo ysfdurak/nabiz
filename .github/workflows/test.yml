@@ -62,7 +62,7 @@ jobs:
       # adımlar her gece 30 sn bekleyip düşüyordu (19 Aralık 2026: kırmızı etiketin zorunlu sorusu, "Mühendislik yöneticisi" unvanı).
       - name: Yük senaryosu duman testi (her rolün her adımı, demo ve kurum girişi)
         run: |
-          python3 tests/yuk/senaryo_duman.py --adres http://localhost:8082/ --senaryo tests/yuk/senaryo.py
+          python3 tests/yuk/senaryo_duman.py --adres http://localhost:8082/ --senaryo tests/yuk/senaryo.py --yalin /tmp/yalin.json --yalin-taban tests/yuk/yalin.json   # yalın ölçüm (20 Aralık 2026)
           DATA_DIR=./tmp/kurum-duman PORT=8084 APP_URL=http://localhost:8084/ MOD=kurum GIRIS=site SITE_SIFRESI=duman-testi-site-sifresi \
             ARIZA_DEFTERI_URL=http://localhost:8091 ANALIZ_URL=http://localhost:8093 DAKIKALIK_ISTEK=1000 IP_GUNLUK_ALAN=1000 npm start > kurum.log 2>&1 &
           for i in $(seq 1 60); do curl -fs http://localhost:8084/healthz && break; sleep 1; done
