@@ -10,6 +10,8 @@ COPY server ./server
 COPY src ./src
 COPY web ./web
 COPY tools/yedek.mjs ./tools/yedek.mjs
+# Gece yük testinin kurum tohumu kabın içinde çalışır (ysfdurak.com projeler.json → nabiz-kurum)
+COPY tools/yuk-kurum-tohum.mjs ./tools/yuk-kurum-tohum.mjs
 COPY veri ./veri
 RUN mkdir -p /data && chown node:node /data
 USER node
