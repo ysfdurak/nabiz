@@ -29,6 +29,9 @@ h2 { font-size: 1rem; margin: 0 0 8px; }
 .ust { position: sticky; top: 0; z-index: 5; display: flex; justify-content: space-between; align-items: center; gap: 10px;
   padding: 10px 14px; padding-top: max(10px, env(safe-area-inset-top)); background: var(--mavi); color: #fff; }
 @media (prefers-color-scheme: dark) { .ust { background: #16283f; } }
+/* Ortak geri bildirim düğmesinin yeri (geri-bildirim.js, olcum.js): düğme beklemeden simge olarak buraya girer, çubuk kaymaz
+   (ysfdurak.com/sablonlar/geri-bildirim, 20 Aralık 2026) */
+[data-geri-bildirim-yer] { display: inline-flex; width: 40px; height: 40px; flex: none; }
 .marka { display: flex; align-items: center; gap: 8px; color: #fff; text-decoration: none; font-weight: 700; font-size: 1.15rem; }
 .kisi-dugme { background: rgba(255, 255, 255, 0.15); color: #fff; border: 1px solid rgba(255, 255, 255, 0.35); border-radius: 999px; padding: 8px 14px; font: inherit; font-size: 0.88rem; min-height: 40px; max-width: 45vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sekmeler { display: flex; background: var(--kart); border-bottom: 1px solid var(--cizgi); position: sticky; top: 58px; z-index: 4; }
