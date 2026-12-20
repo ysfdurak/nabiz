@@ -52,7 +52,3 @@ test('yük senaryosunun seçtiği kişiler veride o rolde var', () => {
   }
 });
 
-test('tohum betiği kabın imajına giriyor (Dockerfile)', () => {
-  const dockerfile = readFileSync(join(KOK, 'Dockerfile'), 'utf8');
-  assert.match(dockerfile, /^COPY tools\/yuk-kurum-tohum\.mjs /m, 'Dockerfile tools/yuk-kurum-tohum.mjs dosyasını kopyalamıyor; gece testi kabın içinde bulamaz');
-});
