@@ -1,4 +1,6 @@
 {
+ "kayma": {"bekle": ".liste .satir", "lcp": 3500, "gerekce": "Demo açılışının en büyük öğesi kişi penceresindeki ipucu: app.js (~140 KB) ve /v1/baslangic yanıtından sonra çizilir; yerelde sıkıştırma yok (canlıda Caddy gzip). İngilizce katalog artık yalnız İngilizcede iner (web/i18n-yukle.js), Türkçe LCP 2540→~2460 ms; İngilizce ~2,6–3,3 sn. Kalan zincir (betiği bölmek ya da pencereyi HTML'e almak) ayrı iş; gece bütçesi 4000 ms."},
+ "yok": {"iki_sekme": "Kayıtlar sunucuda, her kayıt tek istek (sunucu istemciId ile tekrarı ayıklar). Tarayıcıdaki bağlantısız kontrol kuyruğu her eklemede depodan taze okunur (web/app.js kuyruk.ekle → oku, aynı eşzamanlı adımda); seçili kişi tek değer. İki sekmenin birbirini silebileceği ilerleme yok."},
  "diller": {
   "tr": "?lang=tr",
   "en": "?lang=en"
