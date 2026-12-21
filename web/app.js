@@ -365,8 +365,10 @@ async function ekipmanSayfasi() {
   const bolgeler = [...new Set(v.ekipmanlar.map((e) => e.bolge))];
   const yapilan = v.ekipmanlar.filter((e) => e.calisiyor && e.kontrol).length;
   const beklenen = v.ekipmanlar.filter((e) => e.calisiyor).length;
-  // Deneme adımı, kontrolü gerçekten eksik ve çalışan bir ekipmanı göstersin
-  const oneri = v.ekipmanlar.find((e) => e.calisiyor && !e.kontrol && !e.duruyor)?.kod ?? 'RT-03';
+  // Deneme adımı, kontrolü gerçekten eksik ve çalışan bir ekipmanı göstersin. Öyle biri yoksa duran ama kontrolü eksik
+  // ekipman (21 Aralık 2026: tek eksik duran RT-02 iken öneri kontrolü yapılmış RT-03'e düşüyordu); o da yoksa ilk ekipman.
+  const eksik = v.ekipmanlar.filter((e) => e.calisiyor && !e.kontrol);
+  const oneri = (eksik.find((e) => !e.duruyor) ?? eksik[0] ?? v.ekipmanlar[0])?.kod ?? 'RT-03';
   sayfa(
     el('div', { class: 'baslik-satir' }, el('h1', {}, __('Ekipman')), el('span', { class: 'soluk' }, __('{0}. vardiya · kontrol {1}/{2}', [v.vardiya.no, yapilan, beklenen]))),
     el('p', { class: 'ipucu' }, __('Ekipmanın üzerindeki QR kodu telefon kamerasıyla okutursan doğrudan kartı açılır.')),
