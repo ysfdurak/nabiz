@@ -258,7 +258,8 @@ const bildirimKapat = () => { clearTimeout(bildir.z); $('bildirim').classList.ad
 // (Kullanıcı gibi deneyen ajan, ortak gece yük testi, Aralık 2026.)
 const BAGLANTI_OKU = __('Sunucuya ulaşılamıyor. İnternet bağlantını kontrol et; bağlantı gelince sayfayı yenile.');
 const BAGLANTI_YAZ = __('Bağlantı yok, kaydedilmedi. Bağlantı gelince tekrar dene; yazdıkların silinmedi.');
-async function api(yol, { method = 'GET', govde, ham, tur, ekransiz = false, kisisiz = false } = {}) {
+// istek: önceden başlatılmış yanıt sözü (açılışta i18n-yukle.js /v1/baslangic'i app.js'i beklemeden ister); yanıt aynı yoldan işlenir.
+async function api(yol, { method = 'GET', govde, ham, tur, ekransiz = false, kisisiz = false, istek = null } = {}) {
   const ayar = { method, headers: { Accept: 'application/json' } };
   // Özet ekranının kişi kırılımı yalnız şefe (ön test kararı 18 Aralık 2026). GIRIS=kisi'de sunucu kimliği oturumdan alır,
   // bu başlığa bakmaz; demoda ve ortak girişte telefonda seçilen kişi okumada bu başlıkla gider.
@@ -274,7 +275,7 @@ async function api(yol, { method = 'GET', govde, ham, tur, ekransiz = false, kis
   const bayat = () => !ekransiz && method === 'GET' && ekranNo !== yonlendir.no;
   const bekle = () => new Promise(() => {});
   let y;
-  try { y = await fetch(yol, ayar); } catch (e) {
+  try { y = await (istek || fetch(yol, ayar)); } catch (e) {
     if (bayat()) return bekle();
     const h = new Error(method === 'GET' ? BAGLANTI_OKU : BAGLANTI_YAZ); h.durum = 0; h.ag = true; h.cause = e; throw h;
   }
@@ -1659,8 +1660,11 @@ async function yonlendir() {
 }
 
 async function basla() {
+  // Açılıştaki ilk istek app.js inerken başladı (i18n-yukle.js); yalnız bir kez kullanılır, girişten sonraki basla() yeniden ister
+  const erken = window.NABIZ_BASLANGIC;
+  window.NABIZ_BASLANGIC = null;
   try {
-    S = await api('/v1/baslangic', { ekransiz: true });
+    S = await api('/v1/baslangic', { ekransiz: true, istek: erken });
   } catch (err) {
     if (err.kod === 'giris') { $('giris-baglanti').classList.add('gizli'); girisModuIpucu = err.girisModu || null; return girisSayfasi(); }
     return sayfa(hataKutusu(err.message));
