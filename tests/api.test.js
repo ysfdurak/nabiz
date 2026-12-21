@@ -387,6 +387,26 @@ test('kişiye özel giriş: aynı kişiye 5 yanlış PIN sonrası farklı bağla
   } finally { await kapat(); }
 });
 
+test('PIN doğrulaması arka iş parçacığında; aynı anda gönderilen yanlışlar kişi sınırını yine doldurur (21 Aralık 2026)', async () => {
+  // Hata defteri: "Ara katman küresel kilidi olay döngüsünde bekledi" (Emanet) ve "Aynı anda gönderilen PIN denemeleri
+  // kilidi aştı" (Zimmet). scryptSync vardiya başında bütün istekleri bekletiyordu; await'e alınınca sayaç yarışa açılır.
+  // Olay döngüsünde scryptSync kalmadığını ysfdurak.com güvenlik taramasının olay-dongusu kuralı denetler.
+  const { tarayici, store, kapat } = await kur({ MOD: 'kurum', GIRIS: 'kisi', DAKIKALIK_ISTEK: '1000' });
+  try {
+    pinTanimla(store, 'K-O05', '987654');
+    // 10 yanlış ve sonda doğru PIN AYNI ANDA: hepsi ön denetimi boş sayaçla geçer; doğru PIN'in özeti bittiğinde
+    // yanlışlar sayılmış olur ve sınır yeniden sorulmazsa doğru PIN girerdi (5 denemelik sınır fiilen olmazdı).
+    const hepsi = await Promise.all([...Array.from({ length: 10 }, (_, i) => ({ pin: String(200000 + i), ip: `10.1.0.${i}` })),
+      { pin: '987654', ip: '10.1.1.1' }].map((d) =>
+      tarayici()('/v1/giris', { json: { kisi: 'K-O05', pin: d.pin }, headers: { 'x-forwarded-for': d.ip } })));
+    const dogru = hepsi.pop();
+    assert.ok(hepsi.every((r) => [401, 429].includes(r.durum)), hepsi.map((r) => r.durum).join(','));
+    assert.equal(dogru.durum, 429, 'aynı anda 10 yanlışla gelen doğru PIN de girmemeli');
+    const sonra = await tarayici()('/v1/giris', { json: { kisi: 'K-O05', pin: '987654' }, headers: { 'x-forwarded-for': '10.1.1.2' } });
+    assert.equal(sonra.durum, 429, 'sınır 15 dakika sürer');
+  } finally { await kapat(); }
+});
+
 test('QR SVG ve MCP (salt okuma, kurum alanı)', async () => {
   const { tarayici, kapat } = await kur();
   try {

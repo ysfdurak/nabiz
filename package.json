@@ -1,6 +1,6 @@
 {
   "name": "nabiz",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "private": true,
   "type": "module",
   "description": "Nabız: depo ekipmanı için TPM uygulaması. QR ile vardiya başı otonom bakım kontrolü, kırmızı/beyaz etiket (sorumlu ve hedef tarihle), Arıza Defteri'ne arıza, OEE ve A3 (web + MCP).",
@@ -10,7 +10,7 @@
     "test": "node --disable-warning=ExperimentalWarning --test --test-timeout=60000 tests/*.test.js"
   },
   "dependencies": {
-    "@modelcontextprotocol/node": "^2.1.2",
+    "@modelcontextprotocol/node": "^2.1.3",
     "@modelcontextprotocol/server": "^2.5.0",
     "qrcode": "^1.5.4",
     "zod": "^4.6.7"
