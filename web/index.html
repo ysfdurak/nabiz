@@ -10,8 +10,13 @@
   <title>Nabız · Depo ekipmanı TPM</title>
   <meta name="description" content="Depo ekipmanı için TPM: QR ile vardiya başı kontrol, kırmızı/beyaz etiket, bakım ekibine iş. Demo veri sentetiktir.">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css">
+  <!-- Açılış zinciri (21 Aralık 2026): betikler ve stil aynı anda insin (önyükleme olmadan app.js, i18n.js çalışınca isteniyordu).
+       i18n-yukle.js stilden önce: stilden sonra gelen betik stil inmeden çalışmaz, ilk veri isteği ve İngilizce katalog geç kalırdı. -->
+  <link rel="preload" href="app.js" as="script">
+  <link rel="preload" href="i18n.js" as="script">
+  <link rel="preload" href="style.css" as="style">
   <script src="i18n-yukle.js"></script>
+  <link rel="stylesheet" href="style.css">
   <script src="i18n.js"></script>
   <script src="app.js" defer></script>
 </head>
