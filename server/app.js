@@ -1,7 +1,7 @@
 // HTTP katmanı: alan (kum) çözümleme, giriş, /v1 API, fotoğraf, QR, MCP ve arayüz dosyaları.
 // Kural içermez: kimin hangi alanda çalıştığını belirler, isteği servise iletir, hatayı HTTP'ye çevirir.
 import { dilleCalistir } from './i18n.js';
-import { createHash, randomBytes, randomInt, scryptSync, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, randomInt, scrypt, scryptSync, timingSafeEqual } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import QRCode from 'qrcode';
@@ -27,7 +27,12 @@ const SEF_ONEK = 'sef:';
 const PIN_BICIMI = /^\d{6,8}$/;
 
 /** PIN özeti: scrypt (yavaş, tuzlu). Kişi kodu tuzun parçası: aynı PIN iki kişide aynı özeti vermez. */
+// olay-dongusu-izinli: yalnız PIN tanımlarken (mühendislik yöneticisi ya da sunucu komutu, seyrek). Girişte doğrulama
+// pinOzetiAsync ile arka iş parçacığında yapılır (ysfdurak.com hata defteri: olay döngüsünde engelleyen iş, 21 Aralık 2026).
 export const pinOzeti = (kisi, pin, tuz) => scryptSync(`${kisi}:${pin}`, tuz, 32).toString('hex');
+/** Aynı özet, arka iş parçacığında: vardiya başı PIN girişleri olay döngüsünü (bütün istekleri) bekletmez. */
+export const pinOzetiAsync = (kisi, pin, tuz) => new Promise((ok, hata) =>
+  scrypt(`${kisi}:${pin}`, tuz, 32, (err, k) => (err ? hata(err) : ok(k.toString('hex')))));
 export const pinUret = () => String(randomInt(0, 1_000_000)).padStart(6, '0');
 /** Bir kişiye PIN tanımlar (sunucu komutu ve mühendislik yöneticisi ekranı aynı fonksiyonu kullanır). */
 export function pinTanimla(store, kisi, pin = pinUret(), zaman = Date.now()) {
@@ -202,13 +207,17 @@ export function createApp({ config, store, ana: anaHam, ariza, analiz, log = () 
   let ornekUret = () => ({ kontroller: [], etiketler: [] });
 
   const kisiGirisi = config.girisModu === 'kisi';
-  /** Kişinin PIN'i doğru mu (sabit sürede karşılaştırılır; PIN'i tanımlı olmayan kişi için false). */
-  function pinDogruMu(kod, pin) {
+  /** Kişinin PIN'i doğru mu (sabit sürede karşılaştırılır; PIN'i tanımlı olmayan kişi için false). Özet arka iş
+   *  parçacığında hesaplanır. DİKKAT (hata defteri "Aynı anda gönderilen PIN denemeleri kilidi aştı"): bu await
+   *  sırasında başka denemeler sayaca yazılabilir; çağıran kişi sınırını await'ten SONRA yeniden sormalı. */
+  async function pinDogruMu(kod, pin) {
     const k = ana().kisiler.find((x) => x.kod === kod);
     const kayit = k ? store.pinOku(k.kod) : null;
-    return !!kayit && typeof pin === 'string' && PIN_BICIMI.test(pin)
-      && timingSafeEqual(Buffer.from(pinOzeti(k.kod, pin, kayit.tuz), 'hex'), Buffer.from(kayit.ozet, 'hex'));
+    if (!kayit || typeof pin !== 'string' || !PIN_BICIMI.test(pin)) return false;
+    const gelen = await pinOzetiAsync(k.kod, pin, kayit.tuz);
+    return timingSafeEqual(Buffer.from(gelen, 'hex'), Buffer.from(kayit.ozet, 'hex'));
   }
+  const KISI_SINIRI_ILETI = () => __('Bu kişi için çok fazla deneme. 15 dakika sonra yeniden dene ya da mühendislik yöneticisinden PIN’ini yenilemesini iste.');
   const girisVar = kisiGirisi || !!sifreOzeti;
 
   async function giris(req, res) {
@@ -223,7 +232,9 @@ export function createApp({ config, store, ana: anaHam, ariza, analiz, log = () 
       // Kişi kodu + PIN. Kişi başına da sınır: aynı kişiye farklı cihazlardan tahmin yapılamasın.
       const kod = typeof g.kisi === 'string' ? g.kisi : '';
       if (hataDolu(`giris-kisi:${kod}`, GIRIS_KISI_HATA, GIRIS_PENCERE)) throw new KuralHatasi(__('Bu kişi için çok fazla deneme. 15 dakika sonra yeniden dene ya da mühendislik yöneticisinden PIN’ini yenilemesini iste.'), { durum: 429, kod: 'sinir' });
-      const dogru = pinDogruMu(kod, g.pin);
+      const dogru = await pinDogruMu(kod, g.pin);
+      // Özet beklenirken eşzamanlı yanlışlar sayacı doldurmuş olabilir: sınır yeniden sorulur, doluysa doğru PIN de girmez
+      if (dogru && hataDolu(`giris-kisi:${kod}`, GIRIS_KISI_HATA, GIRIS_PENCERE)) throw new KuralHatasi(KISI_SINIRI_ILETI(), { durum: 429, kod: 'sinir' });
       const kisi = ana().kisiler.find((k) => k.kod === kod);
       const kayit = kisi ? store.pinOku(kisi.kod) : null;
       if (!dogru) { hataSay(ipAnahtar, GIRIS_PENCERE); hataSay(`giris-kisi:${kod}`, GIRIS_PENCERE); }
@@ -362,7 +373,8 @@ export function createApp({ config, store, ana: anaHam, ariza, analiz, log = () 
       if (hataDolu(`giris-kisi:${kod}`, GIRIS_KISI_HATA, GIRIS_PENCERE)) throw new KuralHatasi(__('Bu kişi için çok fazla deneme. 15 dakika sonra yeniden dene ya da mühendislik yöneticisinden PIN’ini yenilemesini iste.'), { durum: 429, kod: 'sinir' });
       const agDolu = hataDolu(ipAnahtar, GIRIS_IP_HATA, GIRIS_PENCERE);
       const k = ana().kisiler.find((x) => x.kod === kod);
-      const dogru = pinDogruMu(kod, g.pin);
+      const dogru = await pinDogruMu(kod, g.pin);
+      if (dogru && hataDolu(`giris-kisi:${kod}`, GIRIS_KISI_HATA, GIRIS_PENCERE)) throw new KuralHatasi(KISI_SINIRI_ILETI(), { durum: 429, kod: 'sinir' });
       if (!dogru) {
         hataSay(ipAnahtar, GIRIS_PENCERE); hataSay(`giris-kisi:${kod}`, GIRIS_PENCERE);
         if (agDolu) throw new KuralHatasi(__('Bu ağdan çok fazla yanlış deneme yapıldı. Doğru PIN\'le girebilirsin; yanlışlar 15 dakika sayılır.'), { durum: 429, kod: 'sinir' });

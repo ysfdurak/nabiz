@@ -1,7 +1,7 @@
 # Nabız sunucusu (derleme adımı yok: arayüz düz HTML/JS/CSS)
 #   docker build -t nabiz .
 # Ayrıntı: docs/SUNUCU_KURULUMU.md
-FROM node:26-bookworm-slim
+FROM node:26.15.1-bookworm-slim
 ENV NODE_ENV=production DATA_DIR=/data PORT=8080
 WORKDIR /app
 COPY package.json package-lock.json ./
