@@ -161,10 +161,13 @@ const taslak = {
   /** Tek alanlı form (kapatma notu): eski değeri koyar, yazdıkça saklar. */
   bagla(ad, alan) { alan.value = this.oku(ad) || ''; alan.addEventListener('input', () => this.yaz(ad, alan.value)); return alan; },
 };
+// Gün.ay İngilizcede ay adıyla ("17 Dec"): "09.01" ve "09/01" ABD'li okura 1 Eylül'dür. yil: yıl da yazılır.
+const AY_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const gunYaz = (g, yil = false) => (window.DIL === 'en' ? `${+g.slice(8, 10)} ${AY_EN[+g.slice(5, 7) - 1]}${yil ? ` ${g.slice(0, 4)}` : ''}` : `${g.slice(8, 10)}.${g.slice(5, 7)}${yil ? `.${g.slice(0, 4)}` : ''}`);
 const saat = (iso) => (iso ? iso.slice(11, 16) : '');
-const gunSaat = (iso) => (iso ? `${iso.slice(8, 10)}.${iso.slice(5, 7)} ${iso.slice(11, 16)}` : '');
+const gunSaat = (iso) => (iso ? `${gunYaz(iso)} ${iso.slice(11, 16)}` : '');
 /** Hedef gün (YYYY-AA-GG) → "28.11"; gecikmişse kırmızı rozet. */
-const hedefGun = (g) => (g ? `${g.slice(8, 10)}.${g.slice(5, 7)}` : '');
+const hedefGun = (g) => (g ? gunYaz(g) : '');
 const hedefRozeti = (t) => (t.durum !== 'acik' || !t.hedef ? null : t.gecikti ? rozet('kirmizi koyu', __('{0} gün gecikti', [t.gecikmeGun])) : rozet('gri', __('Hedef {0}', [hedefGun(t.hedef)])));
 /** Hedefi ileri alınmış açık etiket: gecikme rozeti kalksa da ilk hedef görünür kalır. */
 const ertelemeRozeti = (t) => (t.durum === 'acik' && t.erteleme ? rozet('turuncu', __('Ertelendi · ilk hedef {0}', [hedefGun(t.ilkHedef)])) : null);
@@ -408,7 +411,7 @@ async function bakimAl() {
   try { return await api('/v1/bakim'); } catch { return null; }
 }
 const BAKIM_DURUM = { gecikti: ['kirmizi', __('Takvime göre gecikti')], oneriye_gore: ['turuncu', __('Önerilen aralık aşıldı')], yaklasiyor: ['sari', __('Yaklaşıyor')], normal: ['yesil', __('Zamanında')] };
-const gunAy = (g) => (g ? `${g.slice(8, 10)}.${g.slice(5, 7)}` : '–');
+const gunAy = (g) => (g ? gunYaz(g) : '–');
 /** Bakım satırının tek cümlesi: son bakım, sayaç, sıradaki. */
 const bakimCumlesi = (x) => __('Son bakım {0} · {1} gün{2} · sıradaki {3}{4}', [gunAy(x.sonBakim), x.bakimdanBeriGun ?? '–', x.bakimdanBeriSaat != null ? ' / ' + __('{0} çalışma saati', [sayi(x.bakimdanBeriSaat)]) : '', gunAy(x.sonrakiPlan), x.durum === 'gecikti' ? (' ' + __('({0} gün geç)', [x.gecikmeGun])) : '']);
 
@@ -554,8 +557,8 @@ function oeeCizgisi(gunler, ad = null) {
       svg('line', { x1: sol, x2: G - 8, y1: y(0.85), y2: y(0.85), class: 'hedef' }),
       svg('polyline', { points: nokta, class: 'cizgi' }),
       ...gunler.map((g, i) => svg('circle', { cx: x(i), cy: y(g.oee ?? 0), r: 2.5, class: 'nokta' }, svg('title', {}, `${g.gun}: ${yuzde1(g.oee)}`))),
-      svg('text', { x: sol, y: Y - 4, class: 'eksen' }, gunler[0]?.gun.slice(5).split('-').reverse().join('.') ?? ''),
-      svg('text', { x: G - 8, y: Y - 4, class: 'eksen', 'text-anchor': 'end' }, gunler.at(-1)?.gun.slice(5).split('-').reverse().join('.') ?? '')),
+      svg('text', { x: sol, y: Y - 4, class: 'eksen' }, gunler[0] ? gunYaz(gunler[0].gun) : ''),
+      svg('text', { x: G - 8, y: Y - 4, class: 'eksen', 'text-anchor': 'end' }, gunler.length ? gunYaz(gunler.at(-1).gun) : '')),
     el('figcaption', { class: 'soluk' }, __('{0}. Kesik çizgi: dünya sınıfı %85 (yol gösterici).', [ad || __('Günlük depo OEE')])));
 }
 
@@ -596,7 +599,7 @@ async function oeeEkipmanSayfasi(kod, q) {
   const bitG = el('input', { type: 'date', value: v.bit, max: bugun, 'aria-label': __('Bitiş') });
   const kpi = (ad, x, not) => el('div', { class: 'kpi' }, el('span', {}, ad), el('strong', {}, yuzde1(x)), el('small', {}, not), x != null ? cubuk(x) : null);
   const durusTur = v.turler.filter((t) => !['hiz', 'kalite', 'planli'].includes(t.kayip));
-  const tarih = (g) => g.split('-').reverse().join('.');
+  const tarih = (g) => gunYaz(g, true);
   sayfa(
     geri('#/kayip', __('Kayıp ve OEE')),
     el('div', { class: 'baslik-satir' }, el('h1', {}, `${v.ekipman.kod} · ${__d(v.ekipman.ad)}`), el('a', { class: 'dugme kucuk', href: `#/e/${v.ekipman.kod}` }, __('Ekipman kartı'))),
@@ -755,7 +758,7 @@ async function analizSayfasi() {
     b.sapma?.length ? __('{0} ekipman tipinden belirgin sık arıza yapıyor: {1}.', [b.sapma.length, b.sapma.map((x) => x.kod).join(', ')]) : '',
   ].filter(Boolean) : [__('Bakım takvimi alınamadı (Arıza Defteri).')];
   // Takvim (17 Aralık 2026 kör testi): önümüzdeki 6 haftanın bakımları gün gün; sonrakiler tipin aralığıyla tahmin
-  const gunAdi = (g) => new Date(`${g}T12:00:00Z`).toLocaleDateString(window.DIL === 'en' ? 'en-GB' : 'tr-TR', { weekday: 'short', day: '2-digit', month: '2-digit', timeZone: 'UTC' });
+  const gunAdi = (g) => new Date(`${g}T12:00:00Z`).toLocaleDateString(window.DIL === 'en' ? 'en-GB' : 'tr-TR', { weekday: 'short', day: '2-digit', month: window.DIL === 'en' ? 'short' : '2-digit', timeZone: 'UTC' });
   const takvimBolumu = (t) => el('section', { class: 'grup' }, el('h2', {}, __('Bakım takvimi (önümüzdeki 6 hafta)')),
     t.gunler.length ? takvimListesi(t.gunler.filter((g) => g.kalanGun <= 14)) : null,
     t.gunler.some((g) => g.kalanGun > 14) ? el('details', {}, el('summary', {}, __('Sonraki 4 hafta ({0} gün)', [t.gunler.filter((g) => g.kalanGun > 14).length])), takvimListesi(t.gunler.filter((g) => g.kalanGun > 14))) : null,
