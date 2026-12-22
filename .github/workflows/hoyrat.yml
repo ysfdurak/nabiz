@@ -1,0 +1,53 @@
+# Hoyrat kullanıcı testi: her ekranda absürt yazı, bozuk ve dev dosya, art arda basma, rastgele hareket (ysfdurak.com/sablonlar/ekran-testleri).
+# Yavaş olduğu için her PR'da değil, haftada bir ve istenince koşar (saat: ysfdurak.com/sunucu/tetik/takvim.txt; aşağıdaki cron yedektir).
+# Elle: Actions > Hoyrat kullanıcı testi > Run workflow.
+name: Hoyrat kullanıcı testi
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '53 3 * * 6' # Cumartesi 06:53 TR = 03:53 UTC
+  pull_request:
+    paths: ['.github/workflows/hoyrat.yml', 'tests/ekran/hoyrat*']
+permissions:
+  contents: read
+concurrency:
+  group: hoyrat-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  hoyrat:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        bolum: [yazi, dosya, seri, sekme, maymun]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - name: Kur
+        run: |
+          npm ci
+          git clone -q --depth 1 https://github.com/ysfdurak/ariza-defteri ../ariza-defteri
+          git clone -q --depth 1 https://github.com/ysfdurak/nabiz-analiz ../nabiz-analiz
+          (cd ../ariza-defteri && npm ci --omit=dev)
+          python -m venv ../analiz-venv && ../analiz-venv/bin/pip install -q --require-hashes -r ../nabiz-analiz/requirements.txt
+          pip install 'playwright==1.*' && python3 -m playwright install --with-deps chromium
+      - name: Ekranları hoyratça kullan
+        env:
+          PYTHONUNBUFFERED: '1'
+        run: |
+          (cd ../ariza-defteri && DATA_DIR=./tmp/data PORT=8091 DAKIKALIK_ISTEK=100000 npm start > ../ariza.log 2>&1 &)
+          (cd ../nabiz-analiz && ARIZA_DEFTERI_URL=http://localhost:8091 PORT=8093 DAKIKALIK_ISTEK=100000 ../analiz-venv/bin/python -m analiz > ../analiz.log 2>&1 &)
+          for p in 8091 8093; do for i in $(seq 1 60); do curl -fs -o /dev/null http://localhost:$p/healthz && break; sleep 1; done; done
+          DATA_DIR=./tmp/hoyrat PORT=8082 APP_URL=http://localhost:8082/ ARIZA_DEFTERI_URL=http://localhost:8091 ANALIZ_URL=http://localhost:8093 DAKIKALIK_ISTEK=100000 IP_GUNLUK_ALAN=100000 DEMO_AZAMI_ALAN=100000 npm start > hoyrat.log 2>&1 &
+          for i in $(seq 1 90); do curl -fs -o /dev/null http://localhost:8082/ && break; sleep 1; done
+          python3 tests/ekran/hoyrat.py --adres http://localhost:8082/ --ayar tests/ekran/ekran.json --yalniz ${{ matrix.bolum }} --tohum $(date +%Y%m%d) --adet 80
+      - if: failure()
+        run: tail -n 40 hoyrat.log || true
