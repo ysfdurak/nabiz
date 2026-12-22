@@ -162,8 +162,8 @@ const taslak = {
   bagla(ad, alan) { alan.value = this.oku(ad) || ''; alan.addEventListener('input', () => this.yaz(ad, alan.value)); return alan; },
 };
 // Gün.ay İngilizcede ay adıyla ("17 Dec"): "09.01" ve "09/01" ABD'li okura 1 Eylül'dür. yil: yıl da yazılır.
-const AY_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const gunYaz = (g, yil = false) => (window.DIL === 'en' ? `${+g.slice(8, 10)} ${AY_EN[+g.slice(5, 7) - 1]}${yil ? ` ${g.slice(0, 4)}` : ''}` : `${g.slice(8, 10)}.${g.slice(5, 7)}${yil ? `.${g.slice(0, 4)}` : ''}`);
+const GUN_EN = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+const gunYaz = (g, yil = false) => (window.DIL === 'en' ? `${GUN_EN.format(new Date(`${g.slice(0, 10)}T12:00:00Z`))}${yil ? ` ${g.slice(0, 4)}` : ''}` : `${g.slice(8, 10)}.${g.slice(5, 7)}${yil ? `.${g.slice(0, 4)}` : ''}`);
 const saat = (iso) => (iso ? iso.slice(11, 16) : '');
 const gunSaat = (iso) => (iso ? `${gunYaz(iso)} ${iso.slice(11, 16)}` : '');
 /** Hedef gün (YYYY-AA-GG) → "28.11"; gecikmişse kırmızı rozet. */
