@@ -52,7 +52,7 @@ export function createMcpHandler({ servis, log = () => {} }) {
       gun: z.union([z.literal(7), z.literal(30), z.literal(90)]).optional().describe('Dönem: 7, 30 ya da 90 gün. Varsayılan 30.'),
     }, (a) => servis.kayipAnalizi(KUM, { gun: a.gun })],
     ['guvenilirlik', 'Nabız Analiz (Python) raporu: arıza türü başına güç yasası β (aşınma/rastgele/erken, güven aralığıyla) ve ekipman tipi başına bakım aralığı önerisi.', {
-      tip: z.enum(['forklift', 'reach_truck', 'konveyor', 'sorter', 'strec']).optional(),
+      tip: z.string().regex(/^[a-z][a-z0-9_]{1,24}$/).max(25).optional().describe('Ekipman tipi kodu, ör. forklift. Arıza Defteri Tanımlar ekranından eklenen tipler de geçer.'),
     }, async (a) => {
       const r = await servis.guvenilirlik();
       return a.tip ? { ...r, turler: r.turler.filter((t) => t.tip === a.tip), tipler: r.tipler.filter((t) => t.tip === a.tip) } : r;
@@ -62,7 +62,7 @@ export function createMcpHandler({ servis, log = () => {} }) {
     }, (a) => servis.a3(a.tur)],
     ['bakim_durumu', 'Planlı bakım tablosu: ekipman başına son bakım, takvimdeki sıradaki bakım, bakımdan beri gün ve çalışma saati (sayaç), Nabız Analiz önerisi ve durum: gecikti (takvime göre), oneriye_gore (önerilen aralık aşıldı), yaklasiyor (3 gün içinde), normal. "Geciken bakımları listele" için durum=gecikti.', {
       durum: z.enum(['gecikti', 'oneriye_gore', 'yaklasiyor', 'normal']).optional(),
-      tip: z.enum(['forklift', 'reach_truck', 'konveyor', 'sorter', 'strec']).optional(),
+      tip: z.string().regex(/^[a-z][a-z0-9_]{1,24}$/).max(25).optional().describe('Ekipman tipi kodu, ör. forklift. Arıza Defteri Tanımlar ekranından eklenen tipler de geçer.'),
     }, async (a) => {
       const r = await servis.bakimDurumu();
       return { ...r, satirlar: r.satirlar.filter((x) => (!a.durum || x.durum === a.durum) && (!a.tip || x.tip === a.tip)) };
