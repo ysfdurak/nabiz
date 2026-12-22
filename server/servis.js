@@ -2,7 +2,7 @@
 // Her işlem bir "kum" (alan) içinde çalışır: 'ana' ya da ziyaretçinin kendi alanı (store.js).
 import './i18n.js';
 import { KONTROL_LISTELERI, listeBul } from '../src/cekirdek/kontrol-listeleri.js';
-import { csvOku } from '../src/cekirdek/csv-oku.js';
+import { IceAktarmaHatasi, baslikAnahtari, tabloOku } from '../web/ice-aktarma.js';
 import { ASAMALAR, BEKLEME_NEDENLERI, kontrolListesiDogrula, EMNIYET_IZLEME_GUN, RENKLER, asamaSureleri, atamaYetkisi, buVardiyaKontrolu, kontrolVardiyasi, etiketsizSorunlar, geciktiMi, hizliKontrolMu, kontrolUyumu, sorumluOlabilirMi, varsayilanHedef, vardiyaBul, yetkiliMi } from '../src/cekirdek/kurallar.js';
 import { anMs, gecerliGun, gunEkle, gunFarki, isoTr, istanbulGunu } from '../src/cekirdek/zaman.js';
 import { DUNYA_SINIFI, DURUS_KAYIPLARI, durusEkle, oeeRaporu, oeeTopla } from '../src/cekirdek/oee.js';
@@ -605,27 +605,30 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
     kontrolCsvIce(kum, g = {}) {
       const kisi = kisiZorunlu(g.kisi, 'tanim');
       if (typeof g.csv !== 'string' || !g.csv.trim()) throw new KuralHatasi(__('CSV metni gerekli.'));
-      const satirlar = csvOku(g.csv);
-      if (satirlar.length < 2) throw new KuralHatasi(__('Dosyada başlık satırından sonra en az bir madde olmalı.'));
-      const norm = (x) => String(x ?? '').trim().toLocaleLowerCase('tr').replace(/ı/g, 'i').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-      const baslik = satirlar[0].map(norm);
-      const sutun = (...adlar) => baslik.findIndex((b) => adlar.includes(b));
-      const S2 = { tip: sutun('tip', 'type'), kod: sutun('kod', 'code'), metin: sutun('madde', 'item', 'metin'), renk: sutun('renk', 'colour', 'color'),
-        emniyet: sutun('emniyet', 'safety'), tur: sutun('ariza turu', 'failure type', 'tur'), durum: sutun('durum', 'status') };
-      if (S2.tip < 0 || S2.metin < 0) throw new KuralHatasi(__('Başlıkta en az "Tip" ve "Madde" sütunları olmalı (Excel\'e aktar ile şablon alınabilir).'));
+      // Ortak paket (web/ice-aktarma.js): kodlama, ayraç, tırnak, başlık ve Excel satır numarası orada. Örnek satır denetimi
+      // kapalı: şablon dışa aktarılan gerçek listedir, "Örnek koli…" diye başlayan madde atılmasın.
+      let t;
+      try {
+        t = tabloOku(g.csv, { ornekDenetimi: false, alanlar: { tip: ['type'], kod: ['code'], metin: ['madde', 'item'], renk: ['colour', 'color'], emniyet: ['safety'], tur: ['ariza_turu', 'failure_type'], durum: ['status'] } });
+      } catch (err) {
+        if (err instanceof IceAktarmaHatasi) throw new KuralHatasi(err.message);
+        throw err;
+      }
+      if (t.eksik.includes('tip') || t.eksik.includes('metin')) throw new KuralHatasi(__('Başlıkta en az "Tip" ve "Madde" sütunları olmalı (Excel\'e aktar ile şablon alınabilir).'));
+      if (!t.satirlar.length) throw new KuralHatasi(__('Dosyada başlık satırından sonra en az bir madde olmalı.'));
+      const norm = (x) => baslikAnahtari(x);
       const tipler = ana().tipler;
       const tipBul = (x) => { const n = norm(x); return Object.keys(tipler).find((k) => k === n || norm(tipler[k].ad) === n || norm(__d(tipler[k].ad)) === n) ?? null; };
       const evet = (x) => ['evet', 'e', 'yes', 'y', '1', 'true', 'x'].includes(norm(x));
       const gruplar = {};
       const hatalar = [];
-      satirlar.slice(1).forEach((r, i) => {
-        const sira = i + 2;
-        const tip = tipBul(r[S2.tip]);
-        if (!tip) { hatalar.push(__('{0}. satır: tip tanınmıyor ("{1}").', [sira, r[S2.tip] ?? ''])); return; }
-        const rn = norm(r[S2.renk]);
-        (gruplar[tip] ||= []).push({ sira, m: { kod: S2.kod >= 0 && r[S2.kod]?.trim() ? r[S2.kod].trim() : undefined, metin: r[S2.metin], renk: ['kirmizi', 'red', 'k'].includes(rn) ? 'kirmizi' : ['beyaz', 'white', 'b', ''].includes(rn) ? 'beyaz' : rn,
-          emniyet: S2.emniyet >= 0 && evet(r[S2.emniyet]), tur: S2.tur >= 0 ? r[S2.tur]?.trim() || null : null, pasif: S2.durum >= 0 && norm(r[S2.durum]) === 'pasif' } });
-      });
+      for (const { satir: sira, kayit: r } of t.satirlar) {
+        const tip = tipBul(r.tip);
+        if (!tip) { hatalar.push(__('{0}. satır: tip tanınmıyor ("{1}").', [sira, r.tip])); continue; }
+        const rn = norm(r.renk);
+        (gruplar[tip] ||= []).push({ sira, m: { kod: r.kod || undefined, metin: r.metin, renk: ['kirmizi', 'red', 'k'].includes(rn) ? 'kirmizi' : ['beyaz', 'white', 'b', ''].includes(rn) ? 'beyaz' : rn,
+          emniyet: evet(r.emniyet), tur: r.tur || null, pasif: ['pasif', 'inactive'].includes(norm(r.durum)) } });
+      }
       const sonuc = {};
       for (const [tip, ogeler] of Object.entries(gruplar)) {
         const d = kontrolListesiDogrula(ogeler.map((x) => x.m), { tip, turler: ana().arizaTurleri, onceki: listeTum(kum, tip) });

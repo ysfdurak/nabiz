@@ -449,3 +449,4 @@ Cevaplar (önce kendin dene): Hayır, benzetim olarak saklanır · Hayır, 403; 
 | 02.12.2026 | 0.2.0 · Kıyas: OEE Vorne örneğiyle aynı, performans > %100 uyarısı; bağlantısız vardiya kontrolü (istemciId ile tekrar güvenli, telefon saati, 12 saat sınırı); docs/KIYAS.md |
 | 04.12.2026 | Ajan bulguları: Türkçe bağlantı iletisi (kuyruk tanımaya devam eder), kalıcı hata bildirimi |
 | 9 Aralık 2026 | İngilizce sürüm anahtar tabanlı çeviriye geçti (`__()` + katalog, sunucuda istek dili, harici veri katalogda); bkz. 8c |
+| 22 Aralık 2026 | Kontrol listesi CSV'si ortak çatının içe aktarma paketiyle okunur (`web/ice-aktarma.js`, elle değişmez): Türkçe Excel'in Windows-1254 dosyası bozulmaz, hata Excel satır numarasını söyler, .xlsx seçilirse ne yapılacağı yazılır. `tests/ortak-ice-aktarma.test.js` |
