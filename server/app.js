@@ -30,7 +30,7 @@ const PIN_BICIMI = /^\d{6,8}$/;
 /** PIN özeti: scrypt (yavaş, tuzlu). Kişi kodu tuzun parçası: aynı PIN iki kişide aynı özeti vermez. */
 // olay-dongusu-izinli: yalnız PIN tanımlarken (mühendislik yöneticisi ya da sunucu komutu, seyrek). Girişte doğrulama
 // pinOzetiAsync ile arka iş parçacığında yapılır (ysfdurak.com hata defteri: olay döngüsünde engelleyen iş, 21 Aralık 2026).
-export const pinOzeti = (kisi, pin, tuz) => scryptSync(`${kisi}:${pin}`, tuz, 32).toString('hex');
+export const pinOzeti = (kisi, pin, tuz) => scryptSync(`${kisi}:${pin}`, tuz, 32).toString('hex'); // olay-dongusu-izinli: yukarıda
 /** Aynı özet, arka iş parçacığında: vardiya başı PIN girişleri olay döngüsünü (bütün istekleri) bekletmez. */
 // Aynı anda en çok OZET_ESZAMANLI şifre özeti (çekirdek sayısının bir eksiği, 1-4). scrypt libuv'un 4 iş parçacığında
 // koşar; vardiya başı girişlerde dördü de özet hesaplayınca tek-iki çekirdekli sunucuda olay döngüsü (bütün istekler)
