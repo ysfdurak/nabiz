@@ -434,6 +434,7 @@ Cevaplar (önce kendin dene): Hayır, benzetim olarak saklanır · Hayır, 403; 
 
 | Tarih | Değişiklik |
 | --- | --- |
+| 2026-12-22 | Ortak çatının tarih, arayüz ve MCP parçaları bağlandı. Odaktaki sayı alanı tekerlekle değişmez; benzer etiket karşılaştırması ortak ad anahtarıyla yapılır. |
 | 2026-12-19 | 0.3.3 · Ek karar: ortak girişte (`GIRIS=site`) her onay/ret mühendislik yöneticisi PIN'i ister; mühendislik yöneticisi dışında herkesin kapatması onaya düşer, mühendislik yöneticisi olarak kapatmak PIN ister (`docs/kararlar.md`) |
 | 2026-12-17 | Çok gözlü tarama düzeltmeleri (§8d) ve ekran testleri |
 | 2026-12-02 | 0.3.0 · Kuruma hazır paket: Excel'e aktarma, web kancası, yedek, sürüm geçişi testi, /healthz sürüm; yük testi ve Intl bellek birikmesi (§8b) |

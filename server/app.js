@@ -12,6 +12,7 @@ import { csv, csvGonder } from './csv.js';
 import { kancaOlustur } from './kanca.js';
 import { istanbulGunu } from '../src/cekirdek/zaman.js';
 import { ayrilisSuzgeci } from '../src/cekirdek/kurallar.js';
+import { anahtarBul, sunulanAnahtar } from './ortak-mcp.js';
 
 const TURLER = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
 const GOVDE_SINIRI = 16 * 1024;
@@ -58,7 +59,7 @@ export function createApp({ config, store, ana: anaHam, ariza, analiz, log = () 
   const kanca = kancaOlustur({ ...config.kanca, proje: 'nabiz', surum: SURUM, depo: config.mod === 'kurum' ? store.db : null, gunluk: log }); // kalıcı kuyruk: kurum veritabanında
   const servis = servisOlustur({ store, ana, ariza, analiz, appUrl: config.appUrl, simdi });
   const ozet = (v) => createHash('sha256').update(String(v)).digest();
-  const mcpAnahtarlari = config.mcpAnahtarlari.map(ozet);
+  const mcpAnahtarlari = config.mcpAnahtarlari.map((a) => ({ ozet: ozet(a) }));
   const sifreOzeti = config.siteSifresi ? ozet(config.siteSifresi) : null;
   const mcp = config.mcpEnabled ? createMcpHandler({ servis, log }) : null;
   const tuz = store.tuz();
@@ -261,11 +262,7 @@ export function createApp({ config, store, ana: anaHam, ariza, analiz, log = () 
   }
 
   function mcpYetkili(req, path) {
-    const m = /^Bearer\s+(\S+)$/i.exec(String(req.headers.authorization || ''));
-    const sunulan = m?.[1] || path.slice('/mcp/'.length);
-    if (!sunulan || !mcpAnahtarlari.length) return false;
-    const h = ozet(sunulan);
-    return mcpAnahtarlari.some((a) => timingSafeEqual(a, h));
+    return !!anahtarBul(sunulanAnahtar(req, path), mcpAnahtarlari);
   }
 
   async function v1(req, res, path, q) {
