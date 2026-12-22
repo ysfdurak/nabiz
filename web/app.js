@@ -1529,6 +1529,13 @@ function kisiGirisSayfasi() {
 }
 
 // --- yönlendirme ---------------------------------------------------------------------------------
+/** Dosya okunamadıysa ortak paketin hata kodu → arayüz dilinde ileti. */
+const dosyaHatasi = (err) => ({
+  bos: __('Dosya boş.'), xlsx: __('Bu bir Excel çalışma kitabı (.xlsx). Excel\'de "CSV UTF-8" olarak kaydedip onu seç.'),
+  xls: __('Eski Excel dosyası (.xls) okunmuyor. Excel\'de "CSV UTF-8" olarak kaydedip onu seç.'),
+  'metin-degil': __('Dosya CSV değil ya da bozuk.'), kodlama: __('Dosya CSV değil ya da bozuk.'),
+}[err.kod] ?? err.message);
+
 /**
  * Tanımlar (17 Aralık 2026 kör testi): kontrol maddeleri şefçe düzenlenir ve Excel'den (CSV) alınır. Ekipman, arıza
  * türü ve kişiler Arıza Defteri'nden gelir (tek kaynak); burada yalnız gösterilir.
@@ -1577,9 +1584,11 @@ async function tanimlarSayfasi(q) {
     if (!f) return;
     const kk = kisiZorunlu();
     if (!kk) return;
-    const metin = await f.text();
     dosya.value = '';
     try {
+      // Bayt olarak okunur: Türkçe Excel'in CSV'si Windows-1254'tür, File.text() Türkçe harfleri bozardı (ortak paket çözer).
+      const { metinCoz } = await import('./ice-aktarma.js');
+      const { metin } = metinCoz(new Uint8Array(await f.arrayBuffer()));
       const d = await api('/v1/tanimlar/kontrol/ice', { method: 'POST', govde: { kisi: kk.kod, csv: metin, dene: true } });
       iceSonuc.replaceChildren(el('div', { class: 'uyari-kutu', role: 'status' },
         el('p', {}, __('Dosya okundu. Uygularsan bu tiplerin listesi dosyadakiyle değişir (dosyada olmayan tipler aynı kalır):')),
@@ -1592,7 +1601,7 @@ async function tanimlarSayfasi(q) {
             tanimlarSayfasi(q);
           } catch (err) { bildir(err.message, 'hata'); }
         } }, __('Uygula')), el('button', { type: 'button', class: 'dugme', onclick: () => iceSonuc.replaceChildren() }, __('Vazgeç')))));
-    } catch (err) { iceSonuc.replaceChildren(el('div', { class: 'uyari-kutu', role: 'alert' }, el('p', {}, __('Dosyada hata var, hiçbir şey değişmedi:')), el('p', {}, err.message))); }
+    } catch (err) { iceSonuc.replaceChildren(el('div', { class: 'uyari-kutu', role: 'alert' }, el('p', {}, __('Dosyada hata var, hiçbir şey değişmedi:')), el('p', {}, dosyaHatasi(err)))); }
   });
   const tablo = (basliklar, satirlar) => el('div', { class: 'tablo-kap' }, el('table', { class: 'tablo' }, el('thead', {}, el('tr', {}, ...basliklar.map((b) => el('th', {}, b)))),
     el('tbody', {}, ...satirlar.map((r) => el('tr', {}, ...r.map((x) => el('td', {}, x ?? '')))))));

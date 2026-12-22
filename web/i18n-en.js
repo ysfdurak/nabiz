@@ -1012,5 +1012,9 @@ window.I18N_EN = {
  "Aç": "Open",
  "Bu kurulumda mühendislik yöneticisi PIN adımı yok.": "This installation has no shift lead PIN step.",
  "Kişi bazlı bölümleri yalnız mühendislik yöneticisi kendi PIN'iyle açar.": "Only a shift lead can open per-person sections, with their own PIN.",
- "Kişi bazlı bölümler için mühendislik yöneticisi kendi PIN'ini girmeli.": "The shift lead must enter their own PIN for per-person sections."
+ "Kişi bazlı bölümler için mühendislik yöneticisi kendi PIN'ini girmeli.": "The shift lead must enter their own PIN for per-person sections.",
+ "Dosya boş.": "The file is empty.",
+ "Bu bir Excel çalışma kitabı (.xlsx). Excel'de \"CSV UTF-8\" olarak kaydedip onu seç.": "This is an Excel workbook (.xlsx). Save it as \"CSV UTF-8\" in Excel and choose that file.",
+ "Eski Excel dosyası (.xls) okunmuyor. Excel'de \"CSV UTF-8\" olarak kaydedip onu seç.": "Old Excel files (.xls) cannot be read. Save it as \"CSV UTF-8\" in Excel and choose that file.",
+ "Dosya CSV değil ya da bozuk.": "The file is not a CSV or is damaged."
 };
