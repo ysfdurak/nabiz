@@ -6,7 +6,8 @@
 // en çok 5 satır etiket, 3 satır kişi.
 
 import '../../server/i18n.js';
-const gunAy = (g) => `${g.slice(8, 10)}.${g.slice(5, 7)}`;
+const GUN_EN = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+const gunAy = (g) => (globalThis.I18N_DIL?.() === 'en' ? GUN_EN.format(new Date(`${g.slice(0, 10)}T12:00:00Z`)) : `${g.slice(8, 10)}.${g.slice(5, 7)}`);
 
 /** Uzun açıklama kelime sınırında kesilir ve kesildiği belli olur. */
 export const kisalt = (t, n = 60) => (t.length <= n ? t : `${t.slice(0, n).replace(/\s+\S*$/, '')}…`);

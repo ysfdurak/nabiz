@@ -582,7 +582,7 @@
    ]
   }
  ],
- "dil_yoksay": [
+ "dil_yoksay": ["\\b\\d{2}/\\d{2}\\b", "\\b\\d{1,2} (Jan|Feb|Mar|Apr|May|June?|July?|Aug|Sept?|Oct|Nov|Dec)\\b( \\d{4}\\b)?", 
   "\\b\\d{2}\\.\\d{2}\\b",
   "Shield 1\\.0\\.0",
   "6 B\\S+ KAYIP"
