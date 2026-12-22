@@ -40,6 +40,7 @@ TARIHLER = ["0001-01-01", "9999-12-31"]
 JPEG = bytes.fromhex("ffd8ffe000104a46494600010100000100010000ffdb004300" + "08" * 64 + "ffc0000b080001000101011100ffc40014000100000000000000000000000000000009ffc40014100100000000000000000000000000000000ffda0008010100003f0054dfffd9")
 DUGME = "main button:visible, main [role=button]:visible, dialog button:visible, form button:visible"
 DUGME_HEPSI = "button:visible, [role=button]:visible"   # <main> kullanmayan sayfa (22 Aralık 2026: Kıyas ve Teşvik'te seri bölümü hiçbir düğme bulamıyordu)
+GORSEL = "() => [...document.querySelectorAll('img[src^=\"blob:\"], img[src^=\"data:\"], canvas')].filter(e => e.offsetParent).map(e => e.src || e.width).join()"   # seçilen fotoğrafın önizlemesi de cevaptır (Nabız)
 PENCERE = "dialog[open]:visible, [role=dialog]:visible"
 ALAN = "input:visible, textarea:visible, [contenteditable=true]:visible"
 # Alanları gerçek kullanıcı gibi (olaylarıyla) doldurur; maxlength'i tarayıcı uygular.
@@ -95,6 +96,12 @@ class Hoyrat(Kosu):
     def __init__(self, *a, **k):
         super().__init__(*a, **k)
         h, self.ayrinti = self.ayar.get("hoyrat", {}), False
+        if "ortak_oturum" in h:   # rastgele bölüm deneme alanındaki kaydı silebilir, sonraki ekran açılmaz (Destek, 22 Aralık 2026): her ekran kendi alanını açar
+            self.ayar = {**self.ayar, "ortak_oturum": h["ortak_oturum"]}
+        # Yazıyı bilerek kırpan alan (kod editörünün renklendirme katmanı): düzen bölümünün gerekçeli haric'leri taşma ölçümünde de geçer
+        self.tasma_haric = ", ".join(dict.fromkeys(x for x in [h.get("haric"), self.ayar.get("duzen_haric"), *(d.get("haric") for d in self.ayar.get("duzen", []) if isinstance(d, dict))] if x))
+        # İçerikte konu adı olarak geçen sözcük (veri yapıları dersinde NULL): ayardaki artik_izin'ler; rastgele gezinme başka ekrana geçebildiği için hepsi
+        self.izin = {x.lower() for k in [self.ayar, *(d for d in self.ayar.get("duzen", []) if isinstance(d, dict))] for x in k.get("artik_izin", [])}
         self.haric, self.cift_olur, self.ozet, self.sayac, self.basilan = h.get("haric", ""), h.get("cift_olur", []), collections.OrderedDict(), collections.Counter(), set()
 
     def not_et(self, bolum, tur, ekran, ileti):
@@ -143,13 +150,13 @@ class Hoyrat(Kosu):
             self.not_et(bolum, "yazılan HTML çalıştı", ad, f"metin kod gibi çalıştı ({s.hareket})")
         if len(v["metin"].strip()) < 15:
             self.not_et(bolum, "boş ekran", ad, f"ekranda yazı yok ({s.hareket})")
-        if not s.hareket.startswith("json") and (m := SIZINTI.search(v["metin"].replace(HTML, ""))):   # JSON'daki null kullanıcının kendi verisidir
+        if not s.hareket.startswith("json") and (m := next((x for x in SIZINTI.finditer(v["metin"].replace(HTML, "")) if x[0].lower() not in self.izin), None)):   # JSON'daki null kullanıcının kendi verisidir
             self.not_et(bolum, "ekranda kalmış değer", ad, f"{m[0]} ({s.hareket})")
         if v["yana"] > 2:
-            tasan = s.evaluate(TASMA, self.haric)
+            tasan = s.evaluate(TASMA, self.tasma_haric)
             self.not_et(bolum, "yana taşma", ad, f"{(tasan or ['sayfa'])[0][:70]} ({s.hareket})")
         if "boşluksuz" in s.hareket:   # sayfa kaymasa da kutusunda kesilen uzun sözcük okunmaz (19 Aralık 2026: 4 projede, yan panel ve etiket)
-            kesik = [x for x in s.evaluate(TASMA, self.haric) if "kutusundan" in x]
+            kesik = [x for x in s.evaluate(TASMA, self.tasma_haric) if "kutusundan" in x and '""' not in x]   # yazısız simge düğmesinin büyütülmüş dokunma alanı kesik sözcük değildir
             if kesik:
                 self.not_et(bolum, "uzun sözcük kutusunda kesildi", ad, f"{kesik[0][:70]} ({s.hareket})")
 
@@ -260,7 +267,7 @@ class Hoyrat(Kosu):
             if len(liste) > 1 and not coklu:
                 s.context.close()
                 return
-            once = s.evaluate(METIN)
+            once, gorsel = s.evaluate(METIN), s.evaluate(GORSEL)
             yollar = []   # diskten verilir: bellekten aktarım 45 MB'ta 20 sn sürer, donma sanılır
             for x in liste:
                 yollar.append(klasor / x["name"])
@@ -282,7 +289,7 @@ class Hoyrat(Kosu):
                 s.hareket = f"{ad_d}, gönder"
             for _ in range(40):
                 s.wait_for_timeout(250)
-                if s.soz or s.istek or s.evaluate(METIN) != once:
+                if s.soz or s.istek or s.evaluate(METIN) != once or s.evaluate(GORSEL) != gorsel:
                     break
             else:
                 self.not_et("dosya", "dosya sessizce yutuldu", ad, ad_d)
@@ -398,7 +405,7 @@ class Hoyrat(Kosu):
                         continue
                     d = h.nth(r.randrange(h.count()))
                     s.hareket = f"tohum {tohum}, adım {adim}: seç"
-                    d.select_option(index=r.randrange(d.locator("option").count()), timeout=800)
+                    d.select_option(index=r.randrange(max(1, d.locator("option").count())), timeout=800)
                 elif is_ == "geri":
                     s.hareket = f"tohum {tohum}, adım {adim}: geri"
                     if s.evaluate("() => history.length > 2"):
