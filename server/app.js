@@ -3,6 +3,7 @@
 import { dilleCalistir } from './i18n.js';
 import { createHash, randomBytes, randomInt, scrypt, scryptSync, timingSafeEqual } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
 import { extname, join } from 'node:path';
 import QRCode from 'qrcode';
 import { gercekIp } from './gercek-ip.js';
@@ -29,10 +30,26 @@ const PIN_BICIMI = /^\d{6,8}$/;
 /** PIN özeti: scrypt (yavaş, tuzlu). Kişi kodu tuzun parçası: aynı PIN iki kişide aynı özeti vermez. */
 // olay-dongusu-izinli: yalnız PIN tanımlarken (mühendislik yöneticisi ya da sunucu komutu, seyrek). Girişte doğrulama
 // pinOzetiAsync ile arka iş parçacığında yapılır (ysfdurak.com hata defteri: olay döngüsünde engelleyen iş, 21 Aralık 2026).
-export const pinOzeti = (kisi, pin, tuz) => scryptSync(`${kisi}:${pin}`, tuz, 32).toString('hex');
+export const pinOzeti = (kisi, pin, tuz) => scryptSync(`${kisi}:${pin}`, tuz, 32).toString('hex'); // olay-dongusu-izinli: yukarıda
 /** Aynı özet, arka iş parçacığında: vardiya başı PIN girişleri olay döngüsünü (bütün istekleri) bekletmez. */
-export const pinOzetiAsync = (kisi, pin, tuz) => new Promise((ok, hata) =>
-  scrypt(`${kisi}:${pin}`, tuz, 32, (err, k) => (err ? hata(err) : ok(k.toString('hex')))));
+// Aynı anda en çok OZET_ESZAMANLI şifre özeti (çekirdek sayısının bir eksiği, 1-4). scrypt libuv'un 4 iş parçacığında
+// koşar; vardiya başı girişlerde dördü de özet hesaplayınca tek-iki çekirdekli sunucuda olay döngüsü (bütün istekler)
+// işlemcinin küçük bir payını alıyordu. Fazlası burada, iş parçacığı tutmadan sırasını bekler. Emanet'te aynı sorun
+// (22 Aralık 2026, ysfdurak.com hata defteri "Şifre özeti sırası iş parçacığı havuzunu tuttu").
+export const OZET_ESZAMANLI = Math.max(1, Math.min(4, Number(process.env.OZET_ESZAMANLI) || availableParallelism() - 1));
+let ozetEtkin = 0;
+const ozetSira = [];
+export function ozetSirasi(is) {
+  return new Promise((ok, hata) => {
+    const basla = () => {
+      ozetEtkin++;
+      Promise.resolve().then(is).then(ok, hata).finally(() => { ozetEtkin--; const s = ozetSira.shift(); if (s) s(); });
+    };
+    if (ozetEtkin < OZET_ESZAMANLI) basla(); else ozetSira.push(basla);
+  });
+}
+export const pinOzetiAsync = (kisi, pin, tuz) => ozetSirasi(() => new Promise((ok, hata) =>
+  scrypt(`${kisi}:${pin}`, tuz, 32, (err, k) => (err ? hata(err) : ok(k.toString('hex'))))));
 export const pinUret = () => String(randomInt(0, 1_000_000)).padStart(6, '0');
 /** Bir kişiye PIN tanımlar (sunucu komutu ve mühendislik yöneticisi ekranı aynı fonksiyonu kullanır). */
 export function pinTanimla(store, kisi, pin = pinUret(), zaman = Date.now()) {
