@@ -10,6 +10,7 @@ import { a3Taslagi } from '../src/cekirdek/a3.js';
 import { sabahOzeti } from '../src/cekirdek/sabah-ozeti.js';
 import { bakimTablosu, bakimTakvimi, ekipmanSapmalari } from '../src/cekirdek/bakim.js';
 import { olgunluk } from '../src/cekirdek/olgunluk.js';
+import { adAnahtari } from '../src/cekirdek/ortak-metin.js';
 
 export class KuralHatasi extends Error {
   constructor(mesaj, { durum = 400, kod = 'kural', girisModu = null, ek = null } = {}) {
@@ -428,8 +429,7 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
       const hedef = g.hedefTarih != null ? hedefDogrula(g.hedefTarih, bugun) : varsayilanHedef(g.renk, durus, bugun, emniyet);
       // Aynı sorun için ikinci etiket çoğu zaman yanlışlıktır (iş listesi iki kez sayar): önce açık olan gösterilir, yine de açılabilir.
       if (g.yineDeAc !== true) {
-        const sade = (t) => t.toLocaleLowerCase('tr').replace(/\s+/g, ' ').trim();
-        const benzer = store.acikAciklamalar(kum, e.kod).find((x) => (madde ? x.madde === madde.kod : sade(x.aciklama) === sade(aciklama)));
+        const benzer = store.acikAciklamalar(kum, e.kod).find((x) => (madde ? x.madde === madde.kod : adAnahtari(x.aciklama) === adAnahtari(aciklama)));
         if (benzer) throw new KuralHatasi(__('Bu sorun için zaten açık bir etiket var: "{0}".', [benzer.aciklama]), { durum: 409, kod: 'benzer', ek: { benzer: { id: benzer.id, aciklama: benzer.aciklama, olusturma: isoTr(benzer.olusturma) } } });
       }
       hak(kum, 'etiket');

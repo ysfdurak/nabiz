@@ -175,7 +175,7 @@ const ertelemeRozeti = (t) => (t.durum === 'acik' && t.erteleme ? rozet('turuncu
 const sorumlular = (renk) => aktifKisiler().filter((k) => (renk === 'kirmizi' ? k.rol === 'teknisyen' : ['operator', 'teknisyen'].includes(k.rol)));
 /** datetime-local alanının değeri, Türkiye saatiyle (sunucu da öyle okur). */
 const yerelAn = (kaymaMs = 0) => new Date(Date.now() + kaymaMs + 3 * 3600e3).toISOString().slice(0, 16);
-const bugunGun = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' }).format(new Date());
+const bugunGun = () => OrtakZaman.trGunu();
 // Yüzde işareti Türkçede başta (%36), İngilizcede sonda (36%)
 const yuzdeIsareti = (n) => (window.DIL === 'en' ? `${n}%` : `%${n}`);
 const yuzde = (x) => (x == null ? '–' : yuzdeIsareti(Math.round(x * 100)));
@@ -582,7 +582,7 @@ function oeeHesabi(o, h = null) {
 }
 
 /** Türkiye günü (YYYY-AA-GG), n gün önce. */
-const trGunu = (n = 0) => new Date(Date.now() + 3 * 3600e3 - n * 86400e3).toISOString().slice(0, 10);
+const trGunu = (n = 0) => OrtakZaman.gunEkle(OrtakZaman.trGunu(), -n);
 
 /**
  * Ekipman OEE ayrıntısı (17 Aralık 2026 kör testi): tarih aralığı ve vardiya seçilir; o dönemin oranları, nasıl
@@ -1700,7 +1700,7 @@ bekleyenSerit();
 basla().then(kuyruguGonder);
 
 // Sayı alanı odaktayken sayfa kaydırılırsa tarayıcı değeri değiştirir; kullanıcı fark etmeden başka sayı kaydedilirdi.
-document.addEventListener('wheel', (e) => { if (e.target === document.activeElement && e.target.type === 'number') e.target.blur(); }, { passive: true });
+OrtakArayuz.sayiAlaniKoru();
 
 // Gizlilik bağlantısı (Aralık 2026): yalnız canlı demoda (*.ysfdurak.com) görünür; ölçüm de yalnız orada yapılır.
 // Kurum kurulumunda görünmez: kurumun çalışanı ölçülmez, aydınlatmayı kurum kendisi yapar.
