@@ -148,6 +148,10 @@ class Hoyrat(Kosu):
             self.not_et(bolum, "donma", ad, f"{time.time() - t:.0f} sn yanıt yok ({s.hareket})")
         if v["calisti"]:
             self.not_et(bolum, "yazılan HTML çalıştı", ad, f"metin kod gibi çalıştı ({s.hareket})")
+        if len(v["metin"].strip()) < 15:   # sayfa o an yeniden yükleniyor olabilir (Enter bağlantıyı açtı): biraz bekleyip yeniden bakılır
+            with contextlib.suppress(Error):
+                s.wait_for_timeout(2500)
+                v["metin"] = s.evaluate("() => document.body.innerText")
         if len(v["metin"].strip()) < 15:
             self.not_et(bolum, "boş ekran", ad, f"ekranda yazı yok ({s.hareket})")
         if not s.hareket.startswith("json") and (m := next((x for x in SIZINTI.finditer(v["metin"].replace(HTML, "")) if x[0].lower() not in self.izin), None)):   # JSON'daki null kullanıcının kendi verisidir
@@ -240,10 +244,10 @@ class Hoyrat(Kosu):
         if "kabul" in k:
             return self.dosya_alani(k, k["kabul"])
         s, ad = self.ekran(k, "dosya")
-        kabul = s.evaluate("() => [...document.querySelectorAll('input[type=file]')].map(e => e.accept)")
+        kabul = s.evaluate("() => [...document.querySelectorAll('input[type=file]')].map(e => e.webkitdirectory ? null : e.accept)")
         s.context.close()
         for i, t in enumerate(kabul):
-            if (t, i) not in self.basilan:   # tek sayfalı uygulamada gizli dosya alanları her ekranda yeniden görünür
+            if t is not None and (t, i) not in self.basilan:   # klasör seçici (Measure Sieve) dosya listesi almaz   # tek sayfalı uygulamada gizli dosya alanları her ekranda yeniden görünür
                 self.basilan.add((t, i))
                 self.dosya_alani({**k, "sira": i}, t)
 
@@ -292,7 +296,8 @@ class Hoyrat(Kosu):
                 if s.soz or s.istek or s.evaluate(METIN) != once or s.evaluate(GORSEL) != gorsel:
                     break
             else:
-                self.not_et("dosya", "dosya sessizce yutuldu", ad, ad_d)
+                if not soz:   # seçince dosya adı listeye geldi, basılan düğme ekranı eski hâline döndürdü: yutulmuş sayılmaz (İvme)
+                    self.not_et("dosya", "dosya sessizce yutuldu", ad, ad_d)
             s.wait_for_timeout(2500)
             soz += [x for x in s.evaluate(METIN).splitlines() if x.strip() and x not in once]
         except Error as e:
