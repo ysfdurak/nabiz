@@ -596,6 +596,7 @@
   },
   {
    "sayfa": "#/bakim",
+   "yoksay": ["[\\d.,]+ (?:çalışma saati|(?:running|operating|working) hours?)"],
    "adimlar": [
     {
      "ac_hepsi": 1
