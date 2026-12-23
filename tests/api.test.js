@@ -420,6 +420,8 @@ test('QR SVG ve MCP (salt okuma, kurum alanı)', async () => {
     const l = await rpc({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
     assert.deepEqual(l.govde.result.tools.map((t) => t.name).sort(), ['a3_taslagi', 'bakim_durumu', 'ekipman_durumu', 'ekipman_karti', 'etiket_detayi', 'etiketleri_listele', 'guvenilirlik', 'oee_ve_kayiplar', 'otonom_bakim_olgunlugu', 'tpm_ozeti']);
     assert.ok(l.govde.result.tools.every((t) => t.annotations.readOnlyHint));
+    // Tanınmayan alan her araçta reddedilir ve söylenir (MCP turu, 24 Aralık 2026)
+    for (const { name } of l.govde.result.tools) assert.match(JSON.stringify((await rpc({ jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name, arguments: { boyle_bir_alan_yok: 1 } } })).govde), /boyle_bir_alan_yok.*Geçerli alanlar/, name);
     const c = await rpc({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'ekipman_durumu', arguments: {} } });
     assert.equal(JSON.parse(c.govde.result.content[0].text).ekipmanlar.length, 18);
     const ol = await rpc({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'otonom_bakim_olgunlugu', arguments: {} } });

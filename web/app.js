@@ -81,7 +81,7 @@ function svg(etiket, ozellik = {}, ...cocuklar) {
 const istemciKimligi = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`);
 const depo = {
   oku(a) { try { return localStorage.getItem(a); } catch { return null; } },
-  yaz(a, d) { try { localStorage.setItem(a, d); } catch { /* özel pencere: yalnız bu oturum */ } },
+  yaz(a, d) { try { localStorage.setItem(a, d); return true; } catch { return false; /* depo dolu ya da kapalı */ } },
 };
 /**
  * Bağlantısız kontrol kuyruğu. Kontrol gönderilirken ağ yoksa (raf arası kapsama boşluğu) telefonda saklanır; bağlantı
@@ -91,9 +91,11 @@ const depo = {
 const KUYRUK = 'nabiz_bekleyen_kontrol';   // etiketler de burada bekler (tip: 'etiket'); ad eski sürümdeki kayıtlar kaybolmasın diye aynı
 const kuyruk = {
   oku() { try { return JSON.parse(depo.oku(KUYRUK) || '[]'); } catch { return []; } },
-  yaz(l) { depo.yaz(KUYRUK, JSON.stringify(l.slice(-50))); bekleyenSerit(); },
-  ekle(k) { this.yaz([...this.oku(), k]); },
+  yaz(l) { const tamam = depo.yaz(KUYRUK, JSON.stringify(l.slice(-50))); bekleyenSerit(); return tamam; },
+  /** false: telefona yazılamadı. Çağıran "saklandı" demez, formu açık bırakır (24 Aralık 2026: dolu depoda kontrol kayboluyordu). */
+  ekle(k) { return this.yaz([...this.oku(), k]); },
 };
+const saklanamadi = () => __('Bağlantı yok, telefonun deposu da dolu ya da kapalı: kayıt saklanamadı. Bu sayfayı kapatma; bağlantı gelince yeniden gönder.');
 /** Kayıt oturumdaki kişiden başkasına mı ait (yalnız GIRIS=kisi ve şef olmayan oturum)? */
 const baskasininKaydi = (k) => { const o = S ? oturumKisisi() : null; return !!o && o.rol !== 'sef' && !!k.kisi && k.kisi !== o.kod; };
 const agHatasi = (err) => err instanceof TypeError || err?.durum === 0;
@@ -909,7 +911,11 @@ async function kontrolSayfasi(kod) {
       kontrolSonucu(kod, s);
     } catch (err) {
       if (agHatasi(err)) {
-        kuyruk.ekle(govde);
+        if (!kuyruk.ekle(govde)) {
+          bildir(saklanamadi(), 'hata');
+          kaydet.disabled = false;
+          return undefined;
+        }
         taslak.sil(ad);
         const sorunlu = liste.filter((m) => secim[m.kod] === 'nok');
         return sayfa(
@@ -1107,7 +1113,11 @@ function etiketAcSayfasi(kod, q) {
     sorumlu: sorumluSec.value, hedef: hedefTarih.value, cagrilan: cagrilanSec.value, foto: !!fotoBlob || !!foto.files[0] });
   const telefondaSakla = (govde) => {
     // Ağ yok: etiket kontrol gibi kuyruğa girer. Fotoğraf telefon deposuna sığmayabilir, saklanmaz (açıkça söylenir).
-    kuyruk.ekle({ ...govde, tip: 'etiket', istemciId: istemciKimligi(), olusturmaMs: Date.now(), yineDeAc: true });
+    if (!kuyruk.ekle({ ...govde, tip: 'etiket', istemciId: istemciKimligi(), olusturmaMs: Date.now(), yineDeAc: true })) {
+      bildir((govde.durus ? `${__('Ekipmanı kullanma ve mühendislik yöneticisine haber ver: etiket henüz bakım ekibine ulaşmadı.')} ` : '') + saklanamadi(), 'hata');
+      gonder.disabled = false;
+      return;
+    }
     const fotoVar = !!fotoBlob;
     taslak.sil(ad);
     sayfa(
