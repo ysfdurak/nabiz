@@ -254,7 +254,7 @@ with sync_playwright() as p:
     s.goto(adres + "?lang=en")
     s.wait_for_selector("#kisi-penceresi[open]")
     s.locator("#kisi-listesi button").filter(has_text="Operator").first.click()
-    s.get_by_role("button", name="Ali Yılmaz").click()
+    s.get_by_role("button", name="Chris Taylor").click()
     s.wait_for_selector(".liste .satir")
     s.screenshot(path=str(cikti / "ekipman-en.png"))
     s.goto(adres + "?lang=en#/kontrol/RT-03")

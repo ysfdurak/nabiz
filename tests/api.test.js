@@ -876,3 +876,13 @@ test('MCP turu 4c: etiketleri_listele bağlamı doldurmaz, kesildiğini söyler 
     assert.equal((await rpc({ limit: 500 })).govde.result.isError, true, 'üst sınır aşılınca hata');
   } finally { await kapat(); }
 });
+
+test('İngilizce demoda kişi adları İngilizcedir; Türkçe istekte ad değişmez', async () => {
+  const { tarayici, kapat } = await kur();
+  try {
+    const a = tarayici(), TR = /Ali Yılmaz|Murat Kaya/, EN = /Chris Taylor|Daniel Hughes/;
+    const tr = JSON.stringify((await a('/v1/baslangic')).govde), en = JSON.stringify((await a('/v1/baslangic', { headers: { 'x-dil': 'en' } })).govde);
+    assert.match(tr, TR); assert.doesNotMatch(tr, EN);
+    assert.match(en, EN); assert.doesNotMatch(en, TR);
+  } finally { await kapat(); }
+});

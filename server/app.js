@@ -1,6 +1,8 @@
 // HTTP katmanı: alan (kum) çözümleme, giriş, /v1 API, fotoğraf, QR, MCP ve arayüz dosyaları.
 // Kural içermez: kimin hangi alanda çalıştığını belirler, isteği servise iletir, hatayı HTTP'ye çevirir.
 import { dilleCalistir } from './i18n.js';
+import { adCevirici, adlariSar } from './adlar-en.mjs';
+import evrenAdlari from '../veri/evren/evren.json' with { type: 'json' };
 import { createHash, randomBytes, randomInt, scrypt, scryptSync, timingSafeEqual } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { extname, join } from 'node:path';
@@ -160,7 +162,7 @@ export function createApp({ config, store, ana: anaHam, ariza, analiz, log = () 
   async function jsonOku(req) {
     const ham = await govdeOku(req, GOVDE_SINIRI);
     try {
-      const v = ham.length ? JSON.parse(ham.toString('utf8')) : {};
+      const v = ham.length ? JSON.parse(req.adlarTr?.(ham.toString('utf8')) ?? ham.toString('utf8')) : {};
       if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error();
       return v;
     } catch {
@@ -524,7 +526,9 @@ export function createApp({ config, store, ana: anaHam, ariza, analiz, log = () 
   }
 
   // İstek dili: arayüz İngilizcede X-Dil: en gönderir; yazma isteği Türkçe çalışır (kayıt tek dilde, ekranda __d())
-  return { handle: (req, res) => dilleCalistir(req, () => handle(req, res)), bakim, servis, ornekKaynagi: (fn) => { ornekUret = fn; } };
+  // İngilizce demoda kişi adları da İngilizcedir (adlar-en.mjs); kurumda adlar gerçek kişidir, dokunulmaz.
+  const adlar = config.mod !== 'kurum' ? adCevirici(evrenAdlari.kisiler) : null;
+  return { handle: (req, res) => { adlariSar(req, res, adlar); return dilleCalistir(req, () => handle(req, res)); }, bakim, servis, ornekKaynagi: (fn) => { ornekUret = fn; } };
 }
 
 /** <meta name="geri-bildirim"> etiketine kurum ayarını ekler; adres yalnız [A-Za-z0-9.@_+-] (config.js süzer). */
