@@ -1,4 +1,5 @@
 {
+ "turkce": {"evren": "../../veri/evren/evren.json", "gerekce": "demo evrenindeki kişi, mağaza ve şehir adları özel addır"},
  "kayma": {"bekle": ".liste .satir"},
  "yok": {"iki_sekme": "Kayıtlar sunucuda, her kayıt tek istek (sunucu istemciId ile tekrarı ayıklar). Tarayıcıdaki bağlantısız kontrol kuyruğu her eklemede depodan taze okunur (web/app.js kuyruk.ekle → oku, aynı eşzamanlı adımda); seçili kişi tek değer. İki sekmenin birbirini silebileceği ilerleme yok."},
  "diller": {
