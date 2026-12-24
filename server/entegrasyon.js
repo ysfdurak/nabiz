@@ -52,6 +52,8 @@ export function arizaDefteriIstemcisi({ url, anahtar, fetchImpl = fetch }) {
     // tekrarAnahtari: aynı giden kaydı için hep aynı; yanıtı kaybolan istek tekrar gidince Arıza Defteri çift kayıt açmaz (GH-012).
     bildir: (govde, tekrarAnahtari) => iste('/v1/arizalar', { method: 'POST', govde, tekrarAnahtari }),
     kapat: (id, govde, tekrarAnahtari) => iste(`/v1/arizalar/${encodeURIComponent(id)}/kapat`, { method: 'POST', govde, tekrarAnahtari }),
+    /** Onarımı reddedilen arıza: aynı kayıt sürer (Arıza Defteri 0.8.0). Eski sürüm bu adresi tanımaz, 404 döner. */
+    yenidenAc: (id, govde, tekrarAnahtari) => iste(`/v1/arizalar/${encodeURIComponent(id)}/yeniden-ac`, { method: 'POST', govde, tekrarAnahtari }),
   };
 }
 
@@ -64,6 +66,32 @@ export function gidenIsleyici({ store, ariza, simdi = Date.now, log = () => {} }
   // Kurulum başına önek: veritabanı sıfırlanıp giden kimlikleri baştan başlasa da anahtarlar çakışmaz.
   const onek = `nabiz-${String(store.tuz()).replace(/[^A-Za-z0-9]/g, '').slice(0, 10)}`;
   const tekrarAnahtari = (g) => `${onek}-${g.id}`;
+  // Etiketin arıza kaydını açan gönderimler: ilk bildirim ve ret sonrası yeniden açma
+  const ACAN = new Set(['ariza_bildir', 'ariza_yeniden_ac']);
+  /**
+   * Çözüm reddedildi (NB-07, 24 Aralık 2026): Arıza Defteri'ndeki kayıt yeniden açılır; önceden ikinci arıza açılıyor, kapanış
+   * ile ret arasındaki duruş kayboluyordu. Kayıt açılamıyorsa (eski Arıza Defteri 404, iptal, 7 günden eski) yeni kayıt açılır ve
+   * onarımın kapandığı saatten başlar: arıza iki sayılır ama duruş kaybolmaz.
+   */
+  async function yenidenAc(g) {
+    const onceki = store.gidenler('ana', g.etiket).filter((x) => x.id < g.id);
+    const acan = onceki.filter((x) => ACAN.has(x.hedef)).at(-1);
+    if (acan && acan.durum !== 'benzetim') {
+      if (acan.durum !== 'gonderildi') throw new DisServisHatasi('Önce arıza bildirimi gidecek; yeniden açma onu bekliyor.');
+      if (onceki.some((x) => x.hedef === 'ariza_kapat' && x.id > acan.id && x.durum === 'bekliyor')) throw new DisServisHatasi('Önce kapatma gidecek; yeniden açma onu bekliyor.');
+      try {
+        const k = await ariza.yenidenAc(acan.sonuc.id, { gerekce: g.govde.gerekce }, tekrarAnahtari(g));
+        return { id: k.id };
+      } catch (err) {
+        if (!(err instanceof DisServisHatasi) || !err.kalici) throw err;
+        if (err.kod === 'acik') return { id: acan.sonuc.id }; // hiç kapanmamış: istenen durum zaten bu
+      }
+    }
+    const { gerekce, ...bildirim } = g.govde;
+    const k = await ariza.bildir(bildirim, `${tekrarAnahtari(g)}-yeni`);
+    store.etiketBaglanti('ana', g.etiket, { arizaId: k.id });
+    return { id: k.id, yeniKayit: true };
+  }
   async function gonder(g) {
     // Gönderim bir etikete ya da (V2) elle kaydedilmiş bir duruşa bağlıdır; arıza kimliği hangisindeyse oraya yazılır.
     const etiket = g.etiket ? store.etiketBul('ana', g.etiket) : null;
@@ -72,13 +100,17 @@ export function gidenIsleyici({ store, ariza, simdi = Date.now, log = () => {} }
     if (g.hedef === 'ariza_kapat') {
       // Kapatma, kendisinden önceki SON bildirimin açtığı kayda aittir (NB-04, 24 Aralık 2026: çözüm reddedilip yeniden
       // kapatılınca kapatma eski kayda gidiyor, "zaten kapalı" sayılıyor, yeni arıza Arıza Defteri'nde açık kalıyordu).
-      const bildirim = store.gidenler('ana', g.etiket ?? g.durus).filter((x) => x.hedef === 'ariza_bildir' && x.id < g.id).at(-1);
+      const hepsi = store.gidenler('ana', g.etiket ?? g.durus);
+      // Kişi beklediği için geç kalan kapatma, sonradan reddedilip yeniden açılmış kaydı kapatmasın (NB-07)
+      if (hepsi.some((x) => x.hedef === 'ariza_yeniden_ac' && x.id > g.id && x.durum === 'gonderildi')) return { id: arizaId, atlandi: true };
+      const bildirim = hepsi.filter((x) => ACAN.has(x.hedef) && x.id < g.id).at(-1);
       if (bildirim) {
         if (bildirim.durum === 'benzetim') throw new DisServisHatasi('Bildirim gönderilmemişti (bağlantı o sırada tanımlı değildi); kapatılacak kayıt yok.', { kalici: true });
         if (bildirim.durum !== 'gonderildi') throw new DisServisHatasi('Önce arıza bildirimi gidecek; kapatma onu bekliyor.');
         arizaId = bildirim.sonuc?.id ?? arizaId;
       }
     }
+    if (g.hedef === 'ariza_yeniden_ac') return yenidenAc(g);
     if (g.hedef === 'ariza_bildir') {
       const k = await ariza.bildir(g.govde, tekrarAnahtari(g));
       if (g.durus) store.durusBaglanti('ana', g.durus, k.id);

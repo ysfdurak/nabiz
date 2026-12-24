@@ -37,6 +37,7 @@ function defter() {
   const ulas = () => { if (!d.calisir) throw new DisServisHatasi("Arıza Defteri'ne ulaşılamadı (bağlantı)."); };
   d.bildir = async (g) => { ulas(); if (!d.turler.includes(g.tur)) throw new DisServisHatasi('Arıza Defteri 400: Arıza türü bu ekipman tipine ait değil.', { kalici: true, kod: 'kural' }); const id = `G-${d.kayitlar.size + 1}`; d.kayitlar.set(id, { ...g, id }); return { id }; };
   d.kapat = async (id, g) => { ulas(); const k = d.kayitlar.get(id); if (k.bitis) throw new DisServisHatasi('Arıza Defteri 409: Kayıt zaten kapalı.', { kalici: true, kod: 'kapali' }); Object.assign(k, g); return { id, sure_dk: 5 }; };
+  d.yenidenAc = async (id) => { ulas(); const k = d.kayitlar.get(id); if (!k.bitis) throw new DisServisHatasi('Arıza Defteri 409: Kayıt zaten açık.', { kalici: true, kod: 'acik' }); k.bitis = null; return { id }; };
   return d;
 }
 function kur(ana = KURUM) {
@@ -127,9 +128,9 @@ test('NB-04: kesintide reddedilip yeniden kapatılan etiketin yeni arızası aç
   ariza.calisir = true;
   for (let i = 0; i < 6; i++) { await isle(); saat.an += 60_000; }
   const l = [...ariza.kayitlar.values()];
-  assert.equal(l.length, 2);
+  assert.equal(l.length, 1, 'aynı arıza sürer (NB-07)');
   assert.ok(l.every((k) => k.bitis), 'defterde açık arıza kalmadı');
-  assert.equal(l[1].islem, 'Balata değişti');
+  assert.equal(l[0].islem, 'Balata değişti');
 });
 
 test('AD-04: planlı bakım teknisyenden girilir, deftere FL-PLN olarak kapalı gider, duruş sayılmaz', async () => {

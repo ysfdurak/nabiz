@@ -16,6 +16,13 @@ const adres = (v, ad, errors) => {
   try { const u = new URL(t); if (!/^https?:$/.test(u.protocol)) throw new Error(); return t; } catch { errors.push(`${ad} geçerli bir http(s) adresi olmalı.`); return null; }
 };
 
+/**
+ * Sunucu açılırken ek denetim: kurumda ekipman, kişi ve arıza türleri yalnız Arıza Defteri'nden gelir. Adres yokken Nabız
+ * hayali şirketin 18 ekipmanı ve 23 kişisiyle açılıyordu; kurumun kendi listesini girecek yeri yoktu (NB-08, 24 Aralık 2026).
+ */
+export const acilisHatalari = (config) => [...config.errors, ...(config.mod === 'kurum' && !config.arizaUrl
+  ? ['MOD=kurum için ARIZA_DEFTERI_URL gerekli: ekipman, kişi ve arıza türleri Arıza Defteri\'nde tanımlanır. Üçünü birlikte kurmak için kurulum/bakim-seti (kurulum/KURULUM.md).'] : [])];
+
 export function loadConfig(env = process.env) {
   const errors = [];
   let appUrl = String(env.APP_URL || 'http://localhost:8080/').trim();

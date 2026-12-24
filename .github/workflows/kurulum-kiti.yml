@@ -17,5 +17,6 @@ jobs:
       ad: "Nabız"
       duman_ortami: |
         MOD=kurum
+        ARIZA_DEFTERI_URL=http://ariza-defteri:8080
         GIRIS=kisi
         APP_URL=https://nabiz.kurum.test/

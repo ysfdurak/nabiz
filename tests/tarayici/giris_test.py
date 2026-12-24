@@ -2,7 +2,7 @@
 Giriş location.hash'i değiştirir; ekran değişince bayat sayılan yanıt /v1/baslangic olursa giriş ekranı takılı kalır (17 Aralık 2026).
 API testleri bunu göremez: sunucu 200 döner, takılan ekrandır. Sunucuları kendisi açar, gerçek veriye dokunmaz.
 Kullanım: python3 tests/tarayici/giris_test.py [chrome-yolu]"""
-import os, re, signal, subprocess, sys, tempfile, time, urllib.request
+import http.server, os, re, signal, subprocess, sys, tempfile, threading, time, urllib.request
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
@@ -12,8 +12,25 @@ SIFRE = "giris-testi-sifresi-2026"
 NODE = ["node", "--disable-warning=ExperimentalWarning"]
 
 
+class Defter(http.server.BaseHTTPRequestHandler):
+    """Kurum kipi listeleri yalnız Arıza Defteri'nden alır (NB-08): burada yerine gömülü listeyi veren küçük sunucu."""
+    def do_GET(self):
+        var = self.path.startswith("/v1/ana-veriler")
+        self.send_response(200 if var else 404)
+        self.send_header("content-type", "application/json")
+        self.end_headers()
+        self.wfile.write((KOK / "veri/ana-veriler.json").read_bytes() if var else b'{"hata": "yok"}')
+
+    def log_message(self, *a):
+        pass
+
+
+defter = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Defter)
+threading.Thread(target=defter.serve_forever, daemon=True).start()
+
+
 def sunucu(port, giris, dizin):
-    env = {**os.environ, "MOD": "kurum", "GIRIS": giris, "SITE_SIFRESI": SIFRE, "PORT": str(port), "APP_URL": f"http://localhost:{port}/", "DATA_DIR": dizin}
+    env = {**os.environ, "ARIZA_DEFTERI_URL": f"http://127.0.0.1:{defter.server_port}", "MOD": "kurum", "GIRIS": giris, "SITE_SIFRESI": SIFRE, "PORT": str(port), "APP_URL": f"http://localhost:{port}/", "DATA_DIR": dizin}
     s = subprocess.Popen([*NODE, "server/index.js"], cwd=KOK, env=env)
     for _ in range(100):
         try:

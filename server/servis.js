@@ -596,8 +596,14 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
           yetki(kisi.rol === 'sef' || kisi.kod === etiket.kisi, __('Çözümü etiketi açan kişi ya da mühendislik yöneticisi reddeder.'));
           const gerekce = metin(g.neden, __('Neden'), { zorunlu: true });
           if (!store.etiketReddet(kum, id, { kisi: kisi.kod, zaman: an, neden: gerekce })) throw asamaHatasi();
-          // Ekipmanı durduran arıza gitmediyse Arıza Defteri'ne yeniden arıza olarak düşer (eski kayıt onarımda kapanmıştı)
-          if (etiket.durus && etiket.tur) kuyruk(kum, id, 'ariza_bildir', { ekipman: etiket.ekipman, tur: etiket.tur, bildiren: kisi.kod, aciklama: __('Nabız etiketi {0}: çözüm reddedildi: {1}', [id, gerekce]).slice(0, 300), baslangic: isoTr(an) });
+          // Ekipmanı durduran arıza gitmediyse Arıza Defteri'ndeki kayıt yeniden açılır (NB-07). Bildirim alanları, kaydı yeniden
+          // açamayan eski sürüm içindir: yeni kayıt onarımın kapandığı saatten başlar (7 günden eskiyse ret saatinden).
+          if (etiket.durus && etiket.tur) {
+            const neden = __('Nabız etiketi {0}: çözüm reddedildi: {1}', [id, gerekce]).slice(0, 300);
+            const bas = etiket.kapanis && etiket.kapanis > an - 6 * 24 * 3_600_000 ? etiket.kapanis : an;
+            const yeniden = store.gidenler(kum, id).some((x) => x.hedef === 'ariza_bildir');
+            kuyruk(kum, id, yeniden ? 'ariza_yeniden_ac' : 'ariza_bildir', { ...(yeniden ? { gerekce: neden } : {}), ekipman: etiket.ekipman, tur: etiket.tur, bildiren: kisi.kod, aciklama: neden, baslangic: isoTr(bas) });
+          }
           break;
         }
         default: throw new KuralHatasi(__('Bilinmeyen işlem.'));
