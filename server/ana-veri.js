@@ -50,3 +50,24 @@ export function anaVeriKaynagi({ store, ariza, kok, kurum = false, log = () => {
     },
   };
 }
+
+/**
+ * Kurumda liste hiç okunamadıysa (Arıza Defteri henüz açılmadı) kişi ve ekipman listeleri boştur. Sunucu yeniden
+ * başlayınca Nabız ile Arıza Defteri birlikte açılır; yarım dakikada bir denemek, vardiyadakilere 30 sn'ye kadar boş
+ * "Kim olarak çalışıyorsun?" listesi gösteriyordu. Gece yük testinde kayıt bu boşluğa denk geldi: 12 tarayıcının hepsi
+ * kişi seçemedi, ölçüm yalnız açılış isteklerinden oluştu (24 Aralık 2026). İlk iki dakika 2 sn'de bir, sonra 30 sn'de
+ * bir denenir; okununca durur. Döner: ilk denemeyi başlatan işlev.
+ */
+export function okunanaKadarDene(ana, { hizli = 2000, hizliSure = 120_000, yavas = 30_000, simdi = Date.now, zamanla = setTimeout } = {}) {
+  const bas = simdi();
+  const sonraki = () => {
+    const t = zamanla(tur, simdi() - bas < hizliSure ? hizli : yavas);
+    t?.unref?.();
+  };
+  async function tur() {
+    if (ana.okundu()) return;
+    await ana.yenile();
+    if (!ana.okundu()) sonraki();
+  }
+  return sonraki;
+}

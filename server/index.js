@@ -4,7 +4,7 @@ import { mkdirSync } from 'node:fs';
 import { acilisHatalari, kok, loadConfig } from './config.js';
 import { openStore } from './store.js';
 import { createApp } from './app.js';
-import { anaVeriKaynagi } from './ana-veri.js';
+import { anaVeriKaynagi, okunanaKadarDene } from './ana-veri.js';
 import { analizIstemcisi, arizaDefteriIstemcisi, gidenIsleyici } from './entegrasyon.js';
 import { sabahZamanlayici } from './bildirim.js';
 import { ornekGecmis } from '../src/cekirdek/ornek.js';
@@ -47,8 +47,9 @@ setInterval(() => { vitrin(); sabah.kontrol().catch((e) => log(`Sabah özeti: ${
 setInterval(() => { app.bakim(); vitrin(); }, 3600e3).unref();
 // Tanımlar (kişi, ekipman, vardiya) 5 dakikada bir: kurulum gününde yeni kişi bir saat giriş yapamıyordu (24 Aralık 2026)
 setInterval(() => ana.yenile(), 5 * 60_000).unref();
-// Kurumda liste hiç okunamadıysa (Arıza Defteri henüz açılmadı) ekranlar boştur: okunana kadar yarım dakikada bir denenir
-if (config.mod === 'kurum') setInterval(() => { if (!ana.okundu()) ana.yenile(); }, 30_000).unref();
+// Kurumda liste hiç okunamadıysa (Arıza Defteri henüz açılmadı) ekranlar boştur: okunana kadar önce 2 sn'de bir (ilk iki
+// dakika), sonra yarım dakikada bir denenir (okunanaKadarDene)
+if (config.mod === 'kurum' && !ana.okundu()) okunanaKadarDene(ana)();
 
 const server = createServer(app.handle);
 server.requestTimeout = 60_000;
