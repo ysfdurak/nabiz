@@ -376,7 +376,7 @@ async function ekipmanSayfasi() {
   const eksik = v.ekipmanlar.filter((e) => e.calisiyor && !e.kontrol);
   const oneri = (eksik.find((e) => !e.duruyor) ?? eksik[0] ?? v.ekipmanlar[0])?.kod ?? 'RT-03';
   sayfa(
-    el('div', { class: 'baslik-satir' }, el('h1', {}, __('Ekipman')), el('span', { class: 'soluk' }, __('{0}. vardiya · kontrol {1}/{2}', [v.vardiya.no, yapilan, beklenen]))),
+    el('div', { class: 'baslik-satir' }, el('h1', {}, __('Ekipman')), el('span', { class: 'soluk' }, v.vardiya.no ? __('{0}. vardiya · kontrol {1}/{2}', [v.vardiya.no, yapilan, beklenen]) : __('Şu an vardiya dışı'))),
     el('p', { class: 'ipucu' }, __('Ekipmanın üzerindeki QR kodu telefon kamerasıyla okutursan doğrudan kartı açılır.')),
     // Demo ziyaretçisi (mülakatçı) 5 dakikada değeri görsün: üç adımlı yol
     S.demo ? el('div', { class: 'dene' }, el('strong', {}, __('5 dakikada dene')), el('ol', {},
@@ -412,10 +412,10 @@ async function ekipmanSayfasi() {
 async function bakimAl() {
   try { return await api('/v1/bakim'); } catch { return null; }
 }
-const BAKIM_DURUM = { gecikti: ['kirmizi', __('Takvime göre gecikti')], oneriye_gore: ['turuncu', __('Önerilen aralık aşıldı')], yaklasiyor: ['sari', __('Yaklaşıyor')], normal: ['yesil', __('Zamanında')] };
+const BAKIM_DURUM = { gecikti: ['kirmizi', __('Takvime göre gecikti')], oneriye_gore: ['turuncu', __('Önerilen aralık aşıldı')], yaklasiyor: ['sari', __('Yaklaşıyor')], kayit_yok: ['gri', __('Bakım kaydı yok')], normal: ['yesil', __('Zamanında')] };
 const gunAy = (g) => (g ? gunYaz(g) : '–');
 /** Bakım satırının tek cümlesi: son bakım, sayaç, sıradaki. */
-const bakimCumlesi = (x) => __('Son bakım {0} · {1} gün{2} · sıradaki {3}{4}', [gunAy(x.sonBakim), x.bakimdanBeriGun ?? '–', x.bakimdanBeriSaat != null ? ' / ' + __('{0} çalışma saati', [sayi(x.bakimdanBeriSaat)]) : '', gunAy(x.sonrakiPlan), x.durum === 'gecikti' ? (' ' + __('({0} gün geç)', [x.gecikmeGun])) : '']);
+const bakimCumlesi = (x) => x.durum === 'kayit_yok' ? __('Son planlı bakımın tarihi bilinmiyor; bir kez girilince takvim işler.') : __('Son bakım {0} · {1} gün{2} · sıradaki {3}{4}', [gunAy(x.sonBakim), x.bakimdanBeriGun ?? '–', x.bakimdanBeriSaat != null ? ' / ' + __('{0} çalışma saati', [sayi(x.bakimdanBeriSaat)]) : '', gunAy(x.sonrakiPlan), x.durum === 'gecikti' ? (' ' + __('({0} gün geç)', [x.gecikmeGun])) : '']);
 
 async function kartSayfasi(kod) {
   const v = await api(`/v1/ekipman/${encodeURIComponent(kod)}`);
@@ -440,11 +440,12 @@ async function kartSayfasi(kod) {
       el('a', { class: 'dugme', href: `#/etiket-ac/${e.kod}` }, __('Etiket aç'))),
     etiketsizKutusu(v.etiketsiz, e.kod),
     bakimYeri,
+    !e.pasif && ['teknisyen', 'sef'].includes(kisi()?.rol) ? el('p', {}, el('a', { class: 'dugme kucuk', href: `#/durus/${e.kod}?planli=1` }, __('Planlı bakım yapıldı'))) : null,
     el('section', { class: 'grup' }, el('h2', {}, __('Açık etiketler ({0})', [v.acikEtiketler.length])),
       v.acikEtiketler.length ? etiketListesi(v.acikEtiketler) : el('p', { class: 'soluk' }, __('Açık etiket yok.'))),
     el('section', { class: 'grup' }, el('h2', {}, __('Son kontroller')),
       v.sonKontroller.length ? el('ul', { class: 'liste sade' }, ...v.sonKontroller.map((k) => el('li', {},
-        (__('{0} · {1}. vardiya · {2} · {3} sn ·', [gunSaat(k.bitis), k.vardiya, k.kisiAd, k.sureSn]) + ' '),
+        `${gunSaat(k.bitis)} · ${vardiyaAd(k.vardiya)} · ${k.kisiAd} · ${__('{0} sn', [k.sureSn])} · `,
         k.nokSayisi ? rozet('sari', __('{0} sorun', [k.nokSayisi])) : rozet('yesil', __('sorun yok'))))) : el('p', { class: 'soluk' }, __('Son 7 günde kontrol yok.'))),
     v.kapananEtiketler.length ? el('section', { class: 'grup' }, el('h2', {}, __('Son kapanan etiketler')), etiketListesi(v.kapananEtiketler)) : null,
     el('section', { class: 'grup' }, el('div', { class: 'baslik-satir' }, el('h2', {}, __('Duruşlar')), el('a', { class: 'dugme kucuk', href: `#/durus/${e.kod}` }, __('Duruş kaydet'))),
@@ -456,6 +457,12 @@ async function kartSayfasi(kod) {
           : el('p', { class: 'soluk' }, __('Son 30 günde arıza yok.'))),
   );
 }
+
+/** Vardiya adı; 0: vardiya saatlerinin dışında. */
+const vardiyaAd = (no) => (no ? __('{0}. vardiya', [no]) : __('vardiya dışı'));
+/** "3. vardiya (00-08)": saatler Arıza Defteri'nin takviminden (kurumda 07-15-23 olabilir). */
+const saatMetni = (s) => { const dk = ((Math.round(s * 60) % 1440) + 1440) % 1440, d = dk % 60; return String(Math.floor(dk / 60) || (s >= 24 ? 24 : 0)).padStart(2, '0') + (d ? `:${String(d).padStart(2, '0')}` : ''); };
+const vardiyaSaatli = (v) => __('{0}. vardiya ({1}-{2})', [v.no, saatMetni(v.basSaat), saatMetni(v.bitSaat)]);
 
 /** Etiket aşamaları (17 Aralık 2026 kör testi): renk ve rozet; sunucudaki kurallar.js ASAMALAR ile aynı sıra. */
 const ASAMA_AD = { acik: __('Açık'), atandi: __('Atandı'), mudahale: __('Müdahalede'), beklemede: __('Beklemede'), onay: __('Onay bekliyor'), kapali: __('Kapalı') };
@@ -499,7 +506,8 @@ function durusSatiri(d) {
   return li;
 }
 
-function durusSayfasi(kod) {
+/** planli: aynı form planlı bakım için (tür sorulmaz, bitmiş iş girilir). */
+function durusSayfasi(kod, planli = false) {
   const e = ekipmanBul(kod);
   if (!e) throw new Error(__('Ekipman bulunamadı.'));
   const turler = aktifTurler(e.tip);
@@ -513,18 +521,19 @@ function durusSayfasi(kod) {
   const aciklama = el('input', { type: 'text', id: 'aciklama', maxlength: 300, placeholder: __('Kısa not (isteğe bağlı)') });
   const basla = el('input', { type: 'datetime-local', id: 'baslangic', max: yerelAn(), min: yerelAn(-7 * 86400e3) });
   const baslaAlani = el('div', { class: 'alan' }, el('label', { for: 'baslangic' }, __('Ne zaman başladı? (isteğe bağlı)')), basla,
-    el('small', { class: 'soluk' }, __('Boş bırakırsan: bitmiş duruş az önce bitti, süren duruş şimdi başladı sayılır.')));
+    el('small', { class: 'soluk' }, planli ? __('Boş bırakırsan bakım az önce bitti sayılır. En çok 7 gün geriye girilir.') : __('Boş bırakırsan: bitmiş duruş az önce bitti, süren duruş şimdi başladı sayılır.')));
   const sureAlani = el('div', { class: 'alan' }, el('label', { for: 'sure' }, __('Kaç dakika sürdü?')), sure);
   const devamGuncelle = () => { sureAlani.classList.toggle('gizli', devam.checked); sure.required = !devam.checked; };
   devam.addEventListener('change', devamGuncelle);
-  const ad = `durus:${kod}`;
+  const ad = `${planli ? 'bakim' : 'durus'}:${kod}`;
   const t = taslak.oku(ad);
   if (t) { sec.value = t.tur; sure.value = t.sure; devam.checked = t.devam; aciklama.value = t.aciklama; basla.value = t.baslangic; }
   devamGuncelle();
   const sakla = () => taslak.yaz(ad, { tur: sec.value, sure: sure.value, devam: devam.checked, aciklama: aciklama.value, baslangic: basla.value });
   const gonder = el('button', { type: 'submit', class: 'dugme birincil genis' }, __('Kaydet'));
-  sayfa(geri(`#/e/${kod}`, e.kod), el('h1', {}, __('{0} duruş kaydı', [e.kod])),
-    el('p', { class: 'ipucu' }, S.demo || !S.baglantilar.arizaYazma
+  sayfa(geri(`#/e/${kod}`, e.kod), el('h1', {}, planli ? __('{0} planlı bakım', [e.kod]) : __('{0} duruş kaydı', [e.kod])),
+    el('p', { class: 'ipucu' }, planli ? (S.demo || !S.baglantilar.arizaYazma ? __('Deneme alanında kaydedilir ama Arıza Defteri\'nin bakım takvimini değiştirmez.')
+      : __('Bakım bitince gir. Arıza Defteri\'ne gider; son bakım, sayaç ve sıradaki bakım tarihi buna göre yenilenir.')) : S.demo || !S.baglantilar.arizaYazma
       ? __('Bitmiş duruş Kayıp sayfasında hemen görünür: duruş süresi, kullanılabilirlik, 6 büyük kayıp ve Pareto. Hız ve kalite kaydı yalnız Pareto\'ya girer; bu iki oran üretim verisinden hesaplanır.')
       : __('Kayıt Arıza Defteri\'ne gider; kapanınca 6 büyük kayıp ve Pareto\'da görünür. OEE oranları Arıza Defteri\'nin vardiya üretim verisinden hesaplanır.')),
     el('form', { class: 'form', oninput: sakla, onchange: sakla, onsubmit: async (ev) => {
@@ -533,14 +542,14 @@ function durusSayfasi(kod) {
       if (!k) return;
       gonder.disabled = true;
       try {
-        await api('/v1/durus', { method: 'POST', govde: { ekipman: kod, tur: sec.value, kisi: k.kod, devam: devam.checked, sureDk: devam.checked ? null : Number(sure.value), baslangic: basla.value || null, aciklama: aciklama.value || null } });
+        await api('/v1/durus', { method: 'POST', govde: { ekipman: kod, ...(planli ? { planli: true } : { tur: sec.value }), kisi: k.kod, devam: devam.checked, sureDk: devam.checked ? null : Number(sure.value), baslangic: basla.value || null, aciklama: aciklama.value || null } });
         taslak.sil(ad);
-        bildir(__('Duruş kaydedildi.'));
+        bildir(planli ? __('Planlı bakım kaydedildi; takvim bir iki dakikada yenilenir.') : __('Duruş kaydedildi.'));
         location.hash = `#/e/${kod}`;
       } catch (err) { bildir(err.message, 'hata'); gonder.disabled = false; }
     } },
-    el('div', { class: 'alan' }, el('label', { for: 'tur' }, __('Duruş türü')), sec),
-    el('label', { class: 'onay notr' }, devam, el('span', {}, __('Duruş hâlâ devam ediyor (bitince karttan bitir)'))),
+    planli ? null : el('div', { class: 'alan' }, el('label', { for: 'tur' }, __('Duruş türü')), sec),
+    planli ? null : el('label', { class: 'onay notr' }, devam, el('span', {}, __('Duruş hâlâ devam ediyor (bitince karttan bitir)'))),
     sureAlani, baslaAlani,
     el('div', { class: 'alan' }, el('label', { for: 'aciklama' }, __('Açıklama')), aciklama),
     gonder));
@@ -611,13 +620,13 @@ async function oeeEkipmanSayfasi(kod, q) {
         return el('a', { class: 'filtre' + (sec ? ' secili' : ''), 'aria-current': sec ? 'true' : null, href: adres(trGunu(n - 1), bugun, v.vardiya) }, ad);
       })),
       el('div', { class: 'satir-alanlar' }, el('label', {}, __('Başlangıç'), ' ', basG), el('label', {}, __('Bitiş'), ' ', bitG), el('button', { type: 'submit', class: 'dugme kucuk' }, __('Göster'))),
-      el('span', { class: 'filtreler' }, ...[['', __('Bütün vardiyalar')], ['3', __('3. vardiya (00-08)')], ['1', __('1. vardiya (08-16)')], ['2', __('2. vardiya (16-24)')]].map(([no, ad]) => {
+      el('span', { class: 'filtreler' }, ...[['', __('Bütün vardiyalar')], ...[...S.vardiyalar].sort((x, y) => x.basSaat - y.basSaat).map((x) => [String(x.no), vardiyaSaatli(x)])].map(([no, ad]) => {
         const sec = String(v.vardiya ?? '') === no;
         return el('a', { class: 'filtre' + (sec ? ' secili' : ''), 'aria-current': sec ? 'true' : null, href: adres(v.bas, v.bit, no) }, ad);
       }))),
     el('p', { class: 'sonuc' }, o.planliDk
       ? __('{0} – {1}{2}: {3} vardiyada OEE {4}. Planlı sürenin {5} duruşa, {6} hıza, {7} kaliteye gitti.', [tarih(v.bas), tarih(v.bit), v.vardiya ? ` · ${__('{0}. vardiya', [v.vardiya])}` : '', v.hesap.vardiyaSayisi, yuzde1(o.oee), yuzde1(o.kayipDk.durus / o.planliDk), yuzde1(o.kayipDk.hiz / o.planliDk), yuzde1(o.kayipDk.kalite / o.planliDk)])
-      : __('Bu dönemde bitmiş vardiya verisi yok.')),
+      : __('Bu dönemde vardiya üretimi (iş adedi) yok; OEE hesaplanamaz.')),
     o.uyari ? el('p', { class: 'uyari-kutu', role: 'alert' }, __('Performans %100\'ü geçiyor: ideal hız düşük tanımlanmış ya da iş adedi yanlış sayılmış.')) : null,
     el('div', { class: 'kpiler dort' },
       kpi('OEE', o.oee, __('dünya sınıfı %85')),
@@ -634,7 +643,7 @@ async function oeeEkipmanSayfasi(kod, q) {
       durusTur.length ? el('ul', { class: 'liste sade' }, ...durusTur.map((t) => el('li', {}, el('a', { href: `#/a3/${t.kod}` }, el('strong', {}, t.kod), ' ', __d(t.ad)), ' · ', __('{0} kez · {1}', [t.adet, saatDk(t.sureDk)]))))
         : el('p', { class: 'soluk' }, __('Bu dönemde arıza ya da duruş kaydı yok.')),
       v.kayitlar.length ? el('details', {}, el('summary', {}, __('Kayıtlar ({0})', [v.kayitSayisi])),
-        el('ul', { class: 'liste sade' }, ...v.kayitlar.map((x) => el('li', {}, `${String(x.baslangic).slice(0, 16).replace('T', ' ')} · `, __('{0}. vardiya', [x.vardiya]), ' · ', el('strong', {}, x.tur.kod), ' ', __d(x.tur.ad), ` · ${saatDk(x.sure_dk)}`, x.yerel ? el('span', { class: 'soluk' }, ` · ${__('burada kaydedildi')}`) : null))),
+        el('ul', { class: 'liste sade' }, ...v.kayitlar.map((x) => el('li', {}, `${String(x.baslangic).slice(0, 16).replace('T', ' ')} · `, vardiyaAd(x.vardiya), ' · ', el('strong', {}, x.tur.kod), ' ', __d(x.tur.ad), ` · ${saatDk(x.sure_dk)}`, x.yerel ? el('span', { class: 'soluk' }, ` · ${__('burada kaydedildi')}`) : null))),
         v.kayitSayisi > v.kayitlar.length || v.kayitKesildi ? el('p', { class: 'soluk kucuk-yazi' }, __('Son 50 kayıt gösteriliyor.')) : null) : null),
     el('section', { class: 'grup' }, el('h2', {}, __('Vardiya kontrolleri')),
       el('p', {}, v.kontrol.toplam ? __('Bu dönemde {0} kontrol yapıldı; {1} tanesinde sorun işaretlendi.', [v.kontrol.toplam, v.kontrol.sorunlu]) : __('Bu dönemde kontrol kaydı yok.'))),
@@ -649,9 +658,31 @@ function kayipCumlesi(d, enBuyukTur, gun) {
   return __('Son {0} günde değerli işe giden süre: planlı sürenin {1}. En büyük kayıp {2} ({3}): {4}.{5}', [gun, yuzde(d.kayipDk.deger / t), kayip[0], yuzde(kayip[1] / t), kayip[2], enBuyukTur ? (' ' + __('Duruşta ilk sıradaki tür {0} ({1}); A3 için aşağıdaki listeden aç.', [enBuyukTur.kod, window.__d(enBuyukTur.ad).toLocaleLowerCase(window.DIL === 'en' ? 'en' : 'tr')])) : '']);
 }
 
+/** İş adedi girilmemiş kurum (NB-05): OEE hesaplanamaz; ölçülen kullanılabilirlik ve duruşlar gösterilir, yorum uydurulmaz. */
+function kayipUretimsiz(v, gun) {
+  const k = v.kullanilabilirlik;
+  const duranlar = v.kayiplar.filter((x) => !['hiz', 'kalite'].includes(x.kod)), enBuyuk = Math.max(...duranlar.map((x) => x.sureDk), 1);
+  const satirlar = [...v.ekipmanlar].sort((a, b) => (a.kullanilabilirlik ?? 2) - (b.kullanilabilirlik ?? 2));
+  sayfa(
+    el('div', { class: 'baslik-satir' }, el('h1', {}, __('Kayıp ve kullanılabilirlik')),
+      el('span', { class: 'filtreler' }, ...['7', '30', '90'].map((g) => el('a', { class: 'filtre' + (g === gun ? ' secili' : ''), 'aria-current': g === gun ? 'true' : null, href: `#/kayip?gun=${g}` }, __('{0} gün', [g]))))),
+    el('p', { class: 'sonuc' }, k ? __('Son {0} günde kullanılabilirlik {1}: planlı {2} sürenin {3} kadarı duruşa gitti.', [gun, yuzde1(k.oran), saatDk(k.planliDk), saatDk(k.durusDk)]) : __('Bu dönemde planlı çalışma süresi yok.')),
+    el('p', { class: 'ipucu' }, __('OEE için vardiya başına iş adedi gerekir; bu dönemde girilmemiş. Arıza Defteri → Tanımlar → "Geçmiş ve üretim" sekmesinden WMS çıktısını alınca performans, kalite ve OEE burada görünür.')),
+    el('section', { class: 'grup' }, el('h2', {}, __('Duruş kayıpları')),
+      duranlar.some((x) => x.adet) ? el('ul', { class: 'liste sade cubuklu' }, ...duranlar.map((x) => el('li', {}, el('span', {}, x.ad), cubuk(x.sureDk / enBuyuk), el('span', { class: 'sag' }, __('{0} · {1} kayıt', [saatDk(x.sureDk), x.adet]))))) : el('p', { class: 'soluk' }, __('Bu dönemde arıza ya da duruş kaydı yok.'))),
+    v.pareto.length ? el('section', { class: 'grup' }, el('h2', {}, __('Pareto: en çok süre kaybettiren türler')),
+      el('ol', { class: 'liste pareto' }, ...v.pareto.map((p) => el('li', {}, el('a', { class: 'satir', href: `#/a3/${p.kod}` }, el('span', { class: 'satir-ana' }, el('strong', {}, p.kod), ' ', p.ad), cubuk(p.durusDk / (v.pareto[0].durusDk || 1)),
+        el('span', { class: 'satir-yan soluk' }, __('{0} · {1} kez · kümülatif {2}', [saatDk(p.durusDk), p.adet, yuzde(p.kumulatif)]))))))) : null,
+    el('section', { class: 'grup' }, el('h2', {}, __('Ekipman (en düşük kullanılabilirlikten)')),
+      el('div', { class: 'tablo-kap' }, el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, __('Ekipman')), el('th', { class: 'sag' }, __('Kullanılabilirlik')), el('th', { class: 'sag' }, __('Arıza')), el('th', { class: 'sag' }, __('Duruş')))),
+        el('tbody', {}, ...satirlar.map((x) => el('tr', {}, el('td', {}, el('a', { href: `#/e/${x.kod}` }, x.kod)), el('td', { class: 'sag' }, x.kullanilabilirlik == null ? '–' : yuzde1(x.kullanilabilirlik)), el('td', { class: 'sag' }, String(x.arizaSayisi)), el('td', { class: 'sag' }, saatDk(x.durusDk)))))))),
+  );
+}
+
 async function kayipSayfasi(q) {
   const gun = q.get('gun') || '30';
   const v = await api(`/v1/kayip?gun=${encodeURIComponent(gun)}`);
+  if (!v.uretimVar) return kayipUretimsiz(v, gun);
   const d = v.oee.depo;
   const toplamDk = d.planliDk || 1;
   const parca = (ad, dk, sinif) => {
@@ -738,7 +769,10 @@ async function analizSayfasi() {
   const say = (s) => (r?.turler || []).filter((t) => t.sinif === s).length;
   // "forklift, konveyör hattı ve sorter": ad katalogdan çevrilir, bağlaç Intl.ListFormat'tan (İngilizcede "and")
   const liste = (l) => new Intl.ListFormat('tr', { type: 'conjunction' }).format(l.map((t) => window.__d(t.ad).toLocaleLowerCase(window.DIL === 'en' ? 'en' : 'tr')));
-  const sonucMaddeleri = [
+  const yeterli = (r?.turler || []).some((t) => t.sinif !== 'yetersiz');
+  // Kayıt azken "sıklaştırmak gerekmiyor" ya da "0 tür aşınıyor" denmez: veri yok, sonuç da yok (24 Aralık 2026)
+  const sonucMaddeleri = !rt.length || !yeterli ? [__('Bakım aralığı önermek için yeterli arıza kaydı yok; şirketin kendi aralığıyla devam et.')] : [
+    r.yetersizTipler?.length ? __('{0} için yeterli arıza kaydı yok; öneri verilmedi.', [liste(r.yetersizTipler)]) : '',
     kisalt.length ? __('{0} için bakım sıklaştırılmalı ({1} gün).', [liste(kisalt), kisalt.map((t) => `${sayi(t.mevcut_gun)} → ${Math.round(t.onerilen_gun)}`).join(', ')]) : __('Hiçbir tipte bakımı sıklaştırmak gerekmiyor.'),
     uzat.length ? __('{0} için aralık uzatılabilir; bu yalnız arıza duruşu hesabıdır, emniyet muayenesi ve üretici talimatı ayrıca bakılmalı.', [liste(uzat)]).replace(/^./, (h) => h.toLocaleUpperCase('tr-TR')) : '',
     __('{0} arıza türü aşınıyor (planlı bakımla önlenir), {1} tür rastgele (bakım sıklığı etkilemez; kontrol listesi ve kök neden analizi azaltır){2}.', [say('asinma'), say('rastgele'), say('erken') ? __(', {0} türde bakımdan hemen sonra arıza artıyor (bakım işinin kalitesine bakılmalı)', [say('erken')]) : '']),
@@ -756,6 +790,7 @@ async function analizSayfasi() {
   const bakimOzet = b ? [
     b.sayilar.gecikti ? __('{0} ekipmanın planlı bakımı takvime göre gecikti.', [b.sayilar.gecikti]) : __('Takvime göre geciken bakım yok.'),
     b.sayilar.yaklasiyor ? __('{0} bakım 3 gün içinde.', [b.sayilar.yaklasiyor]) : '',
+    b.sayilar.kayitYok ? __('{0} ekipmanın hiç planlı bakım kaydı yok: son bakımını ekipman kartından gir ya da geçmişi Arıza Defteri\'nin Tanımlar ekranından al.', [b.sayilar.kayitYok]) : '',
     b.sayilar.oneriyeGore ? __('{0} ekipman analizin önerdiği aralığı aştı (takvim henüz gelmedi).', [b.sayilar.oneriyeGore]) : '',
     b.sapma?.length ? __('{0} ekipman tipinden belirgin sık arıza yapıyor: {1}.', [b.sapma.length, b.sapma.map((x) => x.kod).join(', ')]) : '',
   ].filter(Boolean) : [__('Bakım takvimi alınamadı (Arıza Defteri).')];
@@ -792,7 +827,7 @@ async function analizSayfasi() {
     !r ? el('p', { class: 'durum sari', role: 'status' }, __('Bakım aralığı önerisi şu an alınamıyor (Nabız Analiz servisine ulaşılamadı). Bakım takvimi aşağıda.')) : null,
     el('ul', { class: 'sonuc maddeli' }, ...[...bakimOzet, ...(r ? sonucMaddeleri : [])].map((m) => el('li', {}, m))),
     r?.uyari ? el('p', { class: 'durum sari' }, r.uyari) : null,
-    r?.veriKaynagi && !r.veriKaynagi.kalibre ? el('p', { class: 'durum sari' }, __('Kalibre edilmedi: {0}', [r.veriKaynagi.not])) : null, // GH-015
+    r?.veriKaynagi && !r.veriKaynagi.kalibre ? el('p', { class: 'durum sari' }, __('Kalibre edilmedi: {0}', [__d(r.veriKaynagi.not)])) : null, // GH-015
     b?.takvim ? takvimBolumu(b.takvim) : null,
     b?.sapma ? sapmaBolumu(b.sapma, b.sapmaDonemGun) : null,
     b ? el('section', { class: 'grup' }, el('h2', {}, __('Ekipman bakım durumu')),
@@ -800,7 +835,7 @@ async function analizSayfasi() {
       normal.length ? el('details', {}, el('summary', {}, __('Zamanında olan {0} ekipman', [normal.length])), el('ul', { class: 'liste' }, ...normal.map(bakimSatiri))) : null,
       el('p', { class: 'ipucu' }, b.sayilar.oneriyeGore ? __('Takvim ve sayaç Arıza Defteri\'nden. "Önerilen aralık aşıldı": takvim gelmedi ama veri daha sık bakım diyor; bu bir gecikme değil, karar konusu.') : __('Takvim ve sayaç Arıza Defteri\'nden.')))
       : el('p', { class: 'durum sari' }, __('Bakım takvimi alınamadı (Arıza Defteri).')),
-    r ? el('section', { class: 'grup' }, el('h2', {}, __('Bakım aralığı önerisi')),
+    r && !r.tipler.length ? null : r ? el('section', { class: 'grup' }, el('h2', {}, __('Bakım aralığı önerisi')),
       el('ul', { class: 'liste sade' }, ...r.tipler.map((t) => el('li', { class: 'aralik-oneri' },
         el('div', { class: 'baslik-satir' }, el('strong', {}, t.ad), el('span', { class: 'aralik-sayi' }, (__('{0} gün →', [sayi(t.mevcut_gun)]) + ' '), el('b', {}, aralikMetni(t)))),
         el('p', {}, t.gerekce),
@@ -1012,7 +1047,10 @@ function etiketAcSayfasi(kod, q) {
   const duruyor = () => durusHayir.checked;
   const durusCevaplandi = () => durusHayir.checked || durusEvet.checked;
   const turSec = el('select', { id: 'tur' }, el('option', { value: '' }, __('Arıza türü seç')), ...turler.map((t) => el('option', { value: t.kod }, t.ad)));
-  const turAlani = el('div', { class: 'alan gizli' }, el('label', { for: 'tur' }, __('Arıza türü')), turSec);
+  const turNot = el('small', { class: 'soluk' }, __('Bu maddenin arıza türü tanımlı değil; en yakın olanı seç, arıza ona yazılır.'));
+  const turAlani = el('div', { class: 'alan gizli' }, el('label', { for: 'tur' }, __('Arıza türü')), turSec, turNot);
+  const maddeTuru = () => turler.some((t) => t.kod === liste.find((m) => m.kod === maddeSec.value)?.tur);
+  const turGerekli = () => duruyor() && turler.length > 0 && !maddeTuru();
   const foto = el('input', { type: 'file', id: 'foto', accept: 'image/*', capture: 'environment', hidden: true });
   // capture olan alan telefonda yalnız kamerayı açar; önceden çekilmiş fotoğraf için ikinci alan
   const fotoSec = el('input', { type: 'file', id: 'foto-sec', accept: 'image/*', hidden: true });
@@ -1064,7 +1102,9 @@ function etiketAcSayfasi(kod, q) {
     durusEvet.disabled = emniyet;
     if (renk() !== 'kirmizi') { durusHayir.checked = false; durusEvet.checked = false; }
     durusAlani.classList.toggle('gizli', renk() !== 'kirmizi');
-    turAlani.classList.toggle('gizli', !(duruyor() && !maddeSec.value));
+    // Hazır listenin türü bu kurumda yoksa (NB-02) madde seçili olsa da tür sorulur
+    turAlani.classList.toggle('gizli', !turGerekli());
+    turNot.classList.toggle('gizli', !maddeSec.value);
     sorumluDoldur();
     const ok = operatorKirmizi();
     sorumluAlani.classList.toggle('gizli', ok);
@@ -1136,12 +1176,17 @@ function etiketAcSayfasi(kod, q) {
       durusEvet.focus();
       return;
     }
+    if (turGerekli() && !turSec.value) {
+      bildir(__('Ekipman çalışamıyorsa arıza türü seçilmeli.'), 'hata');
+      turSec.focus();
+      return;
+    }
     gonder.disabled = true;
     benzerYeri.replaceChildren();
     await fotoIsi;
     const govde = {
       ekipman: kod, renk: renk(), madde: maddeSec.value || null, aciklama: aciklama.value, kisi: k.kod,
-      durus: duruyor(), tur: duruyor() && !maddeSec.value ? turSec.value || null : null, kontrol: q.get('kontrol') || null,
+      durus: duruyor(), tur: turGerekli() ? turSec.value || null : null, kontrol: q.get('kontrol') || null,
       ...(operatorKirmizi() ? (cagrilanSec.value ? { cagrilan: cagrilanSec.value } : {})
         : { ...(sorumluSec.value ? { sorumlu: sorumluSec.value } : {}), ...(hedefTarih.value ? { hedefTarih: hedefTarih.value } : {}) }),
     };
@@ -1156,8 +1201,6 @@ function etiketAcSayfasi(kod, q) {
     } catch (err) {
       gonder.disabled = false;
       if (agHatasi(err)) {
-        // Sunucunun reddedeceği eksik etiket kuyruğa girmesin
-        if (govde.durus && !govde.madde && !govde.tur) return bildir(__('Ekipman çalışamıyorsa arıza türü seçilmeli.'), 'hata');
         return telefondaSakla(govde);
       }
       if (err.kod === 'benzer') {
@@ -1227,6 +1270,24 @@ function gonderimKisiFormu(g, yenile) {
       } catch (err) { bildir(err.message, 'hata'); }
     } }, sec, el('button', { type: 'submit', class: 'dugme' }, __('Yeniden gönder')))
       : el('p', { class: 'soluk' }, __('Kişiyi mühendislik yöneticisi değiştirir.')));
+}
+
+/** Ekipmanı durduran etiketin türü seçilmemiş ya da Arıza Defteri türü reddetmiş: bakım ekibi seçer, arıza o an gider (NB-02). */
+function etiketTurFormu(t, yenile) {
+  const bildirim = t.gonderimler.filter((g) => g.hedef === 'ariza_bildir').at(-1);
+  if (!t.durus || (bildirim && (bildirim.durum !== 'hata' || bildirim.sonuc?.kisiGerekli))) return null;
+  const k = kisi();
+  const turler = aktifTurler(ekipmanBul(t.ekipman)?.tip);
+  const sec = el('select', { 'aria-label': __('Arıza türü') }, el('option', { value: '' }, __('Arıza türü seç')), ...turler.map((x) => el('option', { value: x.kod }, x.ad)));
+  return el('section', { class: 'grup' }, el('h2', {}, __('Arıza türü')),
+    el('p', { class: 'uyari-metin' }, bildirim ? __('Arıza Defteri bu kaydı almadı; nedeni aşağıda. Doğru türü seçince yeniden gönderilir.') : __('Bu duruş Arıza Defteri\'ne henüz düşmedi: arıza türü seçilmemiş.')),
+    !turler.length ? el('p', { class: 'soluk' }, __('Bu ekipman tipinin hiç arıza türü yok; önce Arıza Defteri\'nin Tanımlar ekranından ekle.'))
+      : ['teknisyen', 'sef'].includes(k?.rol) ? el('form', { class: 'form satir-form', onsubmit: async (ev) => {
+        ev.preventDefault();
+        if (!sec.value) return bildir(__('Arıza türü seç'), 'hata');
+        try { await api(`/v1/etiket/${t.id}/tur`, { method: 'POST', govde: { kisi: k.kod, tur: sec.value } }); bildir(__('Tür kaydedildi, arıza gönderiliyor.')); yenile(); } catch (err) { bildir(err.message, 'hata'); }
+      } }, sec, el('button', { type: 'submit', class: 'dugme' }, __('Kaydet ve gönder')))
+        : el('p', { class: 'soluk' }, __('Türü teknisyen ya da mühendislik yöneticisi seçer.')));
 }
 
 async function etiketSayfasi(id) {
@@ -1341,6 +1402,7 @@ async function etiketSayfasi(id) {
         ...t.hedefIzi.map((x) => el('div', {}, `${gunSaat(x.zaman)} · ${x.kisiAd}: ${hedefGun(x.eski) || '–'} → ${hedefGun(x.yeni)}`)))] : null,
       t.durum === 'kapali' ? [el('dt', {}, __('Kapatan')), el('dd', {}, `${t.kapatanAd} · ${gunSaat(t.kapanis)}`), el('dt', {}, __('Yapılan')), el('dd', {}, t.kapatmaNotu)] : null),
     t.foto ? el('img', { class: 'foto', src: `/v1/etiket/${t.id}/foto`, alt: __('Etiket fotoğrafı'), loading: 'lazy' }) : null,
+    etiketTurFormu(t, () => etiketSayfasi(id)),
     t.gonderimler.length ? el('section', { class: 'grup' }, el('h2', {}, __('Bağlı sistemler')),
       el('ul', { class: 'liste sade' }, ...t.gonderimler.map((g) => el('li', { class: 'gonderim' },
         el('div', {}, el('strong', {}, HEDEF[g.hedef] || g.hedef), ' ', rozet(g.durum === 'gonderildi' ? 'yesil' : g.durum === 'hata' ? 'kirmizi' : g.durum === 'benzetim' ? 'gri' : 'turuncu', GDURUM[g.durum])),
@@ -1438,7 +1500,7 @@ async function ozetSayfasi(q) {
   // Ortak girişli kurumda şef PIN'siz 403 sef_pin alır: özet kırılımsız okunur, PIN kutusu gösterilir
   const oku = (yol) => api(yol).catch((e) => { if (e.kod !== 'sef_pin') throw e; pinGerekli = true; return api(yol, { kisisiz: true }); });
   const [o, so] = await Promise.all([oku(`/v1/ozet?gun=${encodeURIComponent(gun)}`), oku('/v1/sabah-ozeti')]);
-  const kpi = (ad, deger, not) => el('div', { class: 'kpi' }, el('span', {}, ad), el('strong', {}, deger), not ? el('small', {}, not) : null);
+  const kpi = (ad, deger, not, ek = null) => el('div', { class: 'kpi' }, el('span', {}, ad), el('strong', {}, deger), not ? el('small', {}, not) : null, ek);
   sayfa(
     el('div', { class: 'baslik-satir' }, el('h1', {}, __('TPM özeti')), el('span', { class: 'dugmeler-satir' }, el('a', { class: 'dugme kucuk', href: '#/olgunluk' }, __('7 adım')), el('a', { class: 'dugme kucuk', href: '#/qr' }, __('QR etiketleri')), el('a', { class: 'dugme kucuk', href: '#/tanimlar' }, __('Tanımlar')), S.girisModu === 'kisi' && oturumKisisi()?.rol === 'sef' ? el('a', { class: 'dugme kucuk', href: '#/pin' }, __('PIN ve iz')) : null),
       el('span', { class: 'filtreler' }, ...['1', '7', '30'].map((g) => el('a', { class: 'filtre' + (g === gun ? ' secili' : ''), 'aria-current': g === gun ? 'true' : null, href: `#/ozet?gun=${g}` }, __('{0} gün', [g]))))),
@@ -1448,7 +1510,11 @@ async function ozetSayfasi(q) {
       kpi(__('Açık kırmızı'), String(o.acik.kirmizi), o.acik.durus ? __('{0} ekipman duruyor', [o.acik.durus]) : __('duran ekipman yok')),
       kpi(__('Açık beyaz'), String(o.acik.beyaz), __('operatörde')),
       kpi(__('Geciken'), String(o.acik.geciken), __('hedef tarihi geçmiş açık etiket') + (o.acik.ertelenen ? ` · ${__('{0} etiketin hedefi ertelendi', [o.acik.ertelenen])}` : '')),
-      o.gonderim && (o.gonderim.bekliyor || o.gonderim.hata) ? kpi(__('Arıza Defteri kuyruğu'), __('{0} bekliyor · {1} hata', [o.gonderim.bekliyor, o.gonderim.hata]), o.gonderim.hata ? __('kalıcı hatalar etiket sayfasında; elle kontrol et') : __('en eskisi {0} dk', [o.gonderim.enEskiDk])) : null,
+      o.gonderim && (o.gonderim.bekliyor || o.gonderim.hata) ? kpi(__('Arıza Defteri kuyruğu'), __('{0} bekliyor · {1} hata', [o.gonderim.bekliyor, o.gonderim.hata]), o.gonderim.hata ? __('hatanın nedeni etiket sayfasında') : __('en eskisi {0} dk', [o.gonderim.enEskiDk]),
+        kisi()?.rol === 'sef' ? el('button', { type: 'button', class: 'dugme kucuk', onclick: async (ev) => {
+          ev.target.disabled = true;
+          try { const r = await api('/v1/gonderim/yeniden', { method: 'POST', govde: { kisi: kisi().kod } }); bildir(__('{0} gönderim yeniden denenecek; sonuç bir dakika içinde görünür.', [r.yeniden])); } catch (err) { bildir(err.message, 'hata'); ev.target.disabled = false; }
+        } }, __('Hepsini yeniden gönder')) : null) : null,
       kpi(__('Sorumlusuz kırmızı'), String(o.acik.sorumsuzKirmizi), __('atama bekliyor')),
       kpi(__('Hızlı kontrol'), String(o.hizliKontrol.adet), !o.hizliKontrol.adet ? __('madde başına 6 sn altı yok') : o.hizliKontrol.kisiler
         ? __('bakılmadan işaretlenmiş olabilir · {0}', [o.hizliKontrol.kisiler.map((x) => `${x.ad} ${x.adet}`).join(', ')]) : __('bakılmadan işaretlenmiş olabilir')),
@@ -1626,6 +1692,7 @@ async function tanimlarSayfasi(q) {
         : __('Listeyi mühendislik yöneticisi değiştirir. Kişi seçimini mühendislik yöneticisi yaparak düzenleyebilirsin.')),
       el('span', { class: 'filtreler' }, ...tipler.map((t) => el('a', { class: 'filtre' + (t === tip ? ' secili' : ''), 'aria-current': t === tip ? 'true' : null, href: `#/tanimlar?tip=${t}` }, __d(v.tipler[t].ad)))),
       v.ozel.includes(tip) ? el('p', { class: 'soluk' }, __('Bu liste bu alanda değiştirildi.')) : el('p', { class: 'soluk' }, __('Hazır liste kullanılıyor.')),
+      v.tursuz?.[tip] ? el('p', { class: 'uyari-kutu', role: 'status' }, __('{0} maddenin arıza türü bu kurumda tanımlı değil: {1}. Türünü seçip kaydet; seçilmezse ekipmanı durduran etikette tür her seferinde sorulur.', [v.tursuz[tip].length, v.tursuz[tip].map((kod) => __d(liste.find((m) => m.kod === kod)?.metin ?? kod)).join('; ')])) : null,
       satirlarYeri, pasifYeri,
       sef ? el('div', { class: 'dugmeler' },
         el('button', { type: 'button', class: 'dugme', onclick: () => { liste.push({ metin: '', renk: 'beyaz', tur: null }); ciz(); satirlarYeri.querySelector('li:last-child textarea')?.focus(); } }, __('Madde ekle')),
@@ -1668,7 +1735,7 @@ async function yonlendir() {
     else if (p[0] === 'ozet') await ozetSayfasi(q);
     else if (p[0] === 'qr') qrSayfasi();
     else if (p[0] === 'pin') await pinSayfasi();
-    else if (p[0] === 'durus' && p[1]) durusSayfasi(p[1]);
+    else if (p[0] === 'durus' && p[1]) durusSayfasi(p[1], q.get('planli') === '1');
     else if (p[0] === 'kayip') await kayipSayfasi(q);
     else if (p[0] === 'oee' && p[1]) await oeeEkipmanSayfasi(p[1], q);
     else if (p[0] === 'analiz' || p[0] === 'bakim') await analizSayfasi(); // eski adres (#/analiz) bozulmasın

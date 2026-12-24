@@ -4,6 +4,7 @@
 import './i18n.js';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { takvimKur } from '../src/cekirdek/vardiya.js';
 
 export function anaVeriKaynagi({ store, ariza, kok, log = () => {} }) {
   const gomulu = JSON.parse(readFileSync(join(kok, 'veri', 'ana-veriler.json'), 'utf8'));
@@ -14,7 +15,13 @@ export function anaVeriKaynagi({ store, ariza, kok, log = () => {} }) {
     if (kayitli) { guncel = JSON.parse(kayitli); kaynak = __('son okunan'); }
   } catch { /* bozuk kayıt: gömülü kopya */ }
 
-  const gecerli = (v) => v && Array.isArray(v.ekipmanlar) && v.ekipmanlar.length && Array.isArray(v.kisiler) && v.tipler && typeof v.tipler === 'object';
+  /** Vardiya saatleri, çalışma günleri ve tatiller ana veriyle gelir (Arıza Defteri 0.7.0); eski sürümde varsayılan kalır. */
+  const vardiyaUygula = () => takvimKur({ vardiyalar: guncel.vardiyalar, ...guncel.takvim });
+  vardiyaUygula();
+
+  // Yeni kurumda listeler boş olabilir: o zaman boş gösterilir. Boş liste "bozuk" sayılınca kurum, demonun kurgusal
+  // forkliftlerini ve kişilerini görüyordu (24 Aralık 2026).
+  const gecerli = (v) => v && Array.isArray(v.ekipmanlar) && Array.isArray(v.kisiler) && v.tipler && typeof v.tipler === 'object';
 
   return {
     al: () => guncel,
@@ -25,6 +32,7 @@ export function anaVeriKaynagi({ store, ariza, kok, log = () => {} }) {
         const v = await ariza.anaVeriler();
         if (!gecerli(v)) throw new Error(__('beklenmeyen biçim'));
         guncel = v;
+        vardiyaUygula();
         kaynak = 'Arıza Defteri';
         store.metaYaz('ana_veri', JSON.stringify(v));
         return true;

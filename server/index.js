@@ -43,7 +43,9 @@ vitrin();
 setInterval(() => giden.isle().catch((e) => log(`Giden kutusu: ${e}`)), 30_000).unref();
 // Sabah özeti 5 dakikada bir yoklanır; vitrin tazelendikten sonra gitsin diye önce vitrin().
 setInterval(() => { vitrin(); sabah.kontrol().catch((e) => log(`Sabah özeti: ${e}`)); }, 5 * 60_000).unref();
-setInterval(() => { ana.yenile(); app.bakim(); vitrin(); }, 3600e3).unref();
+setInterval(() => { app.bakim(); vitrin(); }, 3600e3).unref();
+// Tanımlar (kişi, ekipman, vardiya) 5 dakikada bir: kurulum gününde yeni kişi bir saat giriş yapamıyordu (24 Aralık 2026)
+setInterval(() => ana.yenile(), 5 * 60_000).unref();
 
 const server = createServer(app.handle);
 server.requestTimeout = 60_000;

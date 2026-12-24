@@ -19,6 +19,7 @@ mkdirSync(config.dataDir, { recursive: true });
 const store = openStore(config.dbFile);
 const ariza = arizaDefteriIstemcisi({ url: config.arizaUrl, anahtar: config.arizaAnahtari });
 const ana = anaVeriKaynagi({ store, ariza, kok, log: () => {} });
+await ana.yenile(); // az önce eklenen kişi de bulunsun (ulaşılamazsa son okunan liste)
 const kisiler = ana.al().kisiler;
 const k = kisiler.find((x) => x.kod === kisi);
 if (!k) {

@@ -312,8 +312,9 @@ export function openStore(dosya) {
     /** Süren duruş kaydı olan ekipman kodları. */
     kayitlaDuranlar: (kum) => db.prepare('SELECT DISTINCT ekipman FROM durus WHERE kum = ? AND bitis IS NULL').all(kum).map((x) => x.ekipman),
     /** Verilen aralıkla çakışan en yeni duruş (bitis null: hâlâ sürüyor). */
-    cakisanDurus: (kum, ekipman, baslangic, bitis) => db.prepare('SELECT * FROM durus WHERE kum = ? AND ekipman = ? AND baslangic < ? AND (bitis IS NULL OR bitis > ?) ORDER BY baslangic DESC LIMIT 1')
-      .get(kum, ekipman, bitis ?? Number.MAX_SAFE_INTEGER, baslangic) ?? null,
+    // Planlı bakım duruşla çakışabilir (arıza onarılırken bakımı da yapılır); yalnız başka bir planlı bakımla çakışmaz
+    cakisanDurus: (kum, ekipman, baslangic, bitis, planli = false) => db.prepare('SELECT * FROM durus WHERE kum = ? AND ekipman = ? AND (kayip = \'planli\') = ? AND baslangic < ? AND (bitis IS NULL OR bitis > ?) ORDER BY baslangic DESC LIMIT 1')
+      .get(kum, ekipman, planli ? 1 : 0, bitis ?? Number.MAX_SAFE_INTEGER, baslangic) ?? null,
     /** Yalnız devam eden duruş bitirilir; döner: değişen satır sayısı. */
     durusBitir: (kum, id, bitis, bitiren = null) => Number(db.prepare('UPDATE durus SET bitis = ?, bitiren = ? WHERE kum = ? AND id = ? AND bitis IS NULL').run(bitis, bitiren, kum, id).changes),
     durusBaglanti: (kum, id, arizaId) => db.prepare('UPDATE durus SET ariza_id = ? WHERE kum = ? AND id = ?').run(arizaId, kum, id),
@@ -336,6 +337,18 @@ export function openStore(dosya) {
     /** Kişisi ayrıldığı için duran gönderimi yeni kişiyle yeniden kuyruğa koyar (yalnız 'hata' durumundaysa). */
     gidenKisiYenile: (id, govde, zaman) => Number(db.prepare("UPDATE giden SET govde = ?, durum = 'bekliyor', deneme = 0, sonraki = ?, son_hata = NULL, sonuc = NULL, guncelleme = ? WHERE id = ? AND durum = 'hata'")
       .run(JSON.stringify(govde), zaman, zaman, id).changes),
+    /** Reddedilen gönderimi yeni gövdeyle (ör. doğru arıza türü) yeniden kuyruğa koyar. */
+    gidenGovdeYenile(id, govde, zaman) { return this.gidenKisiYenile(id, govde, zaman); },
+    /** Yönetici "hepsini yeniden gönder": hatada kalanlar (kişi bekleyenler hariç) sıfırdan, bekleyenler hemen denenir. */
+    gidenTopluYenile(kum, zaman) {
+      return islem(() => {
+        const hata = Number(db.prepare(`UPDATE giden SET durum = 'bekliyor', deneme = 0, sonraki = ?, son_hata = NULL, guncelleme = ? WHERE kum = ? AND durum = 'hata'
+          AND (sonuc IS NULL OR sonuc NOT LIKE '%kisiGerekli%')`).run(zaman, zaman, kum).changes);
+        const bekleyen = Number(db.prepare("UPDATE giden SET sonraki = ? WHERE kum = ? AND durum = 'bekliyor' AND sonraki > ?").run(zaman, kum, zaman).changes);
+        return { hata, bekleyen };
+      });
+    },
+    etiketTurYaz: (kum, id, tur) => Number(db.prepare('UPDATE etiket SET tur = ? WHERE kum = ? AND id = ?').run(tur, kum, id).changes),
     /** Bir etiketin (E-…) ya da duruşun (D-…) gönderimleri. */
     gidenler: (kum, kaynak) => db.prepare(`SELECT id, hedef, govde, durum, deneme, son_hata, sonuc, olusturma, guncelleme FROM giden WHERE kum = ? AND ${String(kaynak).startsWith('D-') ? 'durus' : 'etiket'} = ? ORDER BY id`)
       .all(kum, kaynak).map((s) => ({ ...s, govde: JSON.parse(s.govde), sonuc: s.sonuc ? JSON.parse(s.sonuc) : null })),

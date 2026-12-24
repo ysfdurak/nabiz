@@ -289,7 +289,8 @@ export function createApp({ config, store, ana: anaHam, ariza, analiz, log = () 
       return json(res, 200, { tamam: true });
     }
 
-    const qr = /^\/v1\/qr\/([A-Z]{2}-\d{2})\.svg$/.exec(path);
+    // Kod biçimi Arıza Defteri'yle aynı (tanimlar.js KOD): FL-003 ve FRK-12'nin kartı ve QR'ı açılmıyordu (NB-01)
+    const qr = /^\/v1\/qr\/([A-Z0-9]{2,4}-[A-Z0-9]{1,6})\.svg$/.exec(path);
     if (qr && !yazma) {
       const e = ana().ekipmanlar.find((x) => x.kod === qr[1]);
       if (!e) return json(res, 404, { hata: __('Ekipman bulunamadı.') });
@@ -347,7 +348,7 @@ export function createApp({ config, store, ana: anaHam, ariza, analiz, log = () 
       }
     }
     if (path === '/v1/ekipman' && !yazma) return json(res, 200, servis.ekipmanlar(kum));
-    let m = /^\/v1\/ekipman\/([A-Z]{2}-\d{2})$/.exec(path);
+    let m = /^\/v1\/ekipman\/([A-Z0-9]{2,4}-[A-Z0-9]{1,6})$/.exec(path);
     if (m && !yazma) return json(res, 200, await servis.ekipmanKarti(kum, m[1]));
     if (path === '/v1/kontrol' && yazma) return json(res, 201, servis.kontrolKaydet(kum, await govde()));
     if (path === '/v1/etiket' && yazma) {
@@ -358,6 +359,7 @@ export function createApp({ config, store, ana: anaHam, ariza, analiz, log = () 
     if (path === '/v1/etiket' && !yazma) return json(res, 200, servis.etiketler(kum, q));
     m = /^\/v1\/gonderim\/(\d{1,12})\/kisi$/.exec(path);
     if (m && yazma) return json(res, 200, servis.gonderimKisi(kum, m[1], await govde({ sefOzel: true })));
+    if (path === '/v1/gonderim/yeniden' && yazma) return json(res, 200, servis.gonderimYeniden(kum, await govde({ sefOzel: true })));
     // Ortak girişli kurum (GIRIS=site): şef kişi bazlı bölümleri kendi PIN'iyle açar (kullanıcı kararı 18 Aralık 2026).
     // Telefonda seçilen kimlik (X-Nabiz-Kisi) tek başına yetmez. Doğrulama 15 dk sürer, işlem izine yazılır; { cikis: true } kapatır.
     if (path === '/v1/sef-pin' && yazma) {
@@ -415,7 +417,7 @@ export function createApp({ config, store, ana: anaHam, ariza, analiz, log = () 
       return csvGonder(res, `nabiz-${etiketMi ? (globalThis.I18N_DIL() === 'en' ? 'tags' : 'etiketler') : 'oee'}-${istanbulGunu(simdi())}.csv`, csv(basliklar, satirlar));
     }
     if (path === '/v1/guvenilirlik' && !yazma) return json(res, 200, await servis.guvenilirlik());
-    m = /^\/v1\/a3\/([A-Z]{2}-[A-Z]{3})$/.exec(path);
+    m = /^\/v1\/a3\/([A-Z0-9]{2,4}-[A-Z0-9]{1,6})$/.exec(path);
     if (m && !yazma) return json(res, 200, await servis.a3(m[1], q));
     // Tanımlar (17 Aralık 2026 kör testi): kontrol listeleri şefçe düzenlenir, Excel'den aktarılır
     if (path === '/v1/tanimlar' && !yazma) return json(res, 200, servis.tanimlar(kum));
@@ -426,7 +428,7 @@ export function createApp({ config, store, ana: anaHam, ariza, analiz, log = () 
       const { basliklar, satirlar } = servis.disaKontrolListeleri(kum);
       return csvGonder(res, `nabiz-${globalThis.I18N_DIL() === 'en' ? 'checklists' : 'kontrol-listeleri'}.csv`, csv(basliklar, satirlar));
     }
-    m = /^\/v1\/etiket\/([^/]+)(\/kapat|\/ata|\/asama|\/foto)?$/.exec(path);
+    m = /^\/v1\/etiket\/([^/]+)(\/kapat|\/ata|\/asama|\/foto|\/tur)?$/.exec(path);
     if (m) {
       const [, id, alt] = m;
       if (!alt && !yazma) return json(res, 200, servis.etiketDetay(kum, id));
@@ -434,6 +436,7 @@ export function createApp({ config, store, ana: anaHam, ariza, analiz, log = () 
       // kapanış seçimle taklit edilebiliyordu. Orada şefin kapatması PIN ister (sefOzel), şef dışındaki herkesin kapatması
       // onaya düşer ve onayı yalnız PIN'li şef verir (ek karar 19 Aralık 2026).
       if (alt === '/kapat' && yazma) return json(res, 200, servis.etiketKapat(kum, id, await govde({ sefOzel: true }), { onayZorunlu: ortakGiris }));
+      if (alt === '/tur' && yazma) return json(res, 200, servis.etiketTur(kum, id, await govde({ sefOzel: true })));
       if (alt === '/ata' && yazma) return json(res, 200, servis.etiketAta(kum, id, await govde({ sefOzel: true })));
       if (alt === '/asama' && yazma) {
         const g = await govde({ sefOzel: true });

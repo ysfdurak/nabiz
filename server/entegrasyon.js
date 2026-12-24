@@ -2,8 +2,9 @@
 // Pusula bağlantısı 25.11.2026'da kaldırıldı: arıza Arıza Defteri'nde, takip (sorumlu + hedef tarih) Nabız'ın kendisinde.
 //
 // Giden kutusu: Etiket açılınca/kapanınca yapılacak gönderimler önce "giden" tablosuna yazılır, sonra işlenir.
-// Arıza Defteri o an cevap vermezse kayıt kaybolmaz; 1, 5, 15, 60 dakika arayla yeniden denenir,
-// 6 denemeden sonra "hata" olarak kalır ve etiketin sayfasında görünür. Ziyaretçi alanlarında gönderim yapılmaz,
+// Arıza Defteri o an cevap vermezse kayıt kaybolmaz; 1, 5, 15, 60 dakika arayla, sonra saatte bir, cevap gelene kadar
+// yeniden denenir (NB-03, 24 Aralık 2026: 6 denemeden sonra bırakılıyordu, 2 saat 20 dakikalık kesintide bütün arızalar
+// kayboluyordu). Yalnız Arıza Defteri'nin reddettiği kayıt (4xx) "hata" kalır ve etiketin sayfasında görünür. Ziyaretçi alanlarında gönderim yapılmaz,
 // "benzetim" olarak "şu gidecekti" bilgisiyle saklanır.
 
 const ZAMAN_ASIMI = 8000;
@@ -67,7 +68,17 @@ export function gidenIsleyici({ store, ariza, simdi = Date.now, log = () => {} }
     // Gönderim bir etikete ya da (V2) elle kaydedilmiş bir duruşa bağlıdır; arıza kimliği hangisindeyse oraya yazılır.
     const etiket = g.etiket ? store.etiketBul('ana', g.etiket) : null;
     const durus = g.durus ? store.durusBul('ana', g.durus) : null;
-    const arizaId = etiket?.arizaId ?? durus?.ariza_id ?? null;
+    let arizaId = etiket?.arizaId ?? durus?.ariza_id ?? null;
+    if (g.hedef === 'ariza_kapat') {
+      // Kapatma, kendisinden önceki SON bildirimin açtığı kayda aittir (NB-04, 24 Aralık 2026: çözüm reddedilip yeniden
+      // kapatılınca kapatma eski kayda gidiyor, "zaten kapalı" sayılıyor, yeni arıza Arıza Defteri'nde açık kalıyordu).
+      const bildirim = store.gidenler('ana', g.etiket ?? g.durus).filter((x) => x.hedef === 'ariza_bildir' && x.id < g.id).at(-1);
+      if (bildirim) {
+        if (bildirim.durum === 'benzetim') throw new DisServisHatasi('Bildirim gönderilmemişti (bağlantı o sırada tanımlı değildi); kapatılacak kayıt yok.', { kalici: true });
+        if (bildirim.durum !== 'gonderildi') throw new DisServisHatasi('Önce arıza bildirimi gidecek; kapatma onu bekliyor.');
+        arizaId = bildirim.sonuc?.id ?? arizaId;
+      }
+    }
     if (g.hedef === 'ariza_bildir') {
       const k = await ariza.bildir(g.govde, tekrarAnahtari(g));
       if (g.durus) store.durusBaglanti('ana', g.durus, k.id);
@@ -103,7 +114,8 @@ export function gidenIsleyici({ store, ariza, simdi = Date.now, log = () => {} }
           store.gidenSonuc(g.id, { durum: 'gonderildi', sonuc }, simdi());
         } catch (err) {
           const kalici = err instanceof DisServisHatasi && err.kalici;
-          const son = kalici || g.deneme + 1 >= 6;
+          // Bağlantı hatası ve 5xx'te sınır yok; tanınmayan (kod) hatası 6 denemede bırakılır
+          const son = kalici || (!(err instanceof DisServisHatasi) && g.deneme + 1 >= 6);
           // Bildiren/çözen Arıza Defteri'nde ayrılmış (400 'ayrildi', 18 Aralık 2026): kayıt silinmez, beklemede kalır;
           // etiket sayfasında şef başka kişi seçip yeniden gönderir (gonderimKisi).
           const kisiGerekli = err instanceof DisServisHatasi && err.kod === 'ayrildi' ? (g.hedef === 'ariza_kapat' ? 'cozen' : 'bildiren') : null;

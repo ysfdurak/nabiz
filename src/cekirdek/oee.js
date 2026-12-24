@@ -10,7 +10,7 @@
 //   OEE                  : A × Pf × K = iyi iş adedi × ideal çevrim süresi / P
 // Birden çok vardiya ya da ekipman toplanırken oranların ortalaması alınmaz: süreler ve adetler toplanır, oran sonra
 // hesaplanır (uzun vardiya kısa vardiyadan ağır basar). Ekipman tipleri arası toplam ise planlı süreyle ağırlıklıdır.
-import { vardiyaBasi, vardiyaBul } from './kurallar.js';
+import { araliktakiVardiyalar } from './vardiya.js';
 
 const oran = (pay, payda) => (payda > 0 ? Math.round((pay / payda) * 1000) / 1000 : null);
 
@@ -59,11 +59,9 @@ export function durusEkle(satirlar, duruslar, { ekipmanlar, tipler, simdi }) {
     if (!d.bitis || !DURUS_KAYIPLARI.has(d.kayip)) continue;
     const tip = ekipmanlar.find((e) => e.kod === d.ekipman)?.tip;
     if (!tip) continue;
-    for (let t = d.baslangic; t < d.bitis;) {
-      const v = vardiyaBul(t);
-      const son = vardiyaBasi(v.gun, v.no) + 8 * 3600e3;
-      const dk = (Math.min(son, d.bitis) - t) / 60_000;
-      t = son;
+    for (const v of araliktakiVardiyalar(d.baslangic, d.bitis)) {
+      const son = v.bit;
+      const dk = v.ortakMs / 60_000;
       const k = anahtar(v.gun, v.no, d.ekipman);
       const s = dizin.get(k);
       if (s && !s.suren) {
