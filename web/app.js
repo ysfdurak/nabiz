@@ -458,6 +458,9 @@ async function kartSayfasi(kod) {
   );
 }
 
+/** Nabız Analiz'in gerekçesi: servis Türkçe yazar ("2,8 katı"); İngilizcede cümle çevrilir, ondalık virgül nokta olur. */
+const gerekceMetni = (m) => (window.DIL === 'en' ? window.__d(m).replace(/(\d),(\d)/g, '$1.$2') : m);
+
 /** Vardiya adı; 0: vardiya saatlerinin dışında. */
 const vardiyaAd = (no) => (no ? __('{0}. vardiya', [no]) : __('vardiya dışı'));
 /** "3. vardiya (00-08)": saatler Arıza Defteri'nin takviminden (kurumda 07-15-23 olabilir). */
@@ -788,7 +791,11 @@ async function analizSayfasi() {
     el('span', { class: 'satir-yan soluk' }, bakimCumlesi(x), ' ', rozet(BAKIM_DURUM[x.durum][0], BAKIM_DURUM[x.durum][1]),
       x.durum === 'oneriye_gore' ? (' ' + __('öneri {0} gün{1}', [x.onerilenGun, x.onerilenSaat ? (' ' + __('/ {0} sa', [sayi(x.onerilenSaat)])) : ''])) : '')));
   const bakimOzet = b ? [
-    b.sayilar.gecikti ? __('{0} ekipmanın planlı bakımı takvime göre gecikti.', [b.sayilar.gecikti]) : __('Takvime göre geciken bakım yok.'),
+    // Hiç bakım kaydı yokken "geciken yok" iyi haber sanılıyordu (NB-06): bilinmeyen, zamanında değildir
+    b.sayilar.gecikti ? __('{0} ekipmanın planlı bakımı takvime göre gecikti.', [b.sayilar.gecikti])
+      : !b.sayilar.kayitYok ? __('Takvime göre geciken bakım yok.')
+        : b.sayilar.tarihli ? __('Bakım tarihi bilinen {0} ekipmanda geciken yok.', [b.sayilar.tarihli])
+          : __('Bakımların gecikip gecikmediği bilinmiyor.'),
     b.sayilar.yaklasiyor ? __('{0} bakım 3 gün içinde.', [b.sayilar.yaklasiyor]) : '',
     b.sayilar.kayitYok ? __('{0} ekipmanın hiç planlı bakım kaydı yok: son bakımını ekipman kartından gir ya da geçmişi Arıza Defteri\'nin Tanımlar ekranından al.', [b.sayilar.kayitYok]) : '',
     b.sayilar.oneriyeGore ? __('{0} ekipman analizin önerdiği aralığı aştı (takvim henüz gelmedi).', [b.sayilar.oneriyeGore]) : '',
@@ -799,7 +806,7 @@ async function analizSayfasi() {
   const takvimBolumu = (t) => el('section', { class: 'grup' }, el('h2', {}, __('Bakım takvimi (önümüzdeki 6 hafta)')),
     t.gunler.length ? takvimListesi(t.gunler.filter((g) => g.kalanGun <= 14)) : null,
     t.gunler.some((g) => g.kalanGun > 14) ? el('details', {}, el('summary', {}, __('Sonraki 4 hafta ({0} gün)', [t.gunler.filter((g) => g.kalanGun > 14).length])), takvimListesi(t.gunler.filter((g) => g.kalanGun > 14))) : null,
-    !t.gunler.length ? el('p', { class: 'soluk' }, __('Bu dönemde planlı bakım yok.')) : null,
+    !t.gunler.length ? el('p', { class: 'soluk' }, b.sayilar.kayitYok && !b.sayilar.tarihli ? __('Takvim, ilk bakım girilince başlar.') : __('Bu dönemde planlı bakım yok.')) : null,
     el('p', { class: 'ipucu' }, __('Sıradaki bakım tarihi Arıza Defteri\'nden; sonrakiler tipin bakım aralığıyla hesaplandı ("aralığa göre"). Gecikmiş bakım kendi gününde kalır.')));
   function takvimListesi(gunler) {
     return el('ol', { class: 'liste takvim' }, ...gunler.map((g) => el('li', { class: g.kalanGun < 0 ? 'gecmis' : g.kalanGun === 0 ? 'bugun' : '' },
@@ -838,7 +845,7 @@ async function analizSayfasi() {
     r && !r.tipler.length ? null : r ? el('section', { class: 'grup' }, el('h2', {}, __('Bakım aralığı önerisi')),
       el('ul', { class: 'liste sade' }, ...r.tipler.map((t) => el('li', { class: 'aralik-oneri' },
         el('div', { class: 'baslik-satir' }, el('strong', {}, t.ad), el('span', { class: 'aralik-sayi' }, (__('{0} gün →', [sayi(t.mevcut_gun)]) + ' '), el('b', {}, aralikMetni(t)))),
-        el('p', {}, t.gerekce),
+        el('p', {}, gerekceMetni(t.gerekce)),
         // Kör test (17 Aralık 2026): bilgiler tek paragrafta değil, her biri kendi satırında
         el('dl', { class: 'bilgi-satirlari' },
           el('dt', {}, __('Duruş maliyeti')), el('dd', {}, __('{0} → {1} dk/gün{2}', [sayi(t.maliyet_mevcut, 1), sayi(t.maliyet_onerilen, 1), t.maliyet_mevcut ? ` (${__('{0} az', [yuzde(1 - t.maliyet_onerilen / t.maliyet_mevcut)])})` : '']), el('small', { class: 'soluk' }, ` ${__('ekipman başına')}`)),
@@ -1440,6 +1447,28 @@ async function etiketlerSayfasi(q) {
   const secili = durum === 'kapali' ? 'kapali' : ek || 'acik';
   const gorunum = (g, metin) => el('a', { class: 'filtre' + (secili === g ? ' secili' : ''), 'aria-current': secili === g ? 'true' : null,
     href: `#/etiketler?${new URLSearchParams({ renk, durum: g === 'kapali' ? 'kapali' : 'acik', ek: ['geciken', 'benim'].includes(g) ? g : '' })}` }, metin);
+  // Liste 200'de kesilir (büyük kurum); kesildiği yazar ve devamı istenir (NB-09, 24 Aralık 2026)
+  const goster = [...v.etiketler];
+  const listeYeri = el('div', {});
+  function listeCiz(son) {
+    const devam = son.devamiVar ? el('button', { type: 'button', class: 'dugme', onclick: async () => {
+      devam.disabled = true;
+      try {
+        const y = await api(`/v1/etiket?${p}&atla=${goster.length}`);
+        const var1 = new Set(goster.map((t) => t.id)); // arada yeni etiket açıldıysa kayan satır iki kez yazılmasın
+        const yeni = y.etiketler.filter((t) => !var1.has(t.id));
+        const ilk = goster.length;
+        goster.push(...yeni);
+        listeCiz({ ...y, devamiVar: y.devamiVar && yeni.length > 0 });
+        listeYeri.querySelectorAll('.liste > li > a')[ilk]?.focus(); // klavye ve ekran okuyucu kaldığı yerden sürer
+      } catch (err) { devam.disabled = false; bildir(err.message, 'hata'); }
+    } }, __('Devamını göster')) : null;
+    listeYeri.replaceChildren(...[
+      goster.length ? etiketListesi(goster) : el('p', { class: 'soluk' }, __('Bu filtrede etiket yok.')),
+      son.toplam > v.etiketler.length ? el('p', { class: 'ipucu', role: 'status' }, __('{0} / {1} etiket gösteriliyor.', [sayi(goster.length), sayi(son.toplam)])) : null,
+      devam].filter(Boolean));
+  }
+  listeCiz(v);
   sayfa(
     el('div', { class: 'baslik-satir' }, el('h1', {}, __('Etiketler')),
       el('a', { class: 'dugme kucuk', href: csvAdresi(`/v1/disa/etiketler.csv?${p}`), download: '' }, __('Excel\'e aktar (CSV)'))),
@@ -1448,9 +1477,9 @@ async function etiketlerSayfasi(q) {
       el('span', { class: 'filtreler' }, gorunum('acik', __('Açık')), gorunum('geciken', __('Geciken')), ben ? gorunum('benim', __('Bana atanan')) : null, gorunum('kapali', __('Kapalı')))),
     el('div', { class: 'filtre-satir' }, el('span', { class: 'filtre-ad' }, __('Renk')),
       el('span', { class: 'filtreler' }, filtre('renk', '', __('Hepsi')), filtre('renk', 'kirmizi', __('Kırmızı')), filtre('renk', 'beyaz', __('Beyaz')))),
-    el('p', { class: 'ipucu' }, sorumluQ && ek !== 'benim' ? __('Sorumlu: {0} · {1} etiket', [S.kisiler.find((x) => x.kod === sorumluQ)?.ad ?? sorumluQ, v.etiketler.length])
-      : durum === 'acik' && renk === 'kirmizi' ? __('Bakım ekibinin iş listesi: gecikenler üstte, sonra en yeniler.') : __('{0} etiket', [v.etiketler.length])),
-    v.etiketler.length ? etiketListesi(v.etiketler) : el('p', { class: 'soluk' }, __('Bu filtrede etiket yok.')),
+    el('p', { class: 'ipucu' }, sorumluQ && ek !== 'benim' ? __('Sorumlu: {0} · {1} etiket', [S.kisiler.find((x) => x.kod === sorumluQ)?.ad ?? sorumluQ, sayi(v.toplam)])
+      : durum === 'acik' && renk === 'kirmizi' ? __('Bakım ekibinin iş listesi: gecikenler üstte, sonra en yeniler.') : __('{0} etiket', [sayi(v.toplam)])),
+    listeYeri,
   );
 }
 

@@ -57,6 +57,7 @@ jobs:
             DAKIKALIK_ISTEK=1000 IP_GUNLUK_ALAN=1000 DEMO_AZAMI_ALAN=1000 npm start > ekran.log 2>&1 &
           for i in $(seq 1 60); do curl -fs http://localhost:8082/healthz && break; sleep 1; done
           python3 tests/ekran/ekran_testleri.py --adres http://localhost:8082/ --ayar tests/ekran/ekran.json
+          python3 tests/tarayici/buyuk_liste_test.py "$(which google-chrome)" http://localhost:8082/   # kesilen liste, bakım kaydı olmayan kurum (günlük alan sınırı geniş sunucuda)
           python3 tests/ekran/kayma_testi.py http://localhost:8082/   # açılışta düzen kayması (yavaş ağ, telefon ve bilgisayar)
       # Gece yük testi ve kullanıcı gibi deneyen ajan tests/yuk/senaryo.py ile girer. Arayüz değişip senaryo eski kalınca
       # adımlar her gece 30 sn bekleyip düşüyordu (19 Aralık 2026: kırmızı etiketin zorunlu sorusu, "Mühendislik yöneticisi" unvanı).

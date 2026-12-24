@@ -9,6 +9,10 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+# PR'a yeni commit gelince eski koşu iptal olur (üç imaj derlemek dakikalar sürer); haftalık ve elle koşu iptal edilmez.
+concurrency:
+  group: bakim-seti-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   set:
     runs-on: ubuntu-latest

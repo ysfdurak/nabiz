@@ -1066,5 +1066,17 @@ window.I18N_EN = {
  "Henüz kayıt yok. Geçmiş arıza ve bakımlar Arıza Defteri → Tanımlar → \"Geçmiş ve üretim\" sekmesinden Excel ile alınabilir.": "No records yet. Past failures and maintenance can be imported from Excel in Arıza Defteri → Setup → \"History and output\".",
  "Henüz yeterli kayıt yok: {0} planlı bakım, {1} arıza.": "Not enough records yet: {0} planned maintenance, {1} failures.",
  "Bakım aralığı önermek için yeterli arıza kaydı yok; şirketin kendi aralığıyla devam et.": "There are not enough failure records to suggest a maintenance interval; keep the company's own interval.",
- "{0} için yeterli arıza kaydı yok; öneri verilmedi.": "There are not enough failure records for {0}; no suggestion was made."
+ "{0} için yeterli arıza kaydı yok; öneri verilmedi.": "There are not enough failure records for {0}; no suggestion was made.",
+ "atla 0 ya da pozitif tam sayı olmalı.": "atla (offset) must be 0 or a positive whole number.",
+ "Devamını göster": "Show more",
+ "{0} / {1} etiket gösteriliyor.": "Showing {0} of {1} tags.",
+ "Bakım tarihi bilinen {0} ekipmanda geciken yok.": "None overdue among the {0} equipment with a known maintenance date.",
+ "Bakımların gecikip gecikmediği bilinmiyor.": "It is not known whether maintenance is overdue.",
+ "Takvim, ilk bakım girilince başlar.": "The calendar starts once the first maintenance is entered.",
+ "Aşınma var ama yavaş: aralık {0} günden {1} güne ({2} katı) çıkınca toplam duruş azalıyor.": "There is wear-out but it is slow: extending the interval from {0} to {1} days ({2} times) reduces total downtime.",
+ "Uzatmayı bir seferde değil kademeli yapıp arızayı izleyin.": "Extend step by step, not all at once, and watch failures.",
+ "Emniyet muayenesi ve üretici talimatının süreleri bu hesapta yoktur, onlar değişmez.": "Safety inspections and manufacturer instructions are not part of this calculation; their intervals do not change.",
+ "Öneri üst sınırda ({0} gün): bu bir en iyi değer değil, sınırdır.": "The suggestion is at the upper limit ({0} days): this is a limit, not an optimum.",
+ "Veride aşınma görülmüyor: planlı bakımı sıklaştırmak arızayı azaltmaz.": "No wear-out in the data: more frequent planned maintenance does not reduce failures.",
+ "Aralık uzatılabilir; arıza önleme için kontrol listesi ve eğitim.": "The interval can be extended; prevent failures with checklists and training."
 };

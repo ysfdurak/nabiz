@@ -2,7 +2,7 @@
 
 Kodu ben yazmamış olsam da projeyi baştan sona anlatabilmem ve savunabilmem için tutulur. Ortak altyapı (GitHub, Cloudflare, VPS, Docker, Caddy, güvenlik temeli, lisans) burada tekrar anlatılmaz: [ysfdurak.com → docs/](https://github.com/ysfdurak/ysfdurak.com/tree/main/docs). Kardeş servis: [Arıza Defteri → docs/PROJE.md](https://github.com/ysfdurak/ariza-defteri/blob/main/docs/PROJE.md).
 
-Son güncelleme: 25 Kasım 2026 (V2.1: Pusula bağlantısı çıkarıldı, takip Nabız'da; mühendislik yöneticisinin sabah özeti).
+Son güncelleme: 24 Aralık 2026 (0.4.1).
 
 ---
 
@@ -14,7 +14,7 @@ Son güncelleme: 25 Kasım 2026 (V2.1: Pusula bağlantısı çıkarıldı, takip
 | **Kimin için** | Operatör (kontrol, etiket), teknisyen (kırmızı etiketi kapatır), mühendislik yöneticisi ve yönetici (özet) |
 | **Canlı adres** | https://nabiz.ysfdurak.com (doğrulandı 1 Aralık 2026; güncel durum: `DURUM.md`) |
 | **Depo** | https://github.com/ysfdurak/nabiz |
-| **Durum** | V3 bitti (26.11.2026): planlı bakım takvimi ve sayaç (Bakım ekranı), geciken bakım uyarısı (liste, kart, sabah özeti, MCP), otonom bakımın 7 adımı. V2: duruş kaydı, OEE ve 6 büyük kayıp, Pareto → A3, güvenilirlik (Python servisi [Nabız Analiz](https://github.com/ysfdurak/nabiz-analiz)). |
+| **Durum** | Yayında, sürüm 0.4.1. Kurum kendi ekipmanı ve vardiya saatleriyle, üç uygulama tek komutla kurulur (§8e). Gerçek bir depoda pilot henüz yok. V3: planlı bakım takvimi ve sayaç (Bakım ekranı), geciken bakım uyarısı (liste, kart, sabah özeti, MCP), otonom bakımın 7 adımı. V2: duruş kaydı, OEE ve 6 büyük kayıp, Pareto → A3, güvenilirlik (Python servisi [Nabız Analiz](https://github.com/ysfdurak/nabiz-analiz)). |
 
 ## 2. Sorun ve verdiğim kararlar
 
@@ -26,7 +26,7 @@ Son güncelleme: 25 Kasım 2026 (V2.1: Pusula bağlantısı çıkarıldı, takip
 | QR telefon kamerasıyla okunur, uygulama içi tarayıcı yok | Her telefonda çalışır, kamera izni ve kitaplık gerekmez | QR adresi değişirse etiketler yeniden basılır |
 | Beyaz etiket operatörde kalır, kırmızı bakım ekibinin listesine düşer | TPM'in amacı operatörün küçük sorunları kendisinin gidermesi; bakım ekibine yalnız gerekeni göndermek | Yanlış renk seçilebilir; madde önerisiyle azaltıldı |
 | Takip Nabız'da: her etiketin sorumlusu ve hedef tarihi (V2.1) | Arıza zaten Arıza Defteri'nde; aynı işi Pusula'ya da yazmak çift kayıttı (bkz. bölüm 3, "Neden Pusula çıkarıldı") | Pusula'daki bildirim ve pano yok; geciken listesi Nabız'da |
-| "Ekipman çalışamıyor" → Arıza Defteri'ne gerçek arıza | Duruş tek kaynakta kalsın; Usta ve Emanet de görsün | İki sistemde kayıt var; etiket kimliği arıza açıklamasında |
+| "Ekipman çalışamıyor" → Arıza Defteri'ne gerçek arıza | Duruş tek kaynakta kalsın; Nabız Analiz aynı kaydı okur | İki sistemde kayıt var; etiket kimliği arıza açıklamasında |
 | Gönderimler kuyrukta (giden kutusu) | Arıza Defteri düşerse etiket kaybolmasın, kullanıcı beklemesin | Gönderim en geç 30 saniye sonra gider; "anında" değil |
 | Demo: ziyaretçi başına deneme alanı, gönderim benzetimi | Herkes deneyebilsin ama gerçek Arıza Defteri'ni kirletemesin | Ziyaretçi gerçek entegrasyonu göremez, "gidecek içerik"i görür |
 | Kurum modu: tek site şifresi + kişi seçimi | V1'i yalın tutmak | Kişiye özel giriş yoktu: herkes herkes adına kayıt açabiliyordu. **1 Aralık 2026'da `GIRIS=kisi` ile kapatıldı** (kişi kodu + PIN, mühendislik yöneticisi vekaleti, işlem izi; denetim GH-011). |
@@ -121,10 +121,10 @@ flowchart LR
 | `server/servis.js` | Bütün kurallar: doğrulama, yetki, sınır, kuyruğa yazma, atama, özet (geciken, sorumlu başına yük; kişi kırılımı yalnız mühendislik yöneticisine) | `kuyruk()`: alan `ana` değilse ya da bağlantı yoksa benzetim |
 | `src/cekirdek/sabah-ozeti.js` | Mühendislik yöneticisinin sabah özeti metni: geciken, sorumlusuz kırmızı, gecikme kimde; ne zaman gönderilmez | Saf fonksiyon; Özet ekranı aynı metni önizler |
 | `server/bildirim.js` | Sabah özeti zamanlayıcısı: saat, günde bir kez, ntfy'ye POST | Önce "bugün gönderildi" işaretlenir, sonra gönderilir |
-| `server/entegrasyon.js` | Arıza Defteri ve Nabız Analiz istemcileri, giden kutusu işleyicisi | Kalıcı hata (4xx) yeniden denenmez; geçici hata 6 kez denenir |
+| `server/entegrasyon.js` | Arıza Defteri ve Nabız Analiz istemcileri, giden kutusu işleyicisi | Kalıcı hata (4xx) yeniden denenmez; geçici hata cevap gelene kadar denenir (1, 5, 15, 60 dk, sonra saatte bir) |
 | `server/ana-veri.js` | Ekipman/kişi listesi: Arıza Defteri → son okunan → gömülü kopya | Arıza Defteri kapalıyken de açılır |
 | `server/app.js` | Alan çözümleme (oturum → `ana`, çerez → deneme alanı), giriş, yollar, başlıklar, fotoğraf, QR | Kural içermez |
-| `server/mcp.js` | 5 salt okuma aracı (`ana` alanı) | Yazma yok: kayıt sahadaki kişinin işi |
+| `server/mcp.js` | 10 salt okuma aracı (`ana` alanı) | Yazma yok: kayıt sahadaki kişinin işi |
 | `src/cekirdek/oee.js` | OEE bileşenleri, kayıp şelalesi (dakika), ekipman, tip ve gün kırılımı | Oran ortalaması değil, toplam üzerinden |
 | `src/cekirdek/a3.js` | A3 taslağı: veriden 7 bölüm, kural tabanlı karşı önlemler | Kök neden ve sorumlu ekipte |
 | `web/app.js` | Hash yönlendirme; ekipman, kart, kontrol, etiket, duruş, kayıp (OEE çizgisi SVG), analiz (β çubuğu SVG), A3, etiketler, özet, QR, giriş | Her metin `textContent`; SVG de DOM API ile |
@@ -140,7 +140,7 @@ Ayrıntı: [docs/SUNUCU_KURULUMU.md](SUNUCU_KURULUMU.md).
 
 ## 7. Testler
 
-`npm test`: 30 test. Tarayıcı duman testi telefon boyutunda, açık ve koyu temada çalışır.
+`npm test`: 149 test (24 Aralık 2026). Tarayıcı duman testi telefon boyutunda, açık ve koyu temada çalışır.
 
 | Dosya | Neyi kanıtlıyor |
 | --- | --- |
@@ -151,6 +151,10 @@ Ayrıntı: [docs/SUNUCU_KURULUMU.md](SUNUCU_KURULUMU.md).
 | `sabah-ozeti.test.js` | Sorun yoksa gönderilmez; en eski gecikme üstte, en çok 5 satır, kişi özeti; duran ekipman gecikmişse yüksek öncelik; saatten önce gitmez, günde bir kez gider, başlıklar ASCII, ağ hatası fırlatılmaz; ayar doğrulaması |
 | `gercek-ip.test.js` | Sahte başlıkla hız sınırı atlatılamaz |
 | `cok-goz.test.js` | Çok gözlü taramanın bulguları (§8d): duruş Kayıp'a yansır ve çift sayılmaz, 30 günlük uyumun paydası, duran ekipman sayısı, etiketsiz emniyet sorunu, erteleme izi, A3 toplamları, İngilizce CSV ve A3 |
+| `kuruma-hazir.test.js` | Kurumun kendi kodları ve türleri: kart ve QR açılır, fren arızası deftere düşer, kesintide bildirim kaybolmaz, reddedilen çözüm açık arıza bırakmaz, planlı bakım girişi, 07-15-23 vardiyası |
+| `denetim-24.test.js` | 432 etikette toplam ve devam; 2.500 etiketlik Excel; 6.000 kontrol; bakım kaydı yokken sayımlar |
+| `tarayici/buyuk_liste_test.py` | Telefonda "200 / 432 etiket gösteriliyor" ve "Devamını göster"; bakım kaydı yokken ekran "geciken yok" demez (TR/EN) |
+| `bakim-seti.sh` | Üç uygulama tek compose'da kalkar; Nabız'da açılan fren etiketi Arıza Defteri'ne düşer (CI'da, Docker ile) |
 | `ekran/ekran.json` | Çalışan uygulamada beş tür ekran denetimi (aynı sayı her ekranda aynı mı, TR/EN, geçersiz giriş, yarım kalan form, rastgele kullanım); araç: ysfdurak.com/sablonlar/ekran-testleri |
 | `tarayici/duman_test.py` | Kişi seç → kart → kontrol (1 sorun) → kırmızı etiket + foto (1280 piksele küçüldü mü) → sayfada Pusula yok → operatör kapatamaz → teknisyen sorumlu atar ve kapatır → geciken etiketler → özet (teknisyen kişi kırılımını görmez; mühendislik yöneticisi sabah özeti önizlemesi ve sorumlu başına işi görür) → QR; konsol hatası yok |
 
@@ -275,10 +279,10 @@ güvenlidir.
 - **Kişiye özel giriş (1 Aralık 2026, GH-011):** `GIRIS=kisi` ile herkes kişi kodu + PIN'le girer, kayıtlar oturumdaki kişiye bağlanır, başkası adına kayıt yalnız mühendislik yöneticisi vekaletiyle ve işlem izine yazılarak olur. Neden PIN, SSO değil: depo telefonları paylaşılır, operatörlerin çoğunun kurumsal e-postası yok. *Şöyle daha iyi olur:* kurumda Entra/Google hesabı herkeste varsa Pusula'daki OIDC girişi taşınabilir. Eski `GIRIS=site` demoda kalır.
 - **Demo vitrini her gece silinir.** Kurum alanında yapılan gerçek denemeler de gider. Arıza Defteri'ne gönderilmiş ama kapatılmamış arıza orada açık kalır.
 - **Sabah özeti tek kişiye, tek kanala.** Bildirim bir ntfy konusuna gider; konuyu bilen herkes okur. Teknisyene "sana atanan geciken" bildirimi yok. *Şöyle daha iyi olur:* kişiye özel giriş gelince (V3) kişi başına bildirim.
-- Çevrimdışı çalışma yok: depoda kapsama zayıfsa kontrol gönderilemez.
-- OEE'nin performans kısmı sentetik (ideal hızın %68–88'i). Gerçek depoda WMS hareket kayıtlarından gelmeli.
+- Uygulama bağlantısız açılmaz. Açıkken bağlantı koparsa kontrol ve etiket telefonda bekler, bağlantı gelince gider.
+- OEE'nin performans kısmı demoda sentetik (ideal hızın %68–88'i). Kurumda iş adedi Arıza Defteri'ne WMS'ten girilir; girilmezse Nabız OEE yerine kullanılabilirlik gösterir.
 - A3 taslağı dışa yalnız metin ve yazdırma ile çıkıyor. Yalın Araçlar yazılınca oraya aktarılacak.
-- Sırada: kişiye özel giriş (bildirim kişi başına olsun), beyaz etiketlerin İvme'ye (kaizen) gitmesi, 7 adımda 5-7'nin ölçülmesi (denetim kaydı).
+- Sırada: gerçek bir depoda pilot, kişi başına bildirim, beyaz etiketlerin İvme'ye (kaizen) gitmesi, 7 adımda 5-7'nin ölçülmesi (denetim kaydı).
 
 ## 8b. Kuruma hazır paket ve yük testi (0.3.0, Aralık 2026)
 
@@ -377,17 +381,53 @@ ekranı yeniden çizdiği için yazılan siliniyordu. Aynı yerde bir yarış da
 **Bilinen sınır:** Arıza Defteri'ne gönderilen duruş Pareto'ya ve 6 büyük kayba girer, ama OEE oranları Arıza Defteri'nin vardiya üretim
 satırlarından gelir; elle girilen kayıt o satırları değiştirmez. Duruş formu bunu yazar.
 
+## 8e. Kuruma hazırlık ve büyük liste (0.4.0 ve 0.4.1, 24 Aralık 2026)
+
+**Sorun.** Demoda her şey yerindeydi: 18 ekipman, hazır türler, dolu geçmiş. Kurum boş başlar, kendi kodlarını kullanır ve
+yüzlerce etiketi olur. Denetim bu üç durumu ayrı ayrı oynadı.
+
+| Ne oluyordu | Şimdi |
+| --- | --- |
+| Kart ve QR yalnız `FL-01` biçimini açıyordu | `FL-003`, `FRK-12` gibi kodlar da açılır |
+| Hazır kontrol listesinin arıza türü (`FL-FRN`) kurumda yoksa fren arızası deftere düşmüyordu | Tür sorulur; yine de seçilmediyse etiket açılır, türü sonra bakım ekibi seçer |
+| Bildirim 6 denemede bırakılıyordu | Cevap gelene kadar denenir |
+| Çözüm reddedilip yeniden kapatılınca kapatma eski arıza kaydına gidiyordu | Kapatma, kendisinden önceki son bildirimin açtığı kayda gider |
+| Planlı bakım girilemiyordu, bakım takvimi hiç başlamıyordu | Teknisyen ekipman kartından "Planlı bakım yapıldı" der |
+| Üç uygulama ayrı ayrı kurulup elle bağlanıyordu | `kurulum/bakim-seti/kur.sh` üçünü kurar ve bağlantıyı dener |
+| Hiç bakım kaydı yokken "Takvime göre geciken bakım yok" yazıyordu (0.4.1) | "Bakımların gecikip gecikmediği bilinmiyor" ve ilk bakımın nereden girileceği |
+| Etiket listesi, Excel çıktısı 200 satırda sessizce kesiliyordu (0.4.1) | "200 / 432 etiket gösteriliyor", "Devamını göster"; Excel'de bütün satırlar |
+
+**Sessizce kesilen liste neden tehlikeli?** Ekran 200 satır gösterip "200 etiket" yazınca kullanıcı bunun hepsi olduğunu
+sanır. Ders: bir sınır koyan sorgu, sınıra çarptığını da söylemeli. Sunucu artık üç şey döndürür:
+
+```js
+const etiketler = store.etiketler(kum, { ...suzgec, limit, atla }).map(etiketGorunumu);
+const toplam = store.etiketSayisi(kum, suzgec);          // aynı süzgeç, aynı koşul (etiketKosulu)
+return { toplam, devamiVar: atla + etiketler.length < toplam, etiketler };
+```
+
+- Liste ve sayım **aynı koşul fonksiyonunu** kullanır; ayrı yazılsalardı biri değişince "200 / 432" tutmazdı.
+- `atla` ile devam istenirken araya yeni etiket açılırsa sıra bir kayar ve aynı satır ikinci kez gelir; ekran kimliğe bakıp onu atar.
+- Aynı hata iki yerde daha vardı: Excel çıktısı ekran listesini kullandığı için o da 200 satırdı; dönem hesabı 5.000 kontrolde
+  kesiliyordu. 100 ekipman, 3 vardiya, 30 gün 9.000 kontrol eder: uyum olduğundan düşük görünürdü.
+
+**"Yok" ile "bilinmiyor" farklı cümlelerdir.** Bakım kaydı olmayan ekipmanda gecikme hesaplanamaz. "Geciken yok" cümlesi
+yalnız bakım tarihi bilinen ekipman için kurulur; bir kısmı biliniyorsa "Bakım tarihi bilinen 5 ekipmanda geciken yok" yazar.
+
+**Kendini sına:** Kurumda `etiketleri_listele` MCP aracı 20 etiket döndürdü. Claude "20 etiketiniz var" derse neden yanılır?
+(Yanıtta `toplam` ve `kesildi` vardır; sayı `toplam`dır.)
+
 ## 9. Mülakat soruları
 
 1. **Neden kontrol listesi bu kadar kısa?** Personel işten çekilemiyor. 2 dakikayı geçen form doldurulmaz ya da ezbere "tamam" basılır. Az ama gözle görülebilen maddeler seçtim.
 2. **Beyaz ve kırmızı etiket farkı ne, neden önemli?** Beyazı operatör kendisi giderir; TPM'in amacı operatörü ekipmanının sahibi yapmak. Kırmızı bakım ekibine gider. Böylece bakım ekibinin kuyruğu yalnız gerçek işlerden oluşur.
 3. **İlk sürümde kırmızı etiket Pusula'ya da gidiyordu, neden çıkardın?** Aynı arıza iki sistemde açılıp iki sistemde kapanıyordu; çift kayıttı. Arızanın tek kaynağı Arıza Defteri. Asıl ihtiyaç "kimde, ne zamana?" sorusuydu, onu etikete sorumlu ve hedef tarih ekleyerek Nabız'ın içinde çözdüm. Kurulumdan bir hizmet hesabı, bir anahtar ve bir hata noktası da gitti.
-4. **Arıza Defteri kapalıysa ne olur?** Etiket yine açılır. Gönderim kuyrukta bekler, 1-5-15-60 dakika arayla denenir, sonunda "gönderilemedi" olarak etiket sayfasında görünür. 4xx gibi kalıcı hata yeniden denenmez.
+4. **Arıza Defteri kapalıysa ne olur?** Etiket yine açılır. Gönderim kuyrukta bekler; 1-5-15-60 dakika arayla, sonra saatte bir, cevap gelene kadar denenir. Yalnız Arıza Defteri'nin reddettiği kayıt (4xx) "hata" kalır ve etiket sayfasında görünür. Önceden 6 denemede bırakıyordu: 2 saat 20 dakikalık kesintide bütün arızalar kayboluyordu.
 5. **Demo ziyaretçisi gerçek Arıza Defteri'ni nasıl kirletmiyor?** Her ziyaretçinin kendi alanı var. Gönderimler yalnız `ana` alanından gider. Ziyaretçi gidecek içeriği görür ama gönderim yapılmaz. Test bunu denetliyor.
 6. **Fotoğraf yüklemesi nasıl güvenli?** Telefonda küçültülüp JPEG'e çevriliyor. Sunucu başlık ve son baytlara bakıyor, 1,5 MB sınırını okurken sayıyor, yalnız `image/jpeg` kabul ediyor. Okurken `default-src 'none'` CSP veriyor. Deneme alanları için günlük toplam fotoğraf sınırı da var (disk).
 7. **Kontrol uyumu nasıl hesaplanıyor?** Ekipmanın çalıştığı ve başlamış her vardiya bir beklentidir. Aynı vardiyada iki kontrol bir sayılır. Sorter gece çalışmadığı için gece beklenmez.
 8. **Ekipman listesi nereden geliyor?** Arıza Defteri'nden. Ulaşılamazsa son okunan liste, o da yoksa depodaki kopya kullanılır. Nabız hiçbir durumda listesiz kalmaz.
-9. **En büyük eksik?** Kişiye özel giriş. Bilinçli olarak V1'in dışında bıraktım ve belgeledim.
+9. **En büyük eksik?** Gerçek bir depoda pilot. Kurallar sahadan geldi ama veri sentetik; uyum oranı ve kontrol süresi gerçek vardiyada ölçülmedi. Kişiye özel giriş V1'in dışındaydı, 1 Aralık 2026'da eklendi.
 10. **Bir şeyi yeniden yapsan?** Entegrasyonu baştan "hangi sistem hangi sorunun tek kaynağı?" sorusuyla tasarlardım. Pusula bağlantısını kurup sonra çıkarmam bu soruyu geç sormamdandı.
 11. **OEE'yi nasıl topladın?** Oranların ortalamasını almadım. Planlı süre, duruş, ideal süre ve iyi iş toplanıp oran sonra hesaplandı, böylece uzun vardiya kısa vardiyadan ağır basar. Test, iki vardiyalı örnekte basit ortalamanın farklı çıktığını gösteriyor.
 12. **Depo OEE'si %75, iyi mi?** Dünya sınıfı %85 kabul edilir ama bu üretim hatları için. Depoda asıl kayıp hızdır (bekleme, yol, arama). Kullanılabilirlik %97 iyi, yani önce akış ve iş dağıtımı iyileştirilmeli, bakım değil.
@@ -411,7 +451,7 @@ Uygulamanın kendisi çevrimdışı açılmaz; bu bilinçli bir sınır (service
 - Sorter için gece vardiyasında kontrol yapılmadı: uyum düşer mi?
 - Bir ziyaretçi 1 MB'lık SVG dosyasını `image/jpeg` diye gönderirse?
 
-Cevaplar (önce kendin dene): Hayır, benzetim olarak saklanır · Hayır, 403; beyazı kapatabilir · Kuyrukta bekler, Arıza Defteri açılınca gönderilir (6 denemeye kadar, son aralık 60 dk) · Hayır, 25.11'de gecikmiş olur · Hayır, kırmızının sorumlusu teknisyen olur; mühendislik yöneticisi atar · Hayır, sorter gece çalışmaz, beklenmez · 415: ilk baytlar JPEG değil.
+Cevaplar (önce kendin dene): Hayır, benzetim olarak saklanır · Hayır, 403; beyazı kapatabilir · Kuyrukta bekler, Arıza Defteri açılınca gönderilir (cevap gelene kadar, en çok 60 dk arayla) · Hayır, 25.11'de gecikmiş olur · Hayır, kırmızının sorumlusu teknisyen olur; mühendislik yöneticisi atar · Hayır, sorter gece çalışmaz, beklenmez · 415: ilk baytlar JPEG değil.
 
 ## 11. Elle yapılacak alıştırma
 
@@ -434,6 +474,10 @@ Cevaplar (önce kendin dene): Hayır, benzetim olarak saklanır · Hayır, 403; 
 
 | Tarih | Değişiklik |
 | --- | --- |
+| 2026-12-24 | DIY-02 türdeşi: istek ve giriş sınırı IPv6'da adres değil /64 bloğu başına sayılır; tek bağlantı adres değiştirerek sınırı aşamaz (`server/gercek-ip.js` → `sinirAnahtari`, `tests/gercek-ip.test.js`). |
+| 2026-12-24 | 0.4.1: kesilen etiket listesi toplamını söyler ve devamı gelir, Excel bütün satırlar, bakım kaydı yokken "bilinmiyor", MCP talimatı kurumda kurgusal şirketi anlatmaz; bkz. 8e |
+| 2026-12-24 | Nabız Analiz'in yeni uzatma gerekçesi (kaç katı, kademeli geçiş, emniyet notu) İngilizcede de tam çevrilir. |
+| 2026-12-24 | 0.4.0 kuruma hazırlık ve bakım seti; bkz. 8e |
 | 2026-12-22 | Ortak çatının tarih, arayüz ve MCP parçaları bağlandı. Odaktaki sayı alanı tekerlekle değişmez; benzer etiket karşılaştırması ortak ad anahtarıyla yapılır. |
 | 2026-12-19 | 0.3.3 · Ek karar: ortak girişte (`GIRIS=site`) her onay/ret mühendislik yöneticisi PIN'i ister; mühendislik yöneticisi dışında herkesin kapatması onaya düşer, mühendislik yöneticisi olarak kapatmak PIN ister (`docs/kararlar.md`) |
 | 2026-12-17 | Çok gözlü tarama düzeltmeleri (§8d) ve ekran testleri |

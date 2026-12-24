@@ -12,6 +12,7 @@ import { sabahOzeti } from '../src/cekirdek/sabah-ozeti.js';
 import { bakimTablosu, bakimTakvimi, ekipmanSapmalari } from '../src/cekirdek/bakim.js';
 import { olgunluk } from '../src/cekirdek/olgunluk.js';
 import { adAnahtari } from '../src/cekirdek/ortak-metin.js';
+import { ETIKET_AZAMI } from './store.js';
 
 export class KuralHatasi extends Error {
   constructor(mesaj, { durum = 400, kod = 'kural', girisModu = null, ek = null } = {}) {
@@ -25,6 +26,8 @@ export class KuralHatasi extends Error {
 
 const METIN_SINIRI = 300;
 const evetHayir = (x) => (x ? __('evet') : __('hayır'));
+/** Etiket listesinde bir seferde gelen satır; devamı "atla" ile istenir. */
+const ETIKET_SAYFA = 200;
 export const FOTO_SINIRI = 1_500_000;
 
 function metin(v, ad, { zorunlu = false, sinir = METIN_SINIRI } = {}) {
@@ -706,17 +709,19 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
       };
     },
 
-    etiketler(kum, q = {}) {
+    /** Liste en çok ETIKET_SAYFA satır döner; toplam ve devamiVar kesildiğini söyler, atla ile devamı istenir (NB-09). */
+    etiketler(kum, q = {}, { limit = ETIKET_SAYFA } = {}) {
       const durum = ['acik', 'kapali'].includes(q.durum) ? q.durum : undefined;
       const renk = RENKLER[q.renk] ? q.renk : undefined;
       if (q.ekipman) ekipmanZorunlu(q.ekipman);
       if (q.sorumlu && !kisiBul(q.sorumlu)) throw new KuralHatasi(__('Sorumlu kişi tanınmıyor.'));
       const geciken = q.geciken === true || q.geciken === 'true' || q.geciken === '1';
-      return {
-        etiketler: store.etiketler(kum, {
-          durum, renk, ekipman: q.ekipman || undefined, sorumlu: q.sorumlu || undefined, gecikenBugun: geciken ? istanbulGunu(simdi()) : undefined, oncelikBugun: istanbulGunu(simdi()), limit: 200,
-        }).map(etiketGorunumu),
-      };
+      if (q.atla != null && q.atla !== '' && !/^\d{1,6}$/.test(String(q.atla))) throw new KuralHatasi(__('atla 0 ya da pozitif tam sayı olmalı.'));
+      const atla = Number(q.atla || 0);
+      const suzgec = { durum, renk, ekipman: q.ekipman || undefined, sorumlu: q.sorumlu || undefined, gecikenBugun: geciken ? istanbulGunu(simdi()) : undefined };
+      const etiketler = store.etiketler(kum, { ...suzgec, oncelikBugun: istanbulGunu(simdi()), limit, atla }).map(etiketGorunumu);
+      const toplam = store.etiketSayisi(kum, suzgec);
+      return { toplam, devamiVar: atla + etiketler.length < toplam, etiketler };
     },
 
     /** Fotoğraf: yalnız JPEG (arayüz telefonda küçültüp JPEG'e çevirir), en çok 1,5 MB. Başlık baytları denetlenir. */
@@ -907,7 +912,7 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
         t.adet++; t.sureDk += x.sure_dk ?? 0;
         turler.set(x.tur.kod, t);
       }
-      const kontroller = store.kontroller(kum, { ekipman: kod, bas: anMs(bas), limit: 2000 })
+      const kontroller = store.kontroller(kum, { ekipman: kod, bas: anMs(bas), limit: ETIKET_AZAMI })
         .filter((x) => x.gun <= bit && (!vardiya || x.vardiya === vardiya));
       const gruplu = (anahtar) => [...secili.reduce((m, s) => m.set(anahtar(s), [...(m.get(anahtar(s)) ?? []), s]), new Map())];
       return {
@@ -929,7 +934,7 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
 
     /** Dışa aktarma (Excel'de açılan CSV): etiketler (en çok 200, ekrandaki süzgeçle) ve OEE (ekipman başına). */
     disaEtiketler(kum, q = {}) {
-      const liste = this.etiketler(kum, q).etiketler;
+      const liste = this.etiketler(kum, { ...q, atla: 0 }, { limit: ETIKET_AZAMI }).etiketler; // Excel'e bütün satırlar gider
       // Aşama süreleri (17 Aralık 2026): bekleme, iş ve beklemede süreleri tek sorguyla
       const izler = new Map();
       for (const x of store.asamaIzleri(kum, liste.map((e) => e.id))) { if (!izler.has(x.etiket)) izler.set(x.etiket, []); izler.get(x.etiket).push(x); }
@@ -1010,7 +1015,7 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
       const a = ana();
       return {
         donemGun: gunSayisi,
-        tipler: olgunluk({ kontroller: store.kontroller(kum, { bas }), etiketler: store.etiketler(kum, { bas, limit: 5000 }).map(etiketGorunumu),
+        tipler: olgunluk({ kontroller: store.kontroller(kum, { bas }), etiketler: store.etiketler(kum, { bas, limit: ETIKET_AZAMI }).map(etiketGorunumu),
           ekipmanlar: a.ekipmanlar, tipler: a.tipler, bugun, simdi: an, gunSayisi }),
       };
     },
@@ -1021,7 +1026,7 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
      */
     async sabahOzeti(kum, { kisiOlcu = false } = {}) {
       const bugun = istanbulGunu(simdi());
-      const acik = store.etiketler(kum, { durum: 'acik', limit: 2000 });
+      const acik = store.etiketler(kum, { durum: 'acik', limit: ETIKET_AZAMI });
       const gecikenler = acik.filter((e) => geciktiMi(e, bugun)).map(etiketGorunumu);
       const sorumsuzKirmizilar = acik.filter((e) => e.renk === 'kirmizi' && !e.sorumlu).map(etiketGorunumu);
       const sorumluYuku = !kisiOlcu ? [] : [...Map.groupBy(gecikenler.filter((e) => e.sorumlu), (e) => e.sorumluAd)].map(([ad, l]) => ({ ad, geciken: l.length }))
@@ -1047,8 +1052,8 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
       const uyumGun = kayitliDonem(kum, gunSayisi, bugun);
       const uyum = kontrolUyumu(kontroller, a.ekipmanlar, a.tipler, { bugun, simdi: an, gunSayisi: uyumGun });
       const bugunUyum = kontrolUyumu(kontroller, a.ekipmanlar, a.tipler, { bugun, simdi: an, gunSayisi: 1 });
-      const etiketler = store.etiketler(kum, { bas, limit: 2000 });
-      const acik = store.etiketler(kum, { durum: 'acik', limit: 2000 });
+      const etiketler = store.etiketler(kum, { bas, limit: ETIKET_AZAMI });
+      const acik = store.etiketler(kum, { durum: 'acik', limit: ETIKET_AZAMI });
       const etiketsiz = etiketsizler(kum);
       const kapanmaSaat = (renk) => {
         const l = etiketler.filter((e) => e.renk === renk && e.durum === 'kapali');
