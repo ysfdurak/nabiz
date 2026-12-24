@@ -32,7 +32,7 @@ export function arizaDefteriIstemcisi({ url, anahtar, fetchImpl = fetch }) {
         signal: AbortSignal.timeout(ZAMAN_ASIMI),
       });
     } catch (err) {
-      throw new DisServisHatasi(`Arıza Defteri'ne ulaşılamadı (${err.name === 'TimeoutError' ? 'zaman aşımı' : 'bağlantı'}).`);
+      throw new DisServisHatasi(err.name === 'TimeoutError' ? __('Arıza Defteri\'ne ulaşılamadı (zaman aşımı).') : __('Arıza Defteri\'ne ulaşılamadı (bağlantı).'));
     }
     const veri = await yanit.json().catch(() => ({}));
     if (!yanit.ok) throw new DisServisHatasi(`Arıza Defteri ${yanit.status}: ${veri.hata || 'hata'}`, { kalici: yanit.status >= 400 && yanit.status < 500 && yanit.status !== 429, kod: typeof veri.kod === 'string' ? veri.kod : null });
@@ -174,7 +174,7 @@ export function analizIstemcisi({ url, fetchImpl = fetch }) {
     try {
       y = await fetchImpl(kok + yol, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(ZAMAN_ASIMI) });
     } catch (err) {
-      throw new DisServisHatasi(`Nabız Analiz'e ulaşılamadı (${err.name === 'TimeoutError' ? 'zaman aşımı' : 'bağlantı'}).`);
+      throw new DisServisHatasi(err.name === 'TimeoutError' ? __('Nabız Analiz\'e ulaşılamadı (zaman aşımı).') : __('Nabız Analiz\'e ulaşılamadı (bağlantı).'));
     }
     const v = await y.json().catch(() => ({}));
     if (!y.ok) throw new DisServisHatasi(`Nabız Analiz ${y.status}: ${v.hata || 'hata'}`);

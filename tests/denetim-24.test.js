@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { openStore } from '../server/store.js';
 import { servisOlustur } from '../server/servis.js';
+import { analizIstemcisi, arizaDefteriIstemcisi } from '../server/entegrasyon.js';
 import { mcpTalimati } from '../server/mcp.js';
 import { dilde } from '../server/i18n.js';
 import { bakimTablosu } from '../src/cekirdek/bakim.js';
@@ -74,4 +75,14 @@ test('Nabız Analiz\'in uzatma gerekçesi (NBA-05) İngilizcede eksiksiz çevril
   ];
   for (const m of metinler) assert.doesNotMatch(dilde('en', () => __d(m)), /[çğıöşüÇĞİÖŞÜ]|gün/, m);
   assert.match(dilde('en', () => __d(metinler[0])), /from 30 to 75 days/);
+});
+
+test('Dış servis kapalıyken İngilizce ekrana Türkçe hata iletisi çıkmaz (24 Aralık 2026, hata kutusu denemesinde görüldü)', async () => {
+  for (const ad of ['TimeoutError', 'TypeError']) {
+    const fetchImpl = async () => { throw Object.assign(new Error('x'), { name: ad }); };
+    for (const istek of [() => arizaDefteriIstemcisi({ url: 'http://a.test', fetchImpl }).ozet(), () => analizIstemcisi({ url: 'http://a.test', fetchImpl }).guvenilirlik()]) {
+      await assert.rejects(dilde('en', istek), (e) => /^Could not reach (Arıza Defteri|Nabız Analiz) \(/.test(e.message));
+      await assert.rejects(dilde('tr', istek), (e) => /ulaşılamadı \((zaman aşımı|bağlantı)\)/.test(e.message));
+    }
+  }
 });
