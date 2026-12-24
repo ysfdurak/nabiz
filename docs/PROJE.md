@@ -140,7 +140,7 @@ Ayrıntı: [docs/SUNUCU_KURULUMU.md](SUNUCU_KURULUMU.md).
 
 ## 7. Testler
 
-`npm test`: 147 test (24 Aralık 2026). Tarayıcı duman testi telefon boyutunda, açık ve koyu temada çalışır.
+`npm test`: 149 test (24 Aralık 2026). Tarayıcı duman testi telefon boyutunda, açık ve koyu temada çalışır.
 
 | Dosya | Neyi kanıtlıyor |
 | --- | --- |
@@ -474,6 +474,7 @@ Cevaplar (önce kendin dene): Hayır, benzetim olarak saklanır · Hayır, 403; 
 
 | Tarih | Değişiklik |
 | --- | --- |
+| 2026-12-24 | DIY-02 türdeşi: istek ve giriş sınırı IPv6'da adres değil /64 bloğu başına sayılır; tek bağlantı adres değiştirerek sınırı aşamaz (`server/gercek-ip.js` → `sinirAnahtari`, `tests/gercek-ip.test.js`). |
 | 2026-12-24 | 0.4.1: kesilen etiket listesi toplamını söyler ve devamı gelir, Excel bütün satırlar, bakım kaydı yokken "bilinmiyor", MCP talimatı kurumda kurgusal şirketi anlatmaz; bkz. 8e |
 | 2026-12-24 | Nabız Analiz'in yeni uzatma gerekçesi (kaç katı, kademeli geçiş, emniyet notu) İngilizcede de tam çevrilir. |
 | 2026-12-24 | 0.4.0 kuruma hazırlık ve bakım seti; bkz. 8e |

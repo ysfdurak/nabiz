@@ -7,7 +7,7 @@ import { createHash, randomBytes, randomInt, scrypt, scryptSync, timingSafeEqual
 import { readFileSync, readdirSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import QRCode from 'qrcode';
-import { gercekIp } from './gercek-ip.js';
+import { gercekIp, sinirAnahtari } from './gercek-ip.js';
 import { FOTO_SINIRI, KuralHatasi, servisOlustur } from './servis.js';
 import { createMcpHandler } from './mcp.js';
 import { csv, csvGonder } from './csv.js';
@@ -77,7 +77,7 @@ export function createApp({ config, store, ana: anaHam, ariza, analiz, log = () 
   const anaSayfa = dosyalar.get('/index.html');
   if (anaSayfa) anaSayfa.icerik = Buffer.from(geriBildirimMeta(anaSayfa.icerik.toString('utf8'), config.geriBildirim));
 
-  const ipOzeti = (req) => ozet(tuz + gercekIp(req)).toString('base64url').slice(0, 22);
+  const ipOzeti = (req) => ozet(tuz + sinirAnahtari(gercekIp(req))).toString('base64url').slice(0, 22);
   // Geçici yük testi anahtarı (YUK_TESTI_ANAHTARI): yalnız tanımlıyken ve X-Yuk-Testi başlığı tutuyorsa istek
   // sınırlara girmez. Tek IP'den çok kullanıcıyı taklit eden test, korumayı değil kapasiteyi ölçebilsin diye.
   const yukOzet = config.yukTestiAnahtari ? ozet(config.yukTestiAnahtari) : null;
@@ -486,12 +486,12 @@ export function createApp({ config, store, ana: anaHam, ariza, analiz, log = () 
       // gelen 15 telefon, IP başına sınırı paylaşınca 429 alıyordu. Girişsiz istek (demo, saldırgan) IP başına kalır.
       const oturumCerezi = cerezler(req)[OTURUM_CEREZI];
       const oturumAcik = !!oturumCerezi && /^[A-Za-z0-9_-]{43}$/.test(oturumCerezi) && !!oturum(req);
-      const sinirAnahtari = oturumAcik ? `istek:oturum:${ozet(oturumCerezi).toString('base64url').slice(0, 22)}` : `istek:${ipOzeti(req)}`;
+      const istekAnahtari = oturumAcik ? `istek:oturum:${ozet(oturumCerezi).toString('base64url').slice(0, 22)}` : `istek:${ipOzeti(req)}`;
       // Bellekten sunulan arayüz dosyaları (index.html, app.js, geri-bildirim.js…) istek sınırına girmez: ucuzdur ve her
       // sayfa açılışında birkaç tane birden gelir; sınır API'yi korur. 15 Aralık 2026: geri-bildirim.js eklenince sayfa
       // başına bir istek arttı, 90/dk sınırına yakın çalışan duman testi /v1 isteklerinde 429 aldı.
       const statikDosya = (req.method === 'GET' || req.method === 'HEAD') && dosyalar.has(path === '/' ? '/index.html' : path);
-      if (!statikDosya && !sinirla(sinirAnahtari, config.dakikalikIstek, 60_000, req)) {
+      if (!statikDosya && !sinirla(istekAnahtari, config.dakikalikIstek, 60_000, req)) {
         res.setHeader('Retry-After', '60');
         return json(res, 429, { hata: __('Çok hızlı istek gönderiyorsun. Bir dakika sonra tekrar dene.') });
       }

@@ -22,6 +22,17 @@ const cf = liste(CLOUDFLARE), ozel = liste(OZEL);
 const temiz = (ip) => String(ip || '').trim().replace(/^::ffff:(?=\d+\.)/, '');
 const icinde = (b, ip) => { const t = isIP(ip); return t ? b.check(ip, t === 4 ? 'ipv4' : 'ipv6') : false; };
 
+/** Sınır sayacında kullanılan ağ kimliği. Bir ev ya da telefon bağlantısı bütün bir IPv6 /64 bloğu alır ve istediği kadar
+ *  adres üretebilir; tam adresle saymak sınırı etkisiz bırakır (denetim DIY-02). IPv4 olduğu gibi kalır. */
+export function sinirAnahtari(ip) {
+  if (isIP(ip) !== 6) return ip;
+  const [bas, son] = ip.toLowerCase().split('::');
+  const parca = (s) => (s ? s.split(':') : []);
+  const [b, k] = [parca(bas), parca(son)];
+  const tam = son === undefined ? b : [...b, ...Array(Math.max(0, 8 - b.length - k.length)).fill('0'), ...k];
+  return tam.slice(0, 4).map((x) => (parseInt(x, 16) || 0).toString(16)).join(':') + '::/64';
+}
+
 export function gercekIp(req) {
   const soket = temiz(req.socket?.remoteAddress);
   let es = soket;
