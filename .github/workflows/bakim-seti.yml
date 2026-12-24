@@ -1,0 +1,33 @@
+# Bakım seti (kurulum/bakim-seti): üç uygulamanın kaynaktan yapılan imajları tek compose ile kalkar, kur.sh bağlantıyı dener,
+# sonra kurumun ilk günü uçtan uca yürütülür (tests/bakim-seti.sh). Docker gerekir, bu yüzden yalnız burada koşar.
+name: Bakım seti
+on:
+  pull_request:
+    paths: ['kurulum/**', 'server/**', 'src/**', 'Dockerfile', 'tests/bakim-seti.sh', '.github/workflows/bakim-seti.yml']
+  schedule:
+    - cron: '17 2 * * 1'   # Pazartesi 05:17 TR: öteki iki depo değişince set bozulduysa öğrenilir
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  set:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: İmajları kaynaktan yap
+        env:
+          DAL: ${{ github.head_ref }}
+        run: |
+          # Üç depoyu birlikte değiştiren işte öteki ikisinin aynı adlı dalı denenir; yoksa main
+          for d in ariza-defteri nabiz-analiz; do
+            git clone -q --depth 1 -b "${DAL:-main}" "https://github.com/ysfdurak/$d" "../$d" 2>/dev/null || git clone -q --depth 1 "https://github.com/ysfdurak/$d" "../$d"
+          done
+          docker build -q -t ghcr.io/ysfdurak/ariza-defteri:ci ../ariza-defteri
+          docker build -q -t ghcr.io/ysfdurak/nabiz-analiz:ci ../nabiz-analiz
+          docker build -q -t ghcr.io/ysfdurak/nabiz:ci .
+      - name: Kur ve ilk günü dene
+        run: bash tests/bakim-seti.sh
+      - name: Hata olursa kayıtlar
+        if: failure()
+        run: cd kurulum/bakim-seti && docker compose ps -a; docker compose logs --tail 40

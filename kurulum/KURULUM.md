@@ -5,6 +5,9 @@ Nabız kurumun kendi sunucusunda Docker ile çalışır; veri kurum ağında, `/
 > **Kısaca:** [Sürümler](https://github.com/ysfdurak/nabiz/releases) sayfasından `nabiz-<sürüm>-kurulum-kiti.zip`
 > indirin → `.env.ornek`'i `.env` olarak kopyalayıp doldurun → `docker compose up -d` → önüne HTTPS veren ters vekil koyun.
 
+**Üçünü birlikte mi kuruyorsunuz?** Arıza Defteri, Nabız ve Nabız Analiz için ayrı kitlerle uğraşmayın:
+[`bakim-seti/`](bakim-seti/KURULUM.md) klasöründeki `bash kur.sh` üçünü tek ağda kurar ve bağlar.
+
 ## 1. Gerekenler
 
 | Gereken | Not |
@@ -71,7 +74,8 @@ nabiz.kurum.local {
 }
 ```
 
-nginx'te `proxy_pass http://127.0.0.1:8080;` ile `proxy_set_header Host $host; proxy_set_header X-Forwarded-Proto https;`
+nginx'te `proxy_pass http://127.0.0.1:8080;` ile `proxy_set_header Host $host; proxy_set_header X-Forwarded-Proto https;
+proxy_set_header X-Forwarded-For $remote_addr;`
 satırları yeter. `APP_URL` bu adresle aynı olmalı (çerezler buna göre `Secure` olur).
 
 ## 5. BT için: veri nerede, dışarıya ne gider?

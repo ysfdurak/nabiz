@@ -100,7 +100,7 @@ test('V3 bakım tablosu: takvim gecikmesi, öneriye göre, yaklaşan; sıralama'
     e('ST-01', 'strec', '2026-10-01', '2026-11-28'),             // 2 gün kaldı; öneri "uzat" uyarı üretmez
   ], oneriler, '2026-11-26');
   assert.deepEqual(t.satirlar.map((x) => [x.kod, x.durum]), [['FL-03', 'gecikti'], ['FL-02', 'oneriye_gore'], ['ST-01', 'yaklasiyor'], ['FL-01', 'normal']]);
-  assert.deepEqual(t.sayilar, { gecikti: 1, oneriyeGore: 1, yaklasiyor: 1 });
+  assert.deepEqual(t.sayilar, { gecikti: 1, oneriyeGore: 1, yaklasiyor: 1, kayitYok: 0 });
   assert.equal(t.satirlar.find((x) => x.kod === 'FL-02').onerilenSaat, 177);
   assert.equal(bakimTablosu([e('FL-02', 'forklift', '2026-11-05', '2026-12-05')], null, '2026-11-26').satirlar[0].durum, 'normal', 'analiz yoksa yalnız takvim');
 });

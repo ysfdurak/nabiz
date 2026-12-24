@@ -5,12 +5,14 @@
 //   oneriye_gore    : takvim henüz gelmedi ama bakımdan beri geçen gün, analizin önerdiği aralığı aştı
 //                     (veri "daha sık bakım" diyor; şirket kuralı değişmediyse bu bir uyarı, gecikme değil)
 //   yaklasiyor      : takvimdeki bakıma 3 gün ya da daha az kaldı
+//   kayit_yok       : hiç planlı bakım kaydı yok; "zamanında" denemez (AD-04, 24 Aralık 2026: hiç bakım görmemiş ekipman
+//                     yeşil "Zamanında" görünüyordu)
 // Sayaç: bakımdan beri çalışılan saat ve bir takvim periyodunun ortalama çalışma saati (Arıza Defteri, surum 4).
 // Saf fonksiyon: test edilir, sunucu da MCP de aynı tabloyu kullanır.
 import { gunEkle, gunFarki } from './zaman.js';
 
 export const YAKLASIYOR_GUN = 3;
-const SIRA = { gecikti: 0, oneriye_gore: 1, yaklasiyor: 2, normal: 3 };
+const SIRA = { gecikti: 0, oneriye_gore: 1, yaklasiyor: 2, kayit_yok: 3, normal: 4 };
 
 /**
  * @param {object[]} ekipmanlar  Arıza Defteri /v1/ozet → ekipmanlar (kod, ad, tip, tipAd, bakim)
@@ -25,8 +27,9 @@ export function bakimTablosu(ekipmanlar, oneriler, bugun) {
     const bakimdanBeriGun = b.sonBakim ? gunFarki(b.sonBakim, bugun) : null;
     // Öneri yalnız "kısalt" diyorsa ve sınıra dayanmıyorsa uyarı üretir; "uzatılabilir" bir gecikme değildir
     const onerilenGun = o && !o.sinirda && o.onerilen_gun < o.mevcut_gun * 0.9 ? Math.round(o.onerilen_gun) : null;
-    const kalanGun = gunFarki(bugun, b.sonrakiPlan);
+    const kalanGun = b.sonrakiPlan ? gunFarki(bugun, b.sonrakiPlan) : null;
     const durum = b.gecikmede ? 'gecikti'
+      : kalanGun == null ? 'kayit_yok'
       : onerilenGun != null && bakimdanBeriGun != null && bakimdanBeriGun > onerilenGun ? 'oneriye_gore'
         : kalanGun <= YAKLASIYOR_GUN ? 'yaklasiyor' : 'normal';
     return {
@@ -36,9 +39,9 @@ export function bakimTablosu(ekipmanlar, oneriler, bugun) {
       onerilenGun, onerilenSaat: o?.sayac?.onerilen_saat != null && onerilenGun != null ? Math.round(o.sayac.onerilen_saat) : null,
       durum,
     };
-  }).sort((x, y) => SIRA[x.durum] - SIRA[y.durum] || (y.gecikmeGun - x.gecikmeGun) || (x.kalanGun - y.kalanGun) || x.kod.localeCompare(y.kod));
+  }).sort((x, y) => SIRA[x.durum] - SIRA[y.durum] || (y.gecikmeGun - x.gecikmeGun) || ((x.kalanGun ?? 0) - (y.kalanGun ?? 0)) || x.kod.localeCompare(y.kod));
   const say = (d) => satirlar.filter((s) => s.durum === d).length;
-  return { satirlar, sayilar: { gecikti: say('gecikti'), oneriyeGore: say('oneriye_gore'), yaklasiyor: say('yaklasiyor') } };
+  return { satirlar, sayilar: { gecikti: say('gecikti'), oneriyeGore: say('oneriye_gore'), yaklasiyor: say('yaklasiyor'), kayitYok: say('kayit_yok') } };
 }
 
 /**

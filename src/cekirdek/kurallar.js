@@ -1,6 +1,7 @@
 // İş kuralları: vardiya, yetki, kontrol uyumu. Saf fonksiyonlar; web, MCP ve testler aynı kodu kullanır.
 import '../../server/i18n.js';
-import { anMs, gunEkle, istanbulGunu } from './zaman.js';
+import { gunEkle } from './zaman.js';
+import { VARDIYALAR, calismaGunu, sonrakiVardiya, vardiyaBasi, vardiyaBul as vardiyaBulHam } from './vardiya.js';
 
 export const RENKLER = { kirmizi: __n('Kırmızı etiket (bakım ekibi)'), beyaz: __n('Beyaz etiket (operatör)') };
 
@@ -8,15 +9,10 @@ export const RENKLER = { kirmizi: __n('Kırmızı etiket (bakım ekibi)'), beyaz
  * Rol anahtarı "sef" teknik bakımın mühendislik yöneticisidir (karar 19 Aralık 2026; önceden vardiya amirleriydi, vardiya
  * amiri idari hattadır). Gece kırmızı etiketi vardiyadaki teknisyen çağrıyla üstlenir; onay sabah mühendislik yöneticisinde.
  */
-/** Bir an hangi vardiyaya düşer? 3. vardiya (00-08) aynı takvim gününün sabahıdır. */
-export function vardiyaBul(ms) {
-  const gun = istanbulGunu(ms);
-  const saat = Math.floor((ms - anMs(gun)) / 3600e3);
-  return { gun, no: saat < 8 ? 3 : saat < 16 ? 1 : 2 };
-}
-
-/** Vardiyanın başlangıcı (ms). */
-export const vardiyaBasi = (gun, no) => anMs(gun, no === 1 ? 8 : no === 2 ? 16 : 0);
+/** Vardiya saatleri Arıza Defteri'nin Tanımlar'ından gelir (vardiya.js); varsayılan 08-16-24. */
+export { vardiyaBasi };
+/** Anın vardiyası. Vardiya dışında (kapalı saat) no 0'dır: kontrol yine kaydedilir, hiçbir vardiyanın uyumuna sayılmaz. */
+export const vardiyaBul = (ms) => { const v = vardiyaBulHam(ms); return { gun: v.gun, no: v.no ?? 0 }; };
 
 /** Vardiya başından en çok kaç dakika önce başlayan kontrol sonraki vardiyanın devir kontrolü sayılabilir. */
 export const DEVIR_ERKEN_DK = 15;
@@ -32,13 +28,12 @@ export const DEVIR_ERKEN_DK = 15;
  */
 export function kontrolVardiyasi(ms, kisiVardiya) {
   const v = vardiyaBul(ms);
-  const sonraki = v.no === 3 ? { gun: v.gun, no: 1 } : v.no === 1 ? { gun: v.gun, no: 2 } : { gun: gunEkle(v.gun, 1), no: 3 };
-  const kalan = vardiyaBasi(sonraki.gun, sonraki.no) - ms;
-  return kisiVardiya === sonraki.no && kalan > 0 && kalan <= DEVIR_ERKEN_DK * 60_000 ? sonraki : v;
+  const s = sonrakiVardiya(ms);
+  // Vardiya dışında (kapalı saatte) başlayan kontrol, az sonra başlayacak vardiyanındır
+  const yakin = s && s.bas - ms <= DEVIR_ERKEN_DK * 60_000 && (!v.no || kisiVardiya === s.no);
+  return yakin ? { gun: s.gun, no: s.no } : v;
 }
 
-/** Vardiyaların zaman sırası: önce 3 (00-08), sonra 1, sonra 2. */
-const SIRA = { 3: 0, 1: 1, 2: 2 };
 
 /**
  * Kim ne yapabilir? Rol, Arıza Defteri'nin kişi listesinden gelir.
@@ -57,6 +52,7 @@ export function yetkiliMi(kisi, eylem, etiket = null) {
     if (etiket?.renk === 'beyaz') return kisi.rol === 'teknisyen' || (kisi.rol === 'operator' && kisi.kod === etiket.kisi);
     return kisi.rol === 'teknisyen';
   }
+  if (eylem === 'planli_bakim') return ['teknisyen', 'sef'].includes(kisi.rol);
   if (eylem === 'durus_bitir') return etiket?.kayip === 'ariza' ? ['teknisyen', 'sef'].includes(kisi.rol) : ['operator', 'teknisyen', 'sef'].includes(kisi.rol);
   if (eylem === 'etiket_ata') return ['teknisyen', 'sef'].includes(kisi.rol);
   if (eylem === 'tanim' || eylem === 'gonderim_kisi') return kisi.rol === 'sef';
@@ -117,10 +113,11 @@ export function kontrolUyumu(kontroller, ekipmanlar, tipler, { bugun, simdi, gun
   const satirlar = ekipmanlar.map((e) => ({ kod: e.kod, beklenen: 0, yapilan: 0, eksik: [] }));
   for (let i = 0; i < gunSayisi; i++) {
     const gun = gunEkle(bugun, -i);
+    if (!calismaGunu(gun)) continue; // pazar ya da tatil: kontrol beklenmez
     for (const s of satirlar) {
       const e = ekipmanlar.find((x) => x.kod === s.kod);
       for (const v of tipler[e.tip]?.vardiyalar || []) {
-        if (vardiyaBasi(gun, v) > simdi) continue; // henüz başlamadı
+        if (!(vardiyaBasi(gun, v) <= simdi)) continue; // henüz başlamadı ya da böyle bir vardiya yok
         s.beklenen++;
         if (yapilan.has(`${e.kod}|${gun}|${v}`)) s.yapilan++;
         else if (i === 0) s.eksik.push(v);
@@ -167,7 +164,6 @@ export function etiketsizSorunlar({ kontroller, etiketler, liste, kisiBul, simdi
     .sort((a, b) => Number(b.emniyet) - Number(a.emniyet));
 }
 
-export const vardiyaSirasi = (a, b) => SIRA[a] - SIRA[b];
 
 /**
  * Etiketin aşamaları (17 Aralık 2026 kör testi: yalnız açık/kapalı vardı; ne kadar beklendiği, işin ne kadar sürdüğü

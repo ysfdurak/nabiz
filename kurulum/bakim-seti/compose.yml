@@ -1,0 +1,87 @@
+# Bakım seti: Arıza Defteri + Nabız + Nabız Analiz tek komutla (KURULUM.md).
+#   bash kur.sh      ayarları üretir (anahtarlar dahil), üçünü başlatır ve birbirine bağlandıklarını dener
+# Üç ayrı kit birbirini bulamıyordu: ayrı ağlarda servis adı çözülmez, ikisi de 8080 kapısını istiyordu (NBA-03).
+# Burada üçü aynı ağdadır; dışarıya yalnız Arıza Defteri ve Nabız, yalnız 127.0.0.1'den açılır. Analiz'e Nabız ulaşır.
+name: bakim-seti
+x-ortak: &ortak
+  init: true
+  restart: unless-stopped
+  read_only: true
+  tmpfs:
+  - /tmp:size=64m,mode=1777
+  security_opt:
+  - no-new-privileges:true
+  cap_drop:
+  - ALL
+  pids_limit: 128
+  networks:
+  - bakim
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: '3'
+services:
+  ariza-defteri:
+    <<: *ortak
+    image: ghcr.io/ysfdurak/ariza-defteri:${ARIZA_SURUM:-latest}
+    environment:
+      APP_URL: ${ARIZA_ADRES:?.env dosyasında ARIZA_ADRES yok (bash kur.sh üretir)}
+      PORT: '8080'
+      DATA_DIR: /data
+      SENTETIK: 'false'
+      ORNEK_TANIMLAR: 'false'
+      ISTEMCI_ANAHTARLARI: nabiz:${NABIZ_ANAHTARI:?},wms:${WMS_ANAHTARI:?}
+      YONETICI_ANAHTARLARI: ${YONETICI_ANAHTARI:?}
+      TANIM_ANAHTARLARI: ${YONETICI_ANAHTARI:?}
+      NABIZ_URL: ${NABIZ_ADRES:?}
+      DAKIKALIK_ISTEK: '1000'
+      MCP_ENABLED: 'false'
+      NODE_OPTIONS: --max-old-space-size=332
+    mem_limit: 512m
+    volumes:
+    - ariza-data:/data
+    ports:
+    - 127.0.0.1:${ARIZA_KAPI:-8081}:8080
+  nabiz:
+    <<: *ortak
+    image: ghcr.io/ysfdurak/nabiz:${NABIZ_SURUM:-latest}
+    depends_on:
+      ariza-defteri:
+        condition: service_healthy
+    environment:
+      APP_URL: ${NABIZ_ADRES:?}
+      PORT: '8080'
+      DATA_DIR: /data
+      MOD: kurum
+      GIRIS: kisi
+      ARIZA_DEFTERI_URL: http://ariza-defteri:8080
+      ARIZA_YAZMA_ANAHTARI: ${NABIZ_ANAHTARI:?}
+      ANALIZ_URL: http://nabiz-analiz:8000
+      BILDIRIM_URL: ${BILDIRIM_URL:-}
+      DAKIKALIK_ISTEK: '1000'
+      MCP_ENABLED: 'false'
+      NODE_OPTIONS: --max-old-space-size=208
+    mem_limit: 320m
+    volumes:
+    - nabiz-data:/data
+    ports:
+    - 127.0.0.1:${NABIZ_KAPI:-8080}:8080
+  nabiz-analiz:
+    <<: *ortak
+    image: ghcr.io/ysfdurak/nabiz-analiz:${ANALIZ_SURUM:-latest}
+    depends_on:
+      ariza-defteri:
+        condition: service_healthy
+    environment:
+      PORT: '8000'
+      ARIZA_DEFTERI_URL: http://ariza-defteri:8080
+      SENTETIK: 'false'
+      DAKIKALIK_ISTEK: '1000'
+      MCP_ENABLED: 'false'
+    mem_limit: 384m
+networks:
+  bakim: {}
+volumes:
+  ariza-data: {}
+  nabiz-data: {}

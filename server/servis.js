@@ -6,6 +6,7 @@ import { IceAktarmaHatasi, baslikAnahtari, tabloOku } from '../web/ice-aktarma.j
 import { ASAMALAR, BEKLEME_NEDENLERI, kontrolListesiDogrula, EMNIYET_IZLEME_GUN, RENKLER, asamaSureleri, atamaYetkisi, buVardiyaKontrolu, kontrolVardiyasi, etiketsizSorunlar, geciktiMi, hizliKontrolMu, kontrolUyumu, sorumluOlabilirMi, varsayilanHedef, vardiyaBul, yetkiliMi } from '../src/cekirdek/kurallar.js';
 import { anMs, gecerliGun, gunEkle, gunFarki, isoTr, istanbulGunu } from '../src/cekirdek/zaman.js';
 import { DUNYA_SINIFI, DURUS_KAYIPLARI, durusEkle, oeeRaporu, oeeTopla } from '../src/cekirdek/oee.js';
+import { VARDIYALAR, calismaGunu } from '../src/cekirdek/vardiya.js';
 import { a3Taslagi } from '../src/cekirdek/a3.js';
 import { sabahOzeti } from '../src/cekirdek/sabah-ozeti.js';
 import { bakimTablosu, bakimTakvimi, ekipmanSapmalari } from '../src/cekirdek/bakim.js';
@@ -37,6 +38,12 @@ function metin(v, ad, { zorunlu = false, sinir = METIN_SINIRI } = {}) {
   if (t.length > sinir) throw new KuralHatasi(__('{0} en fazla {1} karakter olabilir.', [ad, sinir]));
   if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(t)) throw new KuralHatasi(__('{0} geçersiz karakter içeriyor.', [ad]));
   return t || null;
+}
+
+/** Depo kullanılabilirliği: planlı süreyle ağırlıklı (oranların ortalaması değil). */
+function depoKullanilabilirligi(l) {
+  const p = l.reduce((t, e) => t + (e.planliDk || 0), 0), d = l.reduce((t, e) => t + (e.planliSuredeDurusDk || 0), 0);
+  return p > 0 ? { oran: 1 - d / p, planliDk: Math.round(p), durusDk: Math.round(d) } : null;
 }
 
 const kimlikBicimi = (v, onek) => typeof v === 'string' && new RegExp(`^${onek}-[0-9a-f]{12}$`).test(v);
@@ -123,6 +130,7 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
           : etiket?.renk === 'beyaz' ? __('Beyaz etiketi açan kişi, bir teknisyen ya da mühendislik yöneticisi kapatabilir.') : __('Kırmızı etiketi yalnız teknisyen ya da mühendislik yöneticisi kapatabilir.'),
         etiket_ata: __('Sorumlu atamayı ve hedef tarihi yalnız teknisyen ya da mühendislik yöneticisi değiştirebilir.'),
         durus_bitir: __('Arıza duruşunu yalnız teknisyen ya da mühendislik yöneticisi bitirebilir.'),
+        planli_bakim: __('Planlı bakımı teknisyen ya da mühendislik yöneticisi kaydeder.'),
         tanim: __('Tanımları yalnız mühendislik yöneticisi değiştirir.'),
         gonderim_kisi: __('Gönderimin kişisini yalnız mühendislik yöneticisi değiştirir.'),
       };
@@ -181,7 +189,7 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
     maddeMetni: e.madde ? listeTum(e.kum, ekipmanBul(e.ekipman)?.tip).find((m) => m.kod === e.madde)?.metin ?? null : null,
   });
   const durusGorunumu = (d) => d && ({
-    id: d.id, ekipman: d.ekipman, tur: d.tur, turAd: ana().arizaTurleri.find((t) => t.kod === d.tur)?.ad ?? d.tur, kayip: d.kayip,
+    id: d.id, ekipman: d.ekipman, tur: d.tur, turAd: d.kayip === 'planli' ? __('Planlı bakım') : ana().arizaTurleri.find((t) => t.kod === d.tur)?.ad ?? d.tur, kayip: d.kayip,
     kisi: d.kisi, kisiAd: kisiBul(d.kisi)?.ad ?? d.kisi, baslangic: isoTr(d.baslangic), bitis: isoTr(d.bitis),
     bitiren: d.bitiren ?? null, bitirenAd: d.bitiren ? kisiBul(d.bitiren)?.ad ?? d.bitiren : null,
     sureDk: d.bitis ? Math.round((d.bitis - d.baslangic) / 60_000) : null, aciklama: d.aciklama, arizaId: d.ariza_id,
@@ -244,6 +252,7 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
         // pasif (Arıza Defteri Tanımlar): eski kayıtta adı görünür, yeni işlemde seçilmez
         kisiler: a.kisiler.map(({ kod, ad, rol, vardiya, pasif }) => ({ kod, ad, rol, vardiya, ...(pasif ? { pasif: true } : {}) })),
         tipler: a.tipler,
+        vardiyalar: VARDIYALAR,
         arizaTurleri: a.arizaTurleri.map(({ kod, tip, ad, kayip, pasif }) => ({ kod, tip, ad, kayip, ...(pasif ? { pasif: true } : {}) })),
         kontrolListeleri: Object.fromEntries(Object.entries(tumListeler(kum)).map(([t, l]) => [t, l.filter((m) => !m.pasif)])),
         renkler: RENKLER,
@@ -269,7 +278,7 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
           const et = acik.filter((x) => x.ekipman === e.kod);
           return {
             ...e,
-            calisiyor: ana().tipler[e.tip]?.vardiyalar.includes(v.no) ?? true,
+            calisiyor: v.no > 0 && calismaGunu(v.gun) && (ana().tipler[e.tip]?.vardiyalar.includes(v.no) ?? true),
             kontrol: k ? { id: k.id, saat: isoTr(k.bitis).slice(11, 16), nokSayisi: k.nokSayisi, kisiAd: kisiBul(k.kisi)?.ad } : null,
             acikEtiket: { kirmizi: et.filter((x) => x.renk === 'kirmizi').length, beyaz: et.filter((x) => x.renk === 'beyaz').length, durus: et.some((x) => x.durus), geciken: et.filter((x) => geciktiMi({ ...x, durum: 'acik' }, v.gun)).length },
             duruyor: duran.get(e.kod) ?? null,
@@ -391,13 +400,18 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
       const emniyet = madde?.emniyet === true;
       if (emniyet && g.renk !== 'kirmizi') throw new KuralHatasi(__('Emniyet maddesi kırmızı etiketle bildirilir: ekipman kullanılmaz.'));
       const durus = g.durus === true || emniyet;
-      let tur = madde?.tur ?? null;
+      // Hazır kontrol listesinin türü (FL-FRN) kurumun listesinde olmayabilir: olduğu gibi gönderilince Arıza Defteri kalıcı
+      // reddediyor, fren arızası deftere hiç düşmüyordu (NB-02, 24 Aralık 2026). Tür o zaman kullanıcıya sorulur.
+      const turler = ana().arizaTurleri.filter((x) => x.tip === e.tip && !x.pasif);
+      let tur = turler.some((x) => x.kod === madde?.tur) ? madde.tur : null;
       if (g.tur != null) {
         const t = ana().arizaTurleri.find((x) => x.kod === g.tur && x.tip === e.tip);
         if (!t) throw new KuralHatasi(__('Arıza türü bu ekipman tipine ait değil.'));
         tur = t.kod;
       }
-      if (durus && !tur) throw new KuralHatasi(__('Ekipman çalışamıyorsa arıza türü seçilmeli.'));
+      // Emniyet bildirimi türsüz de kaybolmaz: telefonda bekleyip gelen ya da hiç türü tanımlanmamış tipin etiketi açılır,
+      // türü bakım ekibi etiket sayfasında seçer ve arıza o zaman gider (etiketTur).
+      if (durus && !tur && turler.length && !(madde && g.istemciId != null)) throw new KuralHatasi(__('Ekipman çalışamıyorsa arıza türü seçilmeli.'), { kod: 'tur_gerekli' });
       if (durus && g.renk !== 'kirmizi') throw new KuralHatasi(__('Ekipmanı durduran sorun kırmızı etiketle bildirilir.'));
       let kontrol = null;
       if (g.kontrol != null) {
@@ -434,7 +448,7 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
       }
       hak(kum, 'etiket');
       const id = store.etiketEkle(kum, { ekipman: e.kod, renk: g.renk, madde: madde?.kod, tur, aciklama, kisi: kisi.kod, olusturma: acilis, durus, kontrol, sorumlu, hedef, cagrilan, istemciId });
-      if (durus) kuyruk(kum, id, 'ariza_bildir', { ekipman: e.kod, tur, bildiren: kisi.kod, aciklama: __('Nabız etiketi {0}: {1}', [id, aciklama]).slice(0, 300), baslangic: isoTr(acilis) });
+      if (durus && tur) kuyruk(kum, id, 'ariza_bildir', { ekipman: e.kod, tur, bildiren: kisi.kod, aciklama: __('Nabız etiketi {0}: {1}', [id, aciklama]).slice(0, 300), baslangic: isoTr(acilis) });
       return this.etiketDetay(kum, id);
     },
 
@@ -476,6 +490,37 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
       if (!store.gidenKisiYenile(x.id, { ...x.govde, [alan]: yeni.kod }, simdi())) throw new KuralHatasi(__('Bu gönderim kişi beklemiyor.'), { durum: 409, kod: 'asama' });
       store.izEkle(simdi(), kisi.kod, null, 'gonderim_kisi', `${x.id}:${alan}:${x.govde?.[alan] ?? ''}>${yeni.kod}`);
       return x.etiket ? this.etiketDetay(kum, x.etiket) : this.durusDetay(kum, x.durus);
+    },
+
+    /** Kuyruktaki gönderimleri hemen yeniden dener (mühendislik yöneticisi): reddedilenler ve bekleyenler. */
+    gonderimYeniden(kum, g = {}) {
+      const kisi = kisiZorunlu(g.kisi, 'gonderim_kisi');
+      const s = store.gidenTopluYenile(kum, simdi());
+      store.izEkle(simdi(), kisi.kod, null, 'gonderim_yeniden', `${s.hata}+${s.bekleyen}`);
+      return { yeniden: s.hata + s.bekleyen };
+    },
+
+    /**
+     * Ekipmanı durduran etiketin arıza türü sonradan seçilir (teknisyen ya da mühendislik yöneticisi): türsüz açılan etiketin
+     * arızası o an gönderilir; Arıza Defteri türü reddettiyse aynı gönderim yeni türle yeniden kuyruğa girer.
+     */
+    etiketTur(kum, id, g = {}) {
+      if (!kimlikBicimi(id, 'E')) throw new KuralHatasi(__('Etiket kimliği geçersiz.'));
+      const etiket = store.etiketBul(kum, id);
+      if (!etiket) throw new KuralHatasi(__('Etiket bulunamadı.'), { durum: 404, kod: 'yok' });
+      kisiZorunlu(g.kisi, 'etiket_ata', etiket);
+      const bildirim = store.gidenler(kum, id).filter((x) => x.hedef === 'ariza_bildir').at(-1);
+      if (!etiket.durus || (bildirim && bildirim.durum !== 'hata')) throw new KuralHatasi(__('Bu etiketin arıza türü artık değişmez.'), { durum: 409, kod: 'asama' });
+      const tip = ekipmanBul(etiket.ekipman)?.tip;
+      const t = ana().arizaTurleri.find((x) => x.kod === g.tur && x.tip === tip && !x.pasif);
+      if (!t) throw new KuralHatasi(__('Arıza türü bu ekipman tipine ait değil.'));
+      store.etiketTurYaz(kum, id, t.kod);
+      if (bildirim) store.gidenGovdeYenile(bildirim.id, { ...bildirim.govde, tur: t.kod }, simdi());
+      else {
+        kuyruk(kum, id, 'ariza_bildir', { ekipman: etiket.ekipman, tur: t.kod, bildiren: etiket.kisi, aciklama: __('Nabız etiketi {0}: {1}', [id, etiket.aciklama]).slice(0, 300), baslangic: isoTr(etiket.olusturma) });
+        if (etiket.durum === 'kapali') kuyruk(kum, id, 'ariza_kapat', { cozen: etiket.kapatan, islem: etiket.kapatmaNotu, bitis: isoTr(etiket.kapanis) });
+      }
+      return this.etiketDetay(kum, id);
     },
 
     /** Sorumlu atar ve/veya hedef tarihi değiştirir (teknisyen ve mühendislik yöneticisi). sorumlu: null → atamayı kaldırır. */
@@ -549,7 +594,7 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
           const gerekce = metin(g.neden, __('Neden'), { zorunlu: true });
           if (!store.etiketReddet(kum, id, { kisi: kisi.kod, zaman: an, neden: gerekce })) throw asamaHatasi();
           // Ekipmanı durduran arıza gitmediyse Arıza Defteri'ne yeniden arıza olarak düşer (eski kayıt onarımda kapanmıştı)
-          if (etiket.durus) kuyruk(kum, id, 'ariza_bildir', { ekipman: etiket.ekipman, tur: etiket.tur, bildiren: kisi.kod, aciklama: __('Nabız etiketi {0}: çözüm reddedildi: {1}', [id, gerekce]).slice(0, 300), baslangic: isoTr(an) });
+          if (etiket.durus && etiket.tur) kuyruk(kum, id, 'ariza_bildir', { ekipman: etiket.ekipman, tur: etiket.tur, bildiren: kisi.kod, aciklama: __('Nabız etiketi {0}: çözüm reddedildi: {1}', [id, gerekce]).slice(0, 300), baslangic: isoTr(an) });
           break;
         }
         default: throw new KuralHatasi(__('Bilinmeyen işlem.'));
@@ -564,6 +609,8 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
       const ozel = store.kontrolTanimlari(kum);
       return {
         kontrolListeleri: tumListeler(kum),
+        /** Türü bu kurumda tanımlı olmayan maddeler: arızası deftere düşmesi için türün seçilmesi gerekir (NB-02). */
+        tursuz: Object.fromEntries(Object.entries(tumListeler(kum)).map(([tip, l]) => [tip, l.filter((m) => !m.pasif && m.renk === 'kirmizi' && !a.arizaTurleri.some((t) => t.kod === m.tur && t.tip === tip && !t.pasif)).map((m) => m.kod)]).filter(([tip, l]) => l.length && a.ekipmanlar.some((e) => e.tip === tip && !e.pasif))),
         ozel: Object.keys(ozel),
         tipler: a.tipler,
         ekipmanlar: a.ekipmanlar,
@@ -701,8 +748,13 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
      */
     durusKaydet(kum, g = {}) {
       const e = aktifEkipman(g.ekipman);
-      const kisi = kisiZorunlu(g.kisi, 'kontrol');
-      const t = ana().arizaTurleri.find((x) => x.kod === g.tur && x.tip === e.tip);
+      // Planlı bakım (AD-04): tür tipin önekiyle <ÖNEK>-PLN'dir, kayıp sayılmaz; teknisyen ya da mühendislik yöneticisi girer.
+      const planli = g.planli === true;
+      const kisi = kisiZorunlu(g.kisi, planli ? 'planli_bakim' : 'kontrol');
+      const onek = ana().tipler[e.tip]?.onek;
+      if (planli && g.devam === true) throw new KuralHatasi(__('Planlı bakım bitince girilir; süresini yaz.'));
+      if (planli && !onek) throw new KuralHatasi(__('Bu ekipman tipinin öneki alınamadı; Arıza Defteri 0.5.0 ya da sonrası gerekir.'));
+      const t = planli ? { kod: `${onek}-PLN`, kayip: 'planli' } : ana().arizaTurleri.find((x) => x.kod === g.tur && x.tip === e.tip);
       if (!t) throw new KuralHatasi(__('Duruş türü bu ekipman tipine ait değil.'));
       if (t.pasif) throw new KuralHatasi(__('Bu duruş türü pasife alınmış.'), { kod: 'pasif' });
       const devam = g.devam === true;
@@ -728,14 +780,14 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
       }
       const bitis = devam ? null : baslangic + sure * 60_000;
       // Ekipman aynı dakikada iki kez duramaz: iki kişi aynı arızayı girince süre iki kez sayılıyordu.
-      const cakisan = store.cakisanDurus(kum, e.kod, baslangic, bitis);
+      const cakisan = store.cakisanDurus(kum, e.kod, baslangic, bitis, planli);
       if (cakisan) {
         throw new KuralHatasi(__('{0} için bu saatlerde kayıtlı bir duruş var ({1} – {2}). Aynı duruşsa yeniden girme; değilse başlangıç saatini düzelt.', [e.kod, isoTr(cakisan.baslangic).slice(5, 16).replace('T', ' '), cakisan.bitis ? isoTr(cakisan.bitis).slice(11, 16) : __('sürüyor')]), { durum: 409, kod: 'cakisiyor', ek: { durus: cakisan.id } });
       }
       hak(kum, 'durus');
       const id = store.durusEkle(kum, { ekipman: e.kod, tur: t.kod, kayip: t.kayip, kisi: kisi.kod, baslangic, bitis, aciklama, olusturma: an });
-      kuyruk(kum, null, 'ariza_bildir', { ekipman: e.kod, tur: t.kod, bildiren: kisi.kod, aciklama: __('Nabız duruş kaydı {0}{1}', [id, aciklama ? `: ${aciklama}` : '']).slice(0, 300), baslangic: isoTr(baslangic) }, id);
-      if (!devam) kuyruk(kum, null, 'ariza_kapat', { cozen: kisi.kod, islem: aciklama || __('Nabız duruş kaydı'), bitis: isoTr(bitis) }, id);
+      kuyruk(kum, null, 'ariza_bildir', { ekipman: e.kod, tur: t.kod, bildiren: kisi.kod, aciklama: (planli ? __('Nabız planlı bakım {0}{1}', [id, aciklama ? `: ${aciklama}` : '']) : __('Nabız duruş kaydı {0}{1}', [id, aciklama ? `: ${aciklama}` : ''])).slice(0, 300), baslangic: isoTr(baslangic) }, id);
+      if (!devam) kuyruk(kum, null, 'ariza_kapat', { cozen: kisi.kod, islem: aciklama || (planli ? __('Periyodik bakım yapıldı') : __('Nabız duruş kaydı')), bitis: isoTr(bitis) }, id);
       return this.durusDetay(kum, id);
     },
 
@@ -795,11 +847,14 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
           /** Kayıtlı duruşun OEE'ye girmeyen kısmı: planlı kullanım süresinin dışında kalan ya da vardiyası henüz bitmemiş. */
           oeeDisiDurusDk: Math.max(0, kayitliDurusDk - oee.depo.durusDk),
           donemGun: gun,
+          /** Bu dönemde vardiya üretimi (iş adedi) girilmiş mi? Girilmemişse OEE hesaplanamaz, kullanılabilirlik gösterilir (NB-05). */
+          uretimVar: u.satirlar.length > 0,
+          kullanilabilirlik: depoKullanilabilirligi(o.ekipmanlar),
           oee,
           dunyaSinifi: DUNYA_SINIFI,
           kayiplar: kayiplar.sort((x, y) => y.sureDk - x.sureDk),
           pareto: pareto.slice(0, 10),
-          ekipmanlar: o.ekipmanlar.map(({ kod, ad, arizaSayisi, durusDk, mttrDk, mtbfSaat }) => ({ kod, ad, arizaSayisi, durusDk, mttrDk, mtbfSaat })),
+          ekipmanlar: o.ekipmanlar.map(({ kod, ad, arizaSayisi, durusDk, mttrDk, mtbfSaat, kullanilabilirlik }) => ({ kod, ad, arizaSayisi, durusDk, mttrDk, mtbfSaat, kullanilabilirlik: kullanilabilirlik ?? null })),
         };
       };
       const ham = await onbellekli(`kayip:${gun}`, 60_000, () => dis(async () => {
@@ -807,7 +862,7 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
         return { u, o, rapor: rapor(u, o) };
       }));
       const yerel = kum === 'ana' && ariza.yazabilir ? []
-        : store.duruslar(kum, { bas: anMs(gunEkle(istanbulGunu(simdi()), -(gun - 1))), limit: 1000 }).filter((d) => d.bitis);
+        : store.duruslar(kum, { bas: anMs(gunEkle(istanbulGunu(simdi()), -(gun - 1))), limit: 1000 }).filter((d) => d.bitis && d.kayip !== 'planli');
       return yerel.length ? rapor(ham.u, ham.o, yerel) : ham.rapor;
     },
 
@@ -838,7 +893,7 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
       let satirlar = u.satirlar.filter(aralikta);
       // Gönderilmeyen alanda (deneme alanı) elle girilen bitmiş duruşlar da OEE'ye girer (Kayıp ekranıyla aynı kural)
       const yerel = kum === 'ana' && ariza.yazabilir ? []
-        : store.duruslar(kum, { ekipman: kod, bas: anMs(bas), limit: 1000 }).filter((d) => d.bitis && d.baslangic < anMs(gunEkle(bit, 1)));
+        : store.duruslar(kum, { ekipman: kod, bas: anMs(bas), limit: 1000 }).filter((d) => d.bitis && d.kayip !== 'planli' && d.baslangic < anMs(gunEkle(bit, 1)));
       if (yerel.length) satirlar = durusEkle(satirlar, yerel, { ekipmanlar: a.ekipmanlar, tipler: a.tipler, simdi: simdi() }).filter(aralikta);
       const secili = vardiya ? satirlar.filter((s) => s.vardiya === vardiya) : satirlar;
       const ozet = oeeTopla(secili, u.tipler);
