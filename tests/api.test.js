@@ -296,10 +296,12 @@ test('kurum modu: girişsiz hiçbir veri açılmaz; zayıf şifre ayarı reddedi
   const { tarayici, kapat } = await kur({ MOD: 'kurum', GIRIS: 'site' });
   try {
     const a = tarayici();
+    // Oturumsuz açılış beklenen durum (giriş ekranı): 200 ve giris:true, hiçbir veri yok (24 Aralık 2026; önce 401'di)
     const s = await a('/v1/baslangic');
-    assert.equal(s.durum, 401);
-    assert.equal(s.govde.kod, 'giris');
+    assert.equal(s.durum, 200);
+    assert.deepEqual(s.govde, { giris: true, girisModu: 'site', mod: 'kurum' }, 'yalnız giriş bilgisi döner, veri dönmez');
     assert.equal(s.basliklar.getSetCookie().length, 0, 'kurum modunda deneme alanı açılmaz');
+    for (const uc of ['/v1/ekipman', '/v1/ozet', '/v1/bakim']) assert.equal((await a(uc)).durum, 401, `${uc}: korumalı uç yetkisiz isteğe 401 verir`);
   } finally { await kapat(); }
 });
 
@@ -310,7 +312,8 @@ test('kişiye özel giriş (GH-011): PIN ile giriş, kayıt oturumdaki kişiye b
     pinTanimla(store, 'K-O01', '135790');
     const a = tarayici();
     const g0 = await a('/v1/baslangic');
-    assert.equal(g0.durum, 401);
+    assert.equal(g0.durum, 200);
+    assert.equal(g0.govde.giris, true);
     assert.equal(g0.govde.girisModu, 'kisi', 'arayüz hangi giriş ekranını göstereceğini bilir');
     assert.equal((await a('/v1/giris', { json: { sifre: SIFRE } })).durum, 401, 'site şifresi artık işe yaramaz');
     assert.equal((await a('/v1/giris', { json: { kisi: 'K-O01', pin: '000000' } })).durum, 401);
@@ -369,7 +372,8 @@ test('kişiye özel giriş: mühendislik yöneticisi vekaleten kayıt açar (izd
     const p = await sef('/v1/pin', { json: { kisi: 'K-O03' } });
     assert.equal(p.durum, 200);
     assert.match(p.govde.pin, /^\d{6}$/);
-    assert.equal((await op('/v1/baslangic')).durum, 401, 'PIN yenilenince eski oturum kapanır');
+    assert.equal((await op('/v1/baslangic')).govde.giris, true, 'PIN yenilenince eski oturum kapanır');
+    assert.equal((await op('/v1/ekipman')).durum, 401, 'kapanan oturumla korumalı uç açılmaz');
     assert.equal((await op('/v1/giris', { json: { kisi: 'K-O03', pin: p.govde.pin } })).durum, 200);
     const iz = await sef('/v1/iz');
     assert.equal(iz.durum, 200);

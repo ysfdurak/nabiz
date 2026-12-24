@@ -304,6 +304,13 @@ export function createApp({ config, store, ana: anaHam, ariza, analiz, log = () 
       return res.end(svg);
     }
 
+    // Kurumda oturumsuz açılış beklenen durumdur (giriş ekranı): 200 ve giris:true ile söylenir, veri dönmez. 401 yalnız
+    // korumalı uca yetkisiz istekte döner. Eskiden 401'di: her kurum ziyaretinde konsola "Failed to load resource … 401"
+    // düşüyor, gece yük testinde her sanal kullanıcı bir hata sayılıyordu (her gece ~1000 hata, %0,6; hata bütçesinin
+    // yarısından çoğu). Hata defteri: "Oturumsuz ziyaretçinin açılışı konsola 401 yazdı" (Pusula, Destek; 14 Aralık 2026).
+    if (path === '/v1/baslangic' && !yazma && config.mod === 'kurum' && !oturum(req)) {
+      return json(res, 200, { giris: true, girisModu: config.girisModu, mod: config.mod });
+    }
     const kum = alan(req, res, { olustur: path === '/v1/baslangic' });
     // GIRIS=kisi: kurum alanında her yazma oturumdaki kişiye bağlanır (GH-011).
     const aktor = kum === 'ana' && kisiGirisi ? ana().kisiler.find((k) => k.kod === oturum(req)?.kisi) ?? null : null;
