@@ -47,6 +47,7 @@ jobs:
           ARIZA_DEFTERI_URL=http://localhost:8091 ANALIZ_URL=http://localhost:8093 npm run start:dev > sunucu.log 2>&1 &
           for i in $(seq 1 30); do curl -fs http://localhost:8081/healthz && break; sleep 1; done
           python3 tests/tarayici/duman_test.py "$(which google-chrome)" http://localhost:8081/
+          python3 tests/tarayici/buyuk_liste_test.py "$(which google-chrome)" http://localhost:8081/   # kesilen liste ve bakım kaydı olmayan kurum
       - name: Kurum girişi (site şifresi ve kişi PIN'i, gerçek tarayıcı)
         run: python3 tests/tarayici/giris_test.py "$(which google-chrome)"
       # Ekran testleri (ysfdurak.com/sablonlar/ekran-testleri): her deneme yeni deneme alanı açar, bu yüzden ayrı sunucu ve geniş sınır.

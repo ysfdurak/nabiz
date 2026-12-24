@@ -41,7 +41,7 @@ export function bakimTablosu(ekipmanlar, oneriler, bugun) {
     };
   }).sort((x, y) => SIRA[x.durum] - SIRA[y.durum] || (y.gecikmeGun - x.gecikmeGun) || ((x.kalanGun ?? 0) - (y.kalanGun ?? 0)) || x.kod.localeCompare(y.kod));
   const say = (d) => satirlar.filter((s) => s.durum === d).length;
-  return { satirlar, sayilar: { gecikti: say('gecikti'), oneriyeGore: say('oneriye_gore'), yaklasiyor: say('yaklasiyor'), kayitYok: say('kayit_yok') } };
+  return { satirlar, sayilar: { gecikti: say('gecikti'), oneriyeGore: say('oneriye_gore'), yaklasiyor: say('yaklasiyor'), kayitYok: say('kayit_yok'), tarihli: satirlar.filter((s) => s.sonrakiPlan).length } };
 }
 
 /**

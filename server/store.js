@@ -34,6 +34,22 @@ const kontrolNesnesi = (s) => s && ({
   sonuc: JSON.parse(s.sonuc), nokSayisi: s.nok_sayisi,
 });
 
+/** Bir sorguda en çok etiket. 2.000 iken özet ve Excel çıktısı büyük kurumda sessizce eksik kalıyordu (NB-09, 24 Aralık 2026). */
+export const ETIKET_AZAMI = 20_000;
+/** Dönem hesabında en çok kontrol: 100 ekipman × 3 vardiya × 30 gün = 9.000; 5.000'de kesilince uyum düşük çıkıyordu. */
+export const KONTROL_AZAMI = 100_000;
+/** Etiket süzgeci → SQL koşulu; liste ve sayım aynı koşulu kullanır ki "200 / 432" tutsun. */
+function etiketKosulu(kum, { durum, renk, ekipman, bas, sorumlu, gecikenBugun } = {}) {
+  const k = ['kum = ?'], d = [kum];
+  if (durum) { k.push('durum = ?'); d.push(durum); }
+  if (renk) { k.push('renk = ?'); d.push(renk); }
+  if (ekipman) { k.push('ekipman = ?'); d.push(ekipman); }
+  if (bas != null) { k.push('olusturma >= ?'); d.push(bas); }
+  if (sorumlu) { k.push('sorumlu = ?'); d.push(sorumlu); }
+  if (gecikenBugun) { k.push("durum = 'acik' AND hedef < ?"); d.push(gecikenBugun); }
+  return { k, d };
+}
+
 export function openStore(dosya) {
   const db = new DatabaseSync(dosya);
   db.exec(`
@@ -174,11 +190,11 @@ export function openStore(dosya) {
 
     // --- kontroller ----------------------------------------------------------------------------
     kontrolEkle,
-    kontroller(kum, { bas = 0, ekipman, limit = 5000 } = {}) {
+    kontroller(kum, { bas = 0, ekipman, limit = KONTROL_AZAMI } = {}) {
       const k = ['kum = ?', 'baslangic >= ?'];
       const d = [kum, bas];
       if (ekipman) { k.push('ekipman = ?'); d.push(ekipman); }
-      return db.prepare(`SELECT * FROM kontrol WHERE ${k.join(' AND ')} ORDER BY baslangic DESC LIMIT ${Math.min(5000, Math.max(1, limit))}`).all(...d).map(kontrolNesnesi);
+      return db.prepare(`SELECT * FROM kontrol WHERE ${k.join(' AND ')} ORDER BY baslangic DESC LIMIT ${Math.min(KONTROL_AZAMI, Math.max(1, limit))}`).all(...d).map(kontrolNesnesi);
     },
     /** Ekipman listesi için hafif sürüm: sonuç maddeleri (JSON) okunmaz, ayrıştırılmaz. */
     kontrolOzetleri: (kum, bas) => db.prepare('SELECT id, ekipman, kisi, gun, vardiya, baslangic, bitis, nok_sayisi FROM kontrol WHERE kum = ? AND baslangic >= ? ORDER BY baslangic DESC LIMIT 5000')
@@ -201,18 +217,17 @@ export function openStore(dosya) {
     etiketBul: (kum, id) => etiketNesnesi(db.prepare(`SELECT ${ETIKET_SUTUNLARI} FROM etiket WHERE kum = ? AND id = ?`).get(kum, id)),
     etiketIstemcidenBul: (kum, istemciId) => etiketNesnesi(db.prepare(`SELECT ${ETIKET_SUTUNLARI} FROM etiket WHERE kum = ? AND istemci_id = ?`).get(kum, istemciId)),
     /** oncelikBugun: açıklar için geciken (en eski hedef) üstte; kapalılarda sıra son kapanana göredir. */
-    etiketler(kum, { durum, renk, ekipman, bas, sorumlu, gecikenBugun, oncelikBugun, limit = 500 } = {}) {
-      const k = ['kum = ?'];
-      const d = [kum];
-      if (durum) { k.push('durum = ?'); d.push(durum); }
-      if (renk) { k.push('renk = ?'); d.push(renk); }
-      if (ekipman) { k.push('ekipman = ?'); d.push(ekipman); }
-      if (bas != null) { k.push('olusturma >= ?'); d.push(bas); }
-      if (sorumlu) { k.push('sorumlu = ?'); d.push(sorumlu); }
-      if (gecikenBugun) { k.push("durum = 'acik' AND hedef < ?"); d.push(gecikenBugun); }
+    etiketler(kum, { oncelikBugun, limit = 500, atla = 0, ...suzgec } = {}) {
+      const { k, d } = etiketKosulu(kum, suzgec);
+      const { durum } = suzgec;
       let sira = durum === 'kapali' ? 'kapanis DESC, ' : '';
       if (durum === 'acik' && oncelikBugun) { sira = 'CASE WHEN hedef < ? THEN hedef ELSE \'9999\' END, '; d.push(oncelikBugun); }
-      return db.prepare(`SELECT ${ETIKET_SUTUNLARI} FROM etiket WHERE ${k.join(' AND ')} ORDER BY ${sira}olusturma DESC LIMIT ${Math.min(2000, Math.max(1, limit))}`).all(...d).map(etiketNesnesi);
+      return db.prepare(`SELECT ${ETIKET_SUTUNLARI} FROM etiket WHERE ${k.join(' AND ')} ORDER BY ${sira}olusturma DESC, id LIMIT ${Math.min(ETIKET_AZAMI, Math.max(1, limit))} OFFSET ${Math.max(0, Math.trunc(atla) || 0)}`).all(...d).map(etiketNesnesi);
+    },
+    /** Aynı süzgece uyan bütün etiketlerin sayısı: liste kesildiyse ekran "200 / 432" der. */
+    etiketSayisi(kum, suzgec = {}) {
+      const { k, d } = etiketKosulu(kum, suzgec);
+      return db.prepare(`SELECT COUNT(*) AS n FROM etiket WHERE ${k.join(' AND ')}`).get(...d).n;
     },
     /** Açık etiketlerin sayım için gereken alanları (erteleme alt sorguları ve nesne kurma yok). */
     acikOzet: (kum) => db.prepare("SELECT ekipman, renk, durus, hedef FROM etiket WHERE kum = ? AND durum = 'acik'").all(kum),

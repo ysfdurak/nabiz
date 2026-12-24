@@ -63,7 +63,7 @@ export function createApp({ config, store, ana: anaHam, ariza, analiz, log = () 
   const ozet = (v) => createHash('sha256').update(String(v)).digest();
   const mcpAnahtarlari = config.mcpAnahtarlari.map((a) => ({ ozet: ozet(a) }));
   const sifreOzeti = config.siteSifresi ? ozet(config.siteSifresi) : null;
-  const mcp = config.mcpEnabled ? createMcpHandler({ servis, log }) : null;
+  const mcp = config.mcpEnabled ? createMcpHandler({ servis, demo: config.mod !== 'kurum', log }) : null;
   const tuz = store.tuz();
   const appOrigin = new URL(config.appUrl).origin;
 

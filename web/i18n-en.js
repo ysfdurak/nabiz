@@ -1066,5 +1066,11 @@ window.I18N_EN = {
  "Henüz kayıt yok. Geçmiş arıza ve bakımlar Arıza Defteri → Tanımlar → \"Geçmiş ve üretim\" sekmesinden Excel ile alınabilir.": "No records yet. Past failures and maintenance can be imported from Excel in Arıza Defteri → Setup → \"History and output\".",
  "Henüz yeterli kayıt yok: {0} planlı bakım, {1} arıza.": "Not enough records yet: {0} planned maintenance, {1} failures.",
  "Bakım aralığı önermek için yeterli arıza kaydı yok; şirketin kendi aralığıyla devam et.": "There are not enough failure records to suggest a maintenance interval; keep the company's own interval.",
- "{0} için yeterli arıza kaydı yok; öneri verilmedi.": "There are not enough failure records for {0}; no suggestion was made."
+ "{0} için yeterli arıza kaydı yok; öneri verilmedi.": "There are not enough failure records for {0}; no suggestion was made.",
+ "atla 0 ya da pozitif tam sayı olmalı.": "atla (offset) must be 0 or a positive whole number.",
+ "Devamını göster": "Show more",
+ "{0} / {1} etiket gösteriliyor.": "Showing {0} of {1} tags.",
+ "Bakım tarihi bilinen {0} ekipmanda geciken yok.": "None overdue among the {0} equipment with a known maintenance date.",
+ "Bakımların gecikip gecikmediği bilinmiyor.": "It is not known whether maintenance is overdue.",
+ "Takvim, ilk bakım girilince başlar.": "The calendar starts once the first maintenance is entered."
 };
