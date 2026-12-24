@@ -15,6 +15,7 @@ import { kancaOlustur } from './kanca.js';
 import { istanbulGunu } from '../src/cekirdek/zaman.js';
 import { ayrilisSuzgeci } from '../src/cekirdek/kurallar.js';
 import { anahtarBul, sunulanAnahtar } from './ortak-mcp.js';
+import { statikSunucu } from './statik.js';
 
 const TURLER = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
 const GOVDE_SINIRI = 16 * 1024;
@@ -67,6 +68,7 @@ export function createApp({ config, store, ana: anaHam, ariza, analiz, log = () 
   const tuz = store.tuz();
   const appOrigin = new URL(config.appUrl).origin;
 
+  const statikGonder = statikSunucu();
   const dosyalar = new Map();
   for (const ad of readdirSync(config.webDir)) {
     if (TURLER[extname(ad)]) dosyalar.set('/' + ad, { tur: TURLER[extname(ad)], icerik: readFileSync(join(config.webDir, ad)) });
@@ -508,7 +510,7 @@ export function createApp({ config, store, ana: anaHam, ariza, analiz, log = () 
       res.statusCode = 200;
       res.setHeader('Content-Type', dosya.tur);
       res.setHeader('Cache-Control', dosya.tur.startsWith('text/html') ? 'no-cache' : 'public, max-age=300');
-      return res.end(req.method === 'HEAD' ? undefined : dosya.icerik);
+      return statikGonder(req, res, path === '/' ? '/index.html' : path, dosya.icerik);
     } catch (err) {
       if (res.headersSent) return res.end();
       if (err instanceof KuralHatasi) return json(res, err.durum, { hata: err.message, kod: err.kod, ...(err.girisModu ? { girisModu: err.girisModu } : {}), ...(err.ek ?? {}) });

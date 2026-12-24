@@ -26,15 +26,15 @@ h2 { font-size: 1rem; margin: 0 0 8px; }
 .soluk { color: var(--soluk); }
 .ipucu { color: var(--soluk); font-size: 0.9rem; margin: 0 0 14px; }
 
-.ust { position: sticky; top: 0; z-index: 5; display: flex; justify-content: space-between; align-items: center; gap: 10px;
+.ust { position: sticky; top: 0; z-index: 5; display: flex; justify-content: space-between; align-items: center; gap: 8px;
   padding: 10px 14px; padding-top: max(10px, env(safe-area-inset-top)); background: var(--mavi); color: #fff; }
 @media (prefers-color-scheme: dark) { .ust { background: #16283f; } }
 /* Ortak geri bildirim düğmesinin yeri (geri-bildirim.js, olcum.js): düğme beklemeden simge olarak buraya girer, çubuk kaymaz
    (ysfdurak.com/sablonlar/geri-bildirim, 20 Aralık 2026) */
-[data-geri-bildirim-yer] { display: inline-flex; width: 40px; height: 40px; flex: none; }
-.marka { display: flex; align-items: center; gap: 8px; color: #fff; text-decoration: none; font-weight: 700; font-size: 1.15rem; }
-.kisi-dugme { background: rgba(255, 255, 255, 0.15); color: #fff; border: 1px solid rgba(255, 255, 255, 0.35); border-radius: 999px; padding: 8px 14px; font: inherit; font-size: 0.88rem; min-height: 40px; max-width: 45vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sekmeler { display: flex; background: var(--kart); border-bottom: 1px solid var(--cizgi); position: sticky; top: 58px; z-index: 4; }
+[data-geri-bildirim-yer] { display: inline-flex; width: 40px; height: 40px; flex: none; zoom: 1.2; } /* ortak düğme 40 px; eldiven için 48'e büyür (NB-11) */
+.marka { display: flex; align-items: center; gap: 8px; min-height: 48px; color: #fff; text-decoration: none; font-weight: 700; font-size: 1.15rem; }
+.kisi-dugme { background: rgba(255, 255, 255, 0.15); color: #fff; border: 1px solid rgba(255, 255, 255, 0.35); border-radius: 999px; padding: 8px 14px; font: inherit; font-size: 0.88rem; min-height: 48px; max-width: 45vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sekmeler { display: flex; background: var(--kart); border-bottom: 1px solid var(--cizgi); position: sticky; top: 66px; z-index: 4; }
 .sekmeler a { flex: 1; text-align: center; padding: 12px 4px; text-decoration: none; color: var(--soluk); font-weight: 600; font-size: 0.92rem; border-bottom: 3px solid transparent; }
 .sekmeler a[aria-current] { color: var(--mavi); border-bottom-color: var(--mavi); }
 .demo-serit { margin: 0; padding: 8px 14px; background: var(--sari-acik); color: var(--sari); font-size: 0.84rem; }
@@ -46,7 +46,7 @@ body:has(.bildirim.hata:not(.gizli)) main { padding-bottom: calc(140px + env(saf
 /* İlk ekran gelene kadar yeri ayrılır: alt bilgi önce ekranda görünüp liste çizilince aşağı itiliyordu (CLS 0,24; bütçe 0,25) */
 main:has(> .yukleniyor) { min-height: 100vh; }
 .baslik-satir { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
-.geri { display: inline-block; padding: 6px 0; text-decoration: none; font-weight: 600; }
+.geri { display: inline-flex; align-items: center; min-height: 48px; padding: 0 12px 0 0; text-decoration: none; font-weight: 600; }
 .kart-baslik p { margin: 0; }
 
 .grup { margin: 18px 0; }
@@ -122,7 +122,7 @@ details { margin-top: 6px; }
 pre { white-space: pre-wrap; font-size: 0.82rem; background: var(--zemin); padding: 8px 10px; border-radius: 8px; margin: 6px 0 0; }
 
 .filtreler { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
-.filtre { padding: 8px 14px; border-radius: 999px; border: 1px solid var(--cizgi); background: var(--kart); text-decoration: none; color: var(--yazi); font-size: 0.88rem; min-height: 40px; display: inline-flex; align-items: center; }
+.filtre { padding: 8px 14px; border-radius: 999px; border: 1px solid var(--cizgi); background: var(--kart); text-decoration: none; color: var(--yazi); font-size: 0.88rem; min-height: 48px; display: inline-flex; align-items: center; }
 .filtre.secili { background: var(--mavi); border-color: var(--mavi); color: #fff; }
 .ayrac { width: 8px; }
 
@@ -167,6 +167,7 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.45); }
 
 /* V2: kayıp, analiz, A3 */
 .dugme.kucuk { min-height: 40px; padding: 6px 12px; font-size: 0.86rem; }
+@media (max-width: 640px) { .dugme.kucuk { min-height: 48px; } }
 .dugmeler-satir { display: flex; gap: 8px; }
 .cubuk { display: block; height: 8px; border-radius: 4px; background: var(--gri-acik); overflow: hidden; margin-top: 6px; }
 .cubuk-ic { display: block; height: 100%; background: var(--mavi); border-radius: 4px; }
@@ -272,7 +273,7 @@ td a { padding: 6px 8px 6px 0; min-width: 44px; }
 [hidden] { display: none !important; }
 
 /* Dil düğmesi (ceviri.js) */
-.dil-dugmesi { margin-left: auto; min-height: 40px; font: inherit; font-size: 0.82rem; padding: 0 12px; border: 1px solid currentColor; border-radius: 999px; background: transparent; color: inherit; cursor: pointer; }
+.dil-dugmesi { margin-left: auto; min-height: 48px; font: inherit; font-size: 0.82rem; padding: 0 12px; border: 1px solid currentColor; border-radius: 999px; background: transparent; color: inherit; cursor: pointer; }
 .dil-dugmesi:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .alan .etiket-yazi { font-weight: 600; font-size: 0.92rem; }
 /* Bakım (17 Aralık 2026 kör testi): madde madde özet, takvim, bilgi satırları */
@@ -283,6 +284,7 @@ td a { padding: 6px 8px 6px 0; min-width: 44px; }
 .takvim > li.bugun { background: var(--sari-acik); }
 .takvim-gun { display: flex; flex-direction: column; }
 .takvim .liste.sade li { padding: 1px 0; }
+.takvim .liste.sade a { display: inline-flex; align-items: center; padding-left: 12px; min-width: 60px; min-height: 48px; } /* eldivenle dokunulur (NB-11) */
 .bilgi-satirlari { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; margin: 6px 0; }
 .bilgi-satirlari dt { color: var(--soluk); }
 .bilgi-satirlari dd { margin: 0; }

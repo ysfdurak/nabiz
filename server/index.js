@@ -1,7 +1,7 @@
 // Nabız sunucusu — başlatma.  Kullanım: npm start   (ayarlar: .env.example, docs/SUNUCU_KURULUMU.md)
 import { createServer } from 'node:http';
 import { mkdirSync } from 'node:fs';
-import { kok, loadConfig } from './config.js';
+import { acilisHatalari, kok, loadConfig } from './config.js';
 import { openStore } from './store.js';
 import { createApp } from './app.js';
 import { anaVeriKaynagi } from './ana-veri.js';
@@ -12,8 +12,9 @@ import { istanbulGunu } from '../src/cekirdek/zaman.js';
 
 const log = (msg) => console.log(`${new Date().toISOString()} ${msg}`);
 const config = loadConfig();
-if (config.errors.length) {
-  console.error('Nabız başlatılamadı, ayarları kontrol et:\n - ' + config.errors.join('\n - '));
+const hatalar = acilisHatalari(config);
+if (hatalar.length) {
+  console.error('Nabız başlatılamadı, ayarları kontrol et:\n - ' + hatalar.join('\n - '));
   process.exit(1);
 }
 
@@ -21,7 +22,7 @@ mkdirSync(config.dataDir, { recursive: true });
 const store = openStore(config.dbFile);
 const ariza = arizaDefteriIstemcisi({ url: config.arizaUrl, anahtar: config.arizaAnahtari });
 const analiz = analizIstemcisi({ url: config.analizUrl });
-const ana = anaVeriKaynagi({ store, ariza, kok, log });
+const ana = anaVeriKaynagi({ store, ariza, kok, kurum: config.mod === 'kurum', log });
 await ana.yenile();
 
 const app = createApp({ config, store, ana: ana.al, ariza, analiz, log });
@@ -46,6 +47,8 @@ setInterval(() => { vitrin(); sabah.kontrol().catch((e) => log(`Sabah özeti: ${
 setInterval(() => { app.bakim(); vitrin(); }, 3600e3).unref();
 // Tanımlar (kişi, ekipman, vardiya) 5 dakikada bir: kurulum gününde yeni kişi bir saat giriş yapamıyordu (24 Aralık 2026)
 setInterval(() => ana.yenile(), 5 * 60_000).unref();
+// Kurumda liste hiç okunamadıysa (Arıza Defteri henüz açılmadı) ekranlar boştur: okunana kadar yarım dakikada bir denenir
+if (config.mod === 'kurum') setInterval(() => { if (!ana.okundu()) ana.yenile(); }, 30_000).unref();
 
 const server = createServer(app.handle);
 server.requestTimeout = 60_000;

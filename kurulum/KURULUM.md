@@ -44,7 +44,8 @@ curl -s http://127.0.0.1:8080/healthz
 |---|---|
 | `APP_URL` | HTTPS adres (ör. `https://nabiz.kurum.local/`) |
 | `GIRIS` | `kisi` (kurumda varsayılan, 0.3.2): herkes kendi kişi kodu + PIN'iyle. `site`: ortak şifre (`SITE_SIFRESI`); bu kipte mühendislik yöneticisine özel işler ve her onay/ret mühendislik yöneticisinin PIN'ini ister, mühendislik yöneticisi dışında herkesin kapattığı etiket mühendislik yöneticisinin onayına düşer (0.3.3) |
-| `ARIZA_DEFTERI_URL / ARIZA_YAZMA_ANAHTARI` | İsteğe bağlı: arızalar Arıza Defteri'ne de yazılsın |
+| `ARIZA_DEFTERI_URL` | **Zorunlu.** Arıza Defteri'nin adresi (aynı Docker ağında `http://ariza-defteri:8080`). Ekipman, kişi ve arıza türleri orada tanımlanır; boşsa Nabız açılmaz ve nedenini kayda yazar |
+| `ARIZA_YAZMA_ANAHTARI` | Önerilir: ekipmanı durduran etiket Arıza Defteri'ne arıza olarak düşsün. Boşsa gönderim yalnız benzetim olur |
 | `ANALIZ_URL` | İsteğe bağlı: Nabız Analiz servisi |
 
 **Arıza Defteri anahtarı (Arıza Defteri 0.5.0 ve sonrası):** Nabız'a Arıza Defteri'nde kendi adıyla ayrı bir istemci
@@ -60,7 +61,7 @@ uygulama o zaman ad yerine "yazma" görünür). Geçişte önce 1–3'ü yapın,
 `YAZMA_ANAHTARLARI`'ndan silin.
 
 Arıza Defteri'nde bir kişiye **ayrılış tarihi** girilirse Nabız o günden sonra kişiyi listelerde pasif gösterir (en geç
-bir saatte; ana veri saatlik yenilenir). Arada açılmış bir kaydın gönderimi "kişi ayrılmış" diye dönerse kayıt silinmez;
+beş dakikada; liste beş dakikada bir yenilenir). Arada açılmış bir kaydın gönderimi "kişi ayrılmış" diye dönerse kayıt silinmez;
 etiket sayfasında mühendislik yöneticisi başka kişi seçip yeniden gönderir.
 
 **Kullanıcılar:** depodaki `docs/SUNUCU_KURULUMU.md` → "Kişiye özel giriş".

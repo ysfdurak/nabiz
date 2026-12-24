@@ -1078,5 +1078,13 @@ window.I18N_EN = {
  "Emniyet muayenesi ve üretici talimatının süreleri bu hesapta yoktur, onlar değişmez.": "Safety inspections and manufacturer instructions are not part of this calculation; their intervals do not change.",
  "Öneri üst sınırda ({0} gün): bu bir en iyi değer değil, sınırdır.": "The suggestion is at the upper limit ({0} days): this is a limit, not an optimum.",
  "Veride aşınma görülmüyor: planlı bakımı sıklaştırmak arızayı azaltmaz.": "No wear-out in the data: more frequent planned maintenance does not reduce failures.",
- "Aralık uzatılabilir; arıza önleme için kontrol listesi ve eğitim.": "The interval can be extended; prevent failures with checklists and training."
+ "Aralık uzatılabilir; arıza önleme için kontrol listesi ve eğitim.": "The interval can be extended; prevent failures with checklists and training.",
+ "henüz okunmadı": "not read yet",
+ "Arıza Defteri: arızayı yeniden aç": "Failure Log: reopen failure",
+ "Eski kayıt yeniden açılamadı; yeni kayıt, onarımın kapandığı saatten başlatıldı.": "The old record could not be reopened; a new record was started from the time the repair was closed.",
+ "Arıza yeniden açıldığı için bu kapatma uygulanmadı.": "This closing was not applied because the failure was reopened.",
+ "Arıza Defteri'ne ulaşılamadı (zaman aşımı).": "Could not reach Arıza Defteri (timed out).",
+ "Arıza Defteri'ne ulaşılamadı (bağlantı).": "Could not reach Arıza Defteri (connection failed).",
+ "Nabız Analiz'e ulaşılamadı (zaman aşımı).": "Could not reach Nabız Analiz (timed out).",
+ "Nabız Analiz'e ulaşılamadı (bağlantı).": "Could not reach Nabız Analiz (connection failed)."
 };

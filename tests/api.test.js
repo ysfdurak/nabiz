@@ -564,7 +564,7 @@ test('aşamalar (17 Aralık 2026): üstlen → beklet (neden) → devam → çö
     assert.equal((await as({ kisi: 'K-O01', eylem: 'reddet' })).durum, 400, 'ret nedeni zorunlu');
     const r = await as({ kisi: 'K-O01', eylem: 'reddet', neden: 'hâlâ yağ damlıyor' });
     assert.deepEqual([r.govde.durum, r.govde.asama, r.govde.ret], ['acik', 'mudahale', 1], 'ret etiketi müdahaleye döndürür');
-    assert.equal(r.govde.gonderimler.filter((g) => g.hedef === 'ariza_bildir').length, 2, 'duran ekipmanın arızası yeniden bildirilir');
+    assert.deepEqual(r.govde.gonderimler.map((g) => g.hedef), ['ariza_bildir', 'ariza_kapat', 'ariza_yeniden_ac'], 'duran ekipmanın arızası yeniden açılır, ikinci arıza bildirilmez (NB-07)');
     await a(`/v1/etiket/${e.govde.id}/kapat`, { json: { kisi: 'K-SAYDIN', not: 'hortum da değişti' } });
     const o = await as({ kisi: 'K-O01', eylem: 'onayla' });
     assert.deepEqual([o.govde.durum, o.govde.asama], ['kapali', 'kapali']);

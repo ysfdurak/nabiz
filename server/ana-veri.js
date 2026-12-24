@@ -1,18 +1,22 @@
 // Ana veriler (ekipman, kişi, arıza türü) Arıza Defteri'nden gelir: tek kaynak.
 // Gevşek bağ: son okunan liste veritabanında saklanır. Arıza Defteri kapalıysa son liste, o da yoksa depodaki
 // gömülü kopya (veri/ana-veriler.json) kullanılır; Nabız hiçbir durumda açılamaz hâle gelmez.
+// Kurumda (MOD=kurum) gömülü kopya kullanılmaz: orada hayali şirketin listesi vardır.
 import './i18n.js';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { takvimKur } from '../src/cekirdek/vardiya.js';
 
-export function anaVeriKaynagi({ store, ariza, kok, log = () => {} }) {
-  const gomulu = JSON.parse(readFileSync(join(kok, 'veri', 'ana-veriler.json'), 'utf8'));
+export function anaVeriKaynagi({ store, ariza, kok, kurum = false, log = () => {} }) {
+  const hazir = JSON.parse(readFileSync(join(kok, 'veri', 'ana-veriler.json'), 'utf8'));
+  // Kurumda gömülü kopyanın hayali ekipmanı ve kişileri hiç görünmez: Arıza Defteri okunana kadar listeler boştur (NB-08).
+  const gomulu = kurum ? { ...hazir, ekipmanlar: [], arizaTurleri: [], kisiler: [], tipler: {} } : hazir;
   let guncel = gomulu;
-  let kaynak = __('gömülü kopya');
+  let kaynak = kurum ? __('henüz okunmadı') : __('gömülü kopya');
+  let okundu = false;
   try {
     const kayitli = store.metaOku('ana_veri');
-    if (kayitli) { guncel = JSON.parse(kayitli); kaynak = __('son okunan'); }
+    if (kayitli) { guncel = JSON.parse(kayitli); kaynak = __('son okunan'); okundu = true; }
   } catch { /* bozuk kayıt: gömülü kopya */ }
 
   /** Vardiya saatleri, çalışma günleri ve tatiller ana veriyle gelir (Arıza Defteri 0.7.0); eski sürümde varsayılan kalır. */
@@ -26,12 +30,15 @@ export function anaVeriKaynagi({ store, ariza, kok, log = () => {} }) {
   return {
     al: () => guncel,
     kaynak: () => kaynak,
+    /** Arıza Defteri'nden en az bir kez okundu mu (şimdi ya da önceki açılışta)? */
+    okundu: () => okundu,
     async yenile() {
       if (!ariza.acik) return false;
       try {
         const v = await ariza.anaVeriler();
         if (!gecerli(v)) throw new Error(__('beklenmeyen biçim'));
         guncel = v;
+        okundu = true;
         vardiyaUygula();
         kaynak = 'Arıza Defteri';
         store.metaYaz('ana_veri', JSON.stringify(v));

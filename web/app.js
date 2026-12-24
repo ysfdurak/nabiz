@@ -215,7 +215,7 @@ function etiketsizKutusu(liste, ekipman) {
 /** Liste maddeleri olumlu yazılıdır ("Fren tutuyor"): sorun olarak gösterilirken öyle okunmasın. */
 const sorunMetni = (metin) => __('Uygun değil: "{0}"', [window.__d(metin)]);
 const ROL = { operator: __('Operatör'), teknisyen: __('Teknisyen'), sef: __('Mühendislik yöneticisi') };
-const HEDEF = { ariza_bildir: __('Arıza Defteri: arıza bildir'), ariza_kapat: __('Arıza Defteri: arızayı kapat') };
+const HEDEF = { ariza_bildir: __('Arıza Defteri: arıza bildir'), ariza_kapat: __('Arıza Defteri: arızayı kapat'), ariza_yeniden_ac: __('Arıza Defteri: arızayı yeniden aç') };
 const GDURUM = { bekliyor: __('Gönderilecek'), gonderildi: __('Gönderildi'), hata: __('Gönderilemedi'), benzetim: __('Benzetim') };
 const ekipmanBul = (kod) => S.ekipmanlar.find((e) => e.kod === kod);
 /** Arıza Defteri Tanımlar'da pasife alınan kişi ve tür yeni işlemde seçilmez (eski kayıtlarda adı görünür). */
@@ -1414,6 +1414,8 @@ async function etiketSayfasi(id) {
       el('ul', { class: 'liste sade' }, ...t.gonderimler.map((g) => el('li', { class: 'gonderim' },
         el('div', {}, el('strong', {}, HEDEF[g.hedef] || g.hedef), ' ', rozet(g.durum === 'gonderildi' ? 'yesil' : g.durum === 'hata' ? 'kirmizi' : g.durum === 'benzetim' ? 'gri' : 'turuncu', GDURUM[g.durum])),
         g.sonuc?.id ? el('p', { class: 'soluk' }, __('Kayıt: {0}', [g.sonuc.id])) : null,
+        g.sonuc?.yeniKayit ? el('p', { class: 'soluk' }, __('Eski kayıt yeniden açılamadı; yeni kayıt, onarımın kapandığı saatten başlatıldı.')) : null,
+        g.sonuc?.atlandi ? el('p', { class: 'soluk' }, __('Arıza yeniden açıldığı için bu kapatma uygulanmadı.')) : null,
         g.sonuc?.not ? el('p', { class: 'soluk' }, g.sonuc.not) : null,
         // Arıza Defteri 0.5.0: aynı ekipmanda aynı türden açık arıza varsa kayıt alınır, uyarı gelir (18 Aralık 2026)
         g.sonuc?.uyari?.kayitlar?.length ? el('p', { class: 'uyari-metin' }, __('Bu ekipmanda aynı türden açık arıza var: #{0}. Arıza Defteri kaydı aldı; göstergeler ikisini tek arıza sayar.', [g.sonuc.uyari.kayitlar.join(', #')])) : null,

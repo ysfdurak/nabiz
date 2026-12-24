@@ -2,7 +2,7 @@
 
 Kodu ben yazmamış olsam da projeyi baştan sona anlatabilmem ve savunabilmem için tutulur. Ortak altyapı (GitHub, Cloudflare, VPS, Docker, Caddy, güvenlik temeli, lisans) burada tekrar anlatılmaz: [ysfdurak.com → docs/](https://github.com/ysfdurak/ysfdurak.com/tree/main/docs). Kardeş servis: [Arıza Defteri → docs/PROJE.md](https://github.com/ysfdurak/ariza-defteri/blob/main/docs/PROJE.md).
 
-Son güncelleme: 24 Aralık 2026 (0.4.1).
+Son güncelleme: 24 Aralık 2026 (0.5.0).
 
 ---
 
@@ -14,7 +14,7 @@ Son güncelleme: 24 Aralık 2026 (0.4.1).
 | **Kimin için** | Operatör (kontrol, etiket), teknisyen (kırmızı etiketi kapatır), mühendislik yöneticisi ve yönetici (özet) |
 | **Canlı adres** | https://nabiz.ysfdurak.com (doğrulandı 1 Aralık 2026; güncel durum: `DURUM.md`) |
 | **Depo** | https://github.com/ysfdurak/nabiz |
-| **Durum** | Yayında, sürüm 0.4.1. Kurum kendi ekipmanı ve vardiya saatleriyle, üç uygulama tek komutla kurulur (§8e). Gerçek bir depoda pilot henüz yok. V3: planlı bakım takvimi ve sayaç (Bakım ekranı), geciken bakım uyarısı (liste, kart, sabah özeti, MCP), otonom bakımın 7 adımı. V2: duruş kaydı, OEE ve 6 büyük kayıp, Pareto → A3, güvenilirlik (Python servisi [Nabız Analiz](https://github.com/ysfdurak/nabiz-analiz)). |
+| **Durum** | Yayında, sürüm 0.5.0. Kurum kendi ekipmanı ve vardiya saatleriyle, üç uygulama tek komutla kurulur (§8e). Gerçek bir depoda pilot henüz yok. V3: planlı bakım takvimi ve sayaç (Bakım ekranı), geciken bakım uyarısı (liste, kart, sabah özeti, MCP), otonom bakımın 7 adımı. V2: duruş kaydı, OEE ve 6 büyük kayıp, Pareto → A3, güvenilirlik (Python servisi [Nabız Analiz](https://github.com/ysfdurak/nabiz-analiz)). |
 
 ## 2. Sorun ve verdiğim kararlar
 
@@ -58,6 +58,8 @@ Operatör kontrol → "Zeminde yağ izi" sorun var → kırmızı etiket + foto 
 Mühendislik yöneticisi (Ayşe) etikete Serkan'ı sorumlu atar; hedef geçerse etiket "1 gün gecikti" olur, Özet'te görünür
 Teknisyen (Serkan) "Conta değişti" ile kapatır
   └─ giden: ariza_kapat  → Arıza Defteri kaydı kapanır, süre hesaplanır, çözen Serkan
+Operatör "hâlâ damlatıyor" diye reddederse
+  └─ giden: ariza_yeniden_ac → aynı kayıt sürer: arıza 1, duruş ilk açılıştan son onarıma
 ```
 
 Yerelde servisler birlikte çalıştırılıp bu akış uçtan uca denendi (V1'de Pusula dahil; V2.1'de Pusula çıkarıldı).
@@ -122,7 +124,7 @@ flowchart LR
 | `src/cekirdek/sabah-ozeti.js` | Mühendislik yöneticisinin sabah özeti metni: geciken, sorumlusuz kırmızı, gecikme kimde; ne zaman gönderilmez | Saf fonksiyon; Özet ekranı aynı metni önizler |
 | `server/bildirim.js` | Sabah özeti zamanlayıcısı: saat, günde bir kez, ntfy'ye POST | Önce "bugün gönderildi" işaretlenir, sonra gönderilir |
 | `server/entegrasyon.js` | Arıza Defteri ve Nabız Analiz istemcileri, giden kutusu işleyicisi | Kalıcı hata (4xx) yeniden denenmez; geçici hata cevap gelene kadar denenir (1, 5, 15, 60 dk, sonra saatte bir) |
-| `server/ana-veri.js` | Ekipman/kişi listesi: Arıza Defteri → son okunan → gömülü kopya | Arıza Defteri kapalıyken de açılır |
+| `server/ana-veri.js` | Ekipman/kişi listesi: Arıza Defteri → son okunan → gömülü kopya (yalnız demo) | Arıza Defteri kapalıyken de açılır; kurumda liste okunana kadar boştur, hayali ekipman görünmez |
 | `server/app.js` | Alan çözümleme (oturum → `ana`, çerez → deneme alanı), giriş, yollar, başlıklar, fotoğraf, QR | Kural içermez |
 | `server/mcp.js` | 10 salt okuma aracı (`ana` alanı) | Yazma yok: kayıt sahadaki kişinin işi |
 | `src/cekirdek/oee.js` | OEE bileşenleri, kayıp şelalesi (dakika), ekipman, tip ve gün kırılımı | Oran ortalaması değil, toplam üzerinden |
@@ -381,7 +383,7 @@ ekranı yeniden çizdiği için yazılan siliniyordu. Aynı yerde bir yarış da
 **Bilinen sınır:** Arıza Defteri'ne gönderilen duruş Pareto'ya ve 6 büyük kayba girer, ama OEE oranları Arıza Defteri'nin vardiya üretim
 satırlarından gelir; elle girilen kayıt o satırları değiştirmez. Duruş formu bunu yazar.
 
-## 8e. Kuruma hazırlık ve büyük liste (0.4.0 ve 0.4.1, 24 Aralık 2026)
+## 8e. Kuruma hazırlık ve büyük liste (0.4.0, 0.4.1 ve 0.5.0, 24 Aralık 2026)
 
 **Sorun.** Demoda her şey yerindeydi: 18 ekipman, hazır türler, dolu geçmiş. Kurum boş başlar, kendi kodlarını kullanır ve
 yüzlerce etiketi olur. Denetim bu üç durumu ayrı ayrı oynadı.
@@ -392,6 +394,8 @@ yüzlerce etiketi olur. Denetim bu üç durumu ayrı ayrı oynadı.
 | Hazır kontrol listesinin arıza türü (`FL-FRN`) kurumda yoksa fren arızası deftere düşmüyordu | Tür sorulur; yine de seçilmediyse etiket açılır, türü sonra bakım ekibi seçer |
 | Bildirim 6 denemede bırakılıyordu | Cevap gelene kadar denenir |
 | Çözüm reddedilip yeniden kapatılınca kapatma eski arıza kaydına gidiyordu | Kapatma, kendisinden önceki son bildirimin açtığı kayda gider |
+| Reddedilen onarım ikinci arıza açıyordu; onay sabaha kalınca 8 saat duruş kayboluyordu (0.5.0) | Aynı kayıt yeniden açılır (`ariza_yeniden_ac`). Eski Arıza Defteri'nde yeni kayıt onarımın kapandığı saatten başlar: arıza iki görünür, duruş yine tamdır |
+| Kurum Arıza Defteri adresi yazmadan kurunca hayali 18 ekipman ve 23 kişi geliyordu (0.5.0) | Sunucu açılmaz, nedenini kayda yazar. Kendi listesi olmayan uygulama "isteğe bağlı" denen kaynağa aslında bağımlıdır |
 | Planlı bakım girilemiyordu, bakım takvimi hiç başlamıyordu | Teknisyen ekipman kartından "Planlı bakım yapıldı" der |
 | Üç uygulama ayrı ayrı kurulup elle bağlanıyordu | `kurulum/bakim-seti/kur.sh` üçünü kurar ve bağlantıyı dener |
 | Hiç bakım kaydı yokken "Takvime göre geciken bakım yok" yazıyordu (0.4.1) | "Bakımların gecikip gecikmediği bilinmiyor" ve ilk bakımın nereden girileceği |
@@ -474,7 +478,10 @@ Cevaplar (önce kendin dene): Hayır, benzetim olarak saklanır · Hayır, 403; 
 
 | Tarih | Değişiklik |
 | --- | --- |
+| 2026-12-24 | 0.5.0: Arıza Defteri ya da Nabız Analiz kapalıyken İngilizce ekranda Türkçe hata iletisi çıkmaz (`server/entegrasyon.js`). |
+| 2026-12-24 | 0.5.0: Arayüz dosyaları (HTML, betik, stil) sunucudan sıkıştırılmış gider (276 → 77 KB) ve değişmediyse yeniden inmez (ETag, 304); kurumun ters vekilinde sıkıştırma kapalı olsa da telefonda ilk açılış uzamaz. API yanıtları bilerek sıkıştırılmaz (`server/statik.js`, `tests/statik.test.js`). |
 | 2026-12-24 | DIY-02 türdeşi: istek ve giriş sınırı IPv6'da adres değil /64 bloğu başına sayılır; tek bağlantı adres değiştirerek sınırı aşamaz (`server/gercek-ip.js` → `sinirAnahtari`, `tests/gercek-ip.test.js`). |
+| 2026-12-24 | 0.5.0: ret aynı arıza kaydını yeniden açar (NB-07), kurumda `ARIZA_DEFTERI_URL` zorunlu (NB-08), 48 px dokunma hedefleri (NB-11); bkz. 8e |
 | 2026-12-24 | 0.4.1: kesilen etiket listesi toplamını söyler ve devamı gelir, Excel bütün satırlar, bakım kaydı yokken "bilinmiyor", MCP talimatı kurumda kurgusal şirketi anlatmaz; bkz. 8e |
 | 2026-12-24 | Nabız Analiz'in yeni uzatma gerekçesi (kaç katı, kademeli geçiş, emniyet notu) İngilizcede de tam çevrilir. |
 | 2026-12-24 | 0.4.0 kuruma hazırlık ve bakım seti; bkz. 8e |
