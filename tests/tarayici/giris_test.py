@@ -151,8 +151,14 @@ with sync_playwright() as p:
                 for yol in ["", "#/etiketler"]:
                     b = t.new_context(viewport={"width": 390, "height": 844})
                     s = b.new_page()
+                    # Oturumsuz açılış beklenen durumdur: 4xx yanıt ve konsol hatası olmamalı (24 Aralık 2026; /v1/baslangic
+                    # 401 dönüyordu, her ziyarette konsola "Failed to load resource" düşüyor, gece yük testi her kullanıcıyı bir hata sayıyordu)
+                    acilis = []
+                    s.on("response", lambda r: r.status >= 400 and acilis.append(f"{r.status} {r.url}"))
+                    s.on("console", lambda m: m.type == "error" and acilis.append(m.text))
                     s.goto(f"http://localhost:{port}/{yol}")
                     s.wait_for_selector(alan)
+                    assert not acilis, f"GIRIS={giris} {yol!r}: oturumsuz açılışta hata: {acilis}"
                     gir(s, env)
                     s.wait_for_selector(".liste .satir", timeout=8000, state="attached")
                     assert s.locator(alan).count() == 0, f"GIRIS={giris} {yol!r}: giriş ekranı açık kaldı"

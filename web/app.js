@@ -1682,7 +1682,7 @@ async function tanimlarSayfasi(q) {
     try {
       await api('/v1/tanimlar/kontrol', { method: 'POST', govde: { kisi: kk.kod, tip, liste: liste.map(({ kod, metin, renk, tur, emniyet, pasif }) => ({ kod, metin, renk, tur: tur || null, emniyet: !!emniyet, pasif: !!pasif })) } });
       bildir(__('Kontrol listesi kaydedildi; yeni kontroller bu listeyle yapılır.'));
-      S = await api('/v1/baslangic');
+      S = await baslangicOku();
       tanimlarSayfasi(q);
     } catch (err) { bildir(err.message, 'hata'); }
   };
@@ -1707,7 +1707,7 @@ async function tanimlarSayfasi(q) {
           try {
             await api('/v1/tanimlar/kontrol/ice', { method: 'POST', govde: { kisi: kk.kod, csv: metin } });
             bildir(__('Excel\'den alınan liste uygulandı.'));
-            S = await api('/v1/baslangic');
+            S = await baslangicOku();
             tanimlarSayfasi(q);
           } catch (err) { bildir(err.message, 'hata'); }
         } }, __('Uygula')), el('button', { type: 'button', class: 'dugme', onclick: () => iceSonuc.replaceChildren() }, __('Vazgeç')))));
@@ -1730,7 +1730,7 @@ async function tanimlarSayfasi(q) {
         el('button', { type: 'button', class: 'dugme birincil', onclick: kaydet }, __('Kaydet')),
         v.ozel.includes(tip) ? el('button', { type: 'button', class: 'dugme', onclick: async () => {
           const kk = kisiZorunlu(); if (!kk) return;
-          try { await api('/v1/tanimlar/kontrol/varsayilan', { method: 'POST', govde: { kisi: kk.kod, tip } }); S = await api('/v1/baslangic'); bildir(__('Hazır listeye dönüldü.')); tanimlarSayfasi(q); } catch (err) { bildir(err.message, 'hata'); }
+          try { await api('/v1/tanimlar/kontrol/varsayilan', { method: 'POST', govde: { kisi: kk.kod, tip } }); S = await baslangicOku(); bildir(__('Hazır listeye dönüldü.')); tanimlarSayfasi(q); } catch (err) { bildir(err.message, 'hata'); }
         } }, __('Hazır listeye dön')) : null) : null),
     el('section', { class: 'grup' }, el('h2', {}, __('Excel ile')),
       el('p', { class: 'ipucu' }, __('Bütün listeleri Excel\'e aktar, Excel\'de düzenle, "CSV UTF-8" olarak kaydedip geri al. Sütunlar: Tip, Kod, Madde, Renk, Emniyet, Arıza türü, Durum. Kod boşsa yeni madde sayılır.')),
@@ -1779,12 +1779,20 @@ async function yonlendir() {
   }
 }
 
+/** /v1/baslangic: kurumda oturum yoksa sunucu 200 ve giris:true döner (konsola 401 düşmez); arayüz bunu eskisi gibi
+ *  "giriş gerekli" hatasına çevirir, giriş ekranını açan dallar değişmez. */
+async function baslangicOku(ayar) {
+  const v = await api('/v1/baslangic', ayar);
+  if (v?.giris) { const h = new Error(__('Giriş gerekli.')); h.kod = 'giris'; h.durum = 401; h.girisModu = v.girisModu; throw h; }
+  return v;
+}
+
 async function basla() {
   // Açılıştaki ilk istek app.js inerken başladı (i18n-yukle.js); yalnız bir kez kullanılır, girişten sonraki basla() yeniden ister
   const erken = window.NABIZ_BASLANGIC;
   window.NABIZ_BASLANGIC = null;
   try {
-    S = await api('/v1/baslangic', { ekransiz: true, istek: erken });
+    S = await baslangicOku({ ekransiz: true, istek: erken });
   } catch (err) {
     if (err.kod === 'giris') { $('giris-baglanti').classList.add('gizli'); girisModuIpucu = err.girisModu || null; return girisSayfasi(); }
     return sayfa(hataKutusu(err.message));
