@@ -8,6 +8,7 @@ import { join, resolve } from 'node:path';
 import { openStore } from '../server/store.js';
 import { servisOlustur } from '../server/servis.js';
 import { mcpTalimati } from '../server/mcp.js';
+import { dilde } from '../server/i18n.js';
 import { bakimTablosu } from '../src/cekirdek/bakim.js';
 import { anMs } from '../src/cekirdek/zaman.js';
 
@@ -63,4 +64,14 @@ test('NB-09 türdeşi: 100 ekipmanlı depoda 30 günlük kontrol 5.000 kayıtta 
   const bas = anMs('2026-12-01', 6);
   store.ornekYukle('ana', { etiketler: [], kontroller: Array.from({ length: 6000 }, (_, i) => ({ ekipman: 'FL-01', kisi: OP, vardiya: 1, gun: '2026-12-01', baslangic: bas + i * 60_000, bitis: bas + i * 60_000 + 40_000, sonuc: [] })) });
   assert.equal(store.kontroller('ana', { bas: 0 }).length, 6000);
+});
+
+test('Nabız Analiz\'in uzatma gerekçesi (NBA-05) İngilizcede eksiksiz çevrilir', () => {
+  // Metinler servisin gerçek yanıtından (nabiz-analiz, 3 yıllık örnek): forklift ve konveyör
+  const metinler = [
+    "Aşınma var ama yavaş: aralık 30 günden 75 güne (2,5 katı) çıkınca toplam duruş azalıyor. Uzatmayı bir seferde değil kademeli yapıp arızayı izleyin. Emniyet muayenesi ve üretici talimatının süreleri bu hesapta yoktur, onlar değişmez.",
+    "Veride aşınma görülmüyor: planlı bakımı sıklaştırmak arızayı azaltmaz. Aralık uzatılabilir; arıza önleme için kontrol listesi ve eğitim. Öneri üst sınırda (180 gün): bu bir en iyi değer değil, sınırdır. Uzatmayı bir seferde değil kademeli yapıp arızayı izleyin. Emniyet muayenesi ve üretici talimatının süreleri bu hesapta yoktur, onlar değişmez.",
+  ];
+  for (const m of metinler) assert.doesNotMatch(dilde('en', () => __d(m)), /[çğıöşüÇĞİÖŞÜ]|gün/, m);
+  assert.match(dilde('en', () => __d(metinler[0])), /from 30 to 75 days/);
 });

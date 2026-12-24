@@ -140,7 +140,7 @@ Ayrıntı: [docs/SUNUCU_KURULUMU.md](SUNUCU_KURULUMU.md).
 
 ## 7. Testler
 
-`npm test`: 146 test (24 Aralık 2026). Tarayıcı duman testi telefon boyutunda, açık ve koyu temada çalışır.
+`npm test`: 147 test (24 Aralık 2026). Tarayıcı duman testi telefon boyutunda, açık ve koyu temada çalışır.
 
 | Dosya | Neyi kanıtlıyor |
 | --- | --- |
@@ -475,6 +475,7 @@ Cevaplar (önce kendin dene): Hayır, benzetim olarak saklanır · Hayır, 403; 
 | Tarih | Değişiklik |
 | --- | --- |
 | 2026-12-24 | 0.4.1: kesilen etiket listesi toplamını söyler ve devamı gelir, Excel bütün satırlar, bakım kaydı yokken "bilinmiyor", MCP talimatı kurumda kurgusal şirketi anlatmaz; bkz. 8e |
+| 2026-12-24 | Nabız Analiz'in yeni uzatma gerekçesi (kaç katı, kademeli geçiş, emniyet notu) İngilizcede de tam çevrilir. |
 | 2026-12-24 | 0.4.0 kuruma hazırlık ve bakım seti; bkz. 8e |
 | 2026-12-22 | Ortak çatının tarih, arayüz ve MCP parçaları bağlandı. Odaktaki sayı alanı tekerlekle değişmez; benzer etiket karşılaştırması ortak ad anahtarıyla yapılır. |
 | 2026-12-19 | 0.3.3 · Ek karar: ortak girişte (`GIRIS=site`) her onay/ret mühendislik yöneticisi PIN'i ister; mühendislik yöneticisi dışında herkesin kapatması onaya düşer, mühendislik yöneticisi olarak kapatmak PIN ister (`docs/kararlar.md`) |

@@ -1072,5 +1072,11 @@ window.I18N_EN = {
  "{0} / {1} etiket gösteriliyor.": "Showing {0} of {1} tags.",
  "Bakım tarihi bilinen {0} ekipmanda geciken yok.": "None overdue among the {0} equipment with a known maintenance date.",
  "Bakımların gecikip gecikmediği bilinmiyor.": "It is not known whether maintenance is overdue.",
- "Takvim, ilk bakım girilince başlar.": "The calendar starts once the first maintenance is entered."
+ "Takvim, ilk bakım girilince başlar.": "The calendar starts once the first maintenance is entered.",
+ "Aşınma var ama yavaş: aralık {0} günden {1} güne ({2} katı) çıkınca toplam duruş azalıyor.": "There is wear-out but it is slow: extending the interval from {0} to {1} days ({2} times) reduces total downtime.",
+ "Uzatmayı bir seferde değil kademeli yapıp arızayı izleyin.": "Extend step by step, not all at once, and watch failures.",
+ "Emniyet muayenesi ve üretici talimatının süreleri bu hesapta yoktur, onlar değişmez.": "Safety inspections and manufacturer instructions are not part of this calculation; their intervals do not change.",
+ "Öneri üst sınırda ({0} gün): bu bir en iyi değer değil, sınırdır.": "The suggestion is at the upper limit ({0} days): this is a limit, not an optimum.",
+ "Veride aşınma görülmüyor: planlı bakımı sıklaştırmak arızayı azaltmaz.": "No wear-out in the data: more frequent planned maintenance does not reduce failures.",
+ "Aralık uzatılabilir; arıza önleme için kontrol listesi ve eğitim.": "The interval can be extended; prevent failures with checklists and training."
 };

@@ -458,6 +458,9 @@ async function kartSayfasi(kod) {
   );
 }
 
+/** Nabız Analiz'in gerekçesi: servis Türkçe yazar ("2,8 katı"); İngilizcede cümle çevrilir, ondalık virgül nokta olur. */
+const gerekceMetni = (m) => (window.DIL === 'en' ? window.__d(m).replace(/(\d),(\d)/g, '$1.$2') : m);
+
 /** Vardiya adı; 0: vardiya saatlerinin dışında. */
 const vardiyaAd = (no) => (no ? __('{0}. vardiya', [no]) : __('vardiya dışı'));
 /** "3. vardiya (00-08)": saatler Arıza Defteri'nin takviminden (kurumda 07-15-23 olabilir). */
@@ -842,7 +845,7 @@ async function analizSayfasi() {
     r && !r.tipler.length ? null : r ? el('section', { class: 'grup' }, el('h2', {}, __('Bakım aralığı önerisi')),
       el('ul', { class: 'liste sade' }, ...r.tipler.map((t) => el('li', { class: 'aralik-oneri' },
         el('div', { class: 'baslik-satir' }, el('strong', {}, t.ad), el('span', { class: 'aralik-sayi' }, (__('{0} gün →', [sayi(t.mevcut_gun)]) + ' '), el('b', {}, aralikMetni(t)))),
-        el('p', {}, t.gerekce),
+        el('p', {}, gerekceMetni(t.gerekce)),
         // Kör test (17 Aralık 2026): bilgiler tek paragrafta değil, her biri kendi satırında
         el('dl', { class: 'bilgi-satirlari' },
           el('dt', {}, __('Duruş maliyeti')), el('dd', {}, __('{0} → {1} dk/gün{2}', [sayi(t.maliyet_mevcut, 1), sayi(t.maliyet_onerilen, 1), t.maliyet_mevcut ? ` (${__('{0} az', [yuzde(1 - t.maliyet_onerilen / t.maliyet_mevcut)])})` : '']), el('small', { class: 'soluk' }, ` ${__('ekipman başına')}`)),
