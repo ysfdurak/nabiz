@@ -208,6 +208,21 @@ with sync_playwright() as p:
         s.wait_for_selector("#bekleyen-serit.gizli", state="attached")
         kart = s.evaluate("fetch('/v1/ekipman/FL-02').then(r => r.json())")
         assert kart["buVardiya"] and kart["buVardiya"]["sureSn"] >= 0, "kuyruktaki kontrol bu vardiyaya kaydedilmiş olmalı"
+        # Ağ yok ve telefonun deposu dolu: "saklandı" denmez, form açık kalır, ağ gelince aynı düğme gönderir (24 Aralık 2026)
+        s.goto(adres + "#/kontrol/FL-04")
+        s.wait_for_selector(".madde")
+        for i in range(s.locator(".madde").count()):
+            s.locator(".madde").nth(i).get_by_role("button", name="Tamam").click()
+        s.evaluate("""() => { let n = 1 << 20, i = 0; while (n > 0) { try { localStorage.setItem('dolgu' + (i++), 'x'.repeat(n)); } catch { n = n >> 1; } } }""")
+        b.set_offline(True)
+        s.get_by_role("button", name="Kaydet").click()
+        s.wait_for_selector("text=kayıt saklanamadı")
+        assert s.locator("text=Bağlantı yok: kontrol telefonda saklandı").count() == 0 and s.locator(".madde").count() > 0
+        b.set_offline(False)
+        s.evaluate("Object.keys(localStorage).filter((k) => k.startsWith('dolgu')).forEach((k) => localStorage.removeItem(k))")
+        s.get_by_role("button", name="Kaydet").click()
+        s.wait_for_selector(".madde", state="detached")
+        assert s.evaluate("fetch('/v1/ekipman/FL-04').then(r => r.json())")["buVardiya"]
         # Kalıcı hata bildirimi düğmeyi örtmemeli (ajan, ortak gece yük testi 4–5 Aralık 2026): bağlantı yokken
         # "Etiketi aç" → kalıcı hata; kullanıcı aynı düğmeye yeniden dokunabilmeli (Playwright tıklaması örtülüyse düşer).
         # (Etiket artık kuyruğa girdiği için aynı düzen duruş formunda denenir.)

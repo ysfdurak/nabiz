@@ -293,6 +293,7 @@ window.I18N_EN = {
  "Bağlantı gelince kendiliğinden gönderilecek; kontrolün saati telefonda bitirdiğin an olarak yazılır. Bu sayfayı kapatabilirsin.": "It will be sent automatically when the connection is back; the check time is recorded as the moment you finished on the phone. You can close this page.",
  "Bağlantı yok, kaydedilmedi. Bağlantı gelince tekrar dene; yazdıkların silinmedi.": "No connection, not saved. Try again when the connection is back; what you typed was kept.",
  "Bağlantı yok: etiket telefonda saklandı": "No connection: the tag is kept on the phone",
+ "Bağlantı yok, telefonun deposu da dolu ya da kapalı: kayıt saklanamadı. Bu sayfayı kapatma; bağlantı gelince yeniden gönder.": "No connection, and the phone's storage is full or turned off: the record could not be saved. Keep this page open and send it again when the connection is back.",
  "Bağlantı yok: kontrol telefonda saklandı": "No connection: check saved on the phone",
  "Bağlı sistemler": "Connected systems",
  "Başkası adına kayıt açamazsın; kendi adınla giriş yaptın. (Vekaleten kayıt yalnız mühendislik yöneticisi içindir.)": "You cannot create records for someone else; you signed in under your own name. (Recording on someone's behalf is only for the shift lead.)",
