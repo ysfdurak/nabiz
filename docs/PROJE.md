@@ -478,7 +478,7 @@ Cevaplar (önce kendin dene): Hayır, benzetim olarak saklanır · Hayır, 403; 
 
 | Tarih | Değişiklik |
 | --- | --- |
-| 2026-12-25 | 0.5.1: ortak girişli kurumda PIN'siz mühendislik yöneticisinin Özet'i 403 almaz: özet kırılımsız ve `sefPin: true` ile gelir, PIN kutusu çıkar (kırılım yine PIN'le). PIN ve iz ekranı yetkisiz kişide istek atmaz. Rol × ekran okuma testi (`tests/yuk/rol_ekran.py`, `tests/yuk/ekranlar.json`) her PR'da demo ve kurumda her rolle her ekranı açar; senaryo duman testi girişin isteklerini de denetler. |
+| 2026-12-25 | 0.5.1: ortak girişli kurumda PIN'siz mühendislik yöneticisinin Özet'i 403 almaz: özet kırılımsız ve `sefPin: true` ile gelir, PIN kutusu çıkar (kırılım yine PIN'le). PIN ve iz ekranı yetkisiz kişide istek atmaz. Rol × ekran okuma testi (`tests/yuk/rol_ekran.py`, `tests/yuk/ekranlar.json`) her PR'da demo ve kurumda her rolle her ekranı açar; Senaryo duman testinin girişi de denetleyen sürüm 3'ü ortak şablon birleşince kopyalanır. |
 | 2026-12-24 | 0.5.0: Arıza Defteri ya da Nabız Analiz kapalıyken İngilizce ekranda Türkçe hata iletisi çıkmaz (`server/entegrasyon.js`). |
 | 2026-12-24 | 0.5.0: Arayüz dosyaları (HTML, betik, stil) sunucudan sıkıştırılmış gider (276 → 77 KB) ve değişmediyse yeniden inmez (ETag, 304); kurumun ters vekilinde sıkıştırma kapalı olsa da telefonda ilk açılış uzamaz. API yanıtları bilerek sıkıştırılmaz (`server/statik.js`, `tests/statik.test.js`). |
 | 2026-12-24 | DIY-02 türdeşi: istek ve giriş sınırı IPv6'da adres değil /64 bloğu başına sayılır; tek bağlantı adres değiştirerek sınırı aşamaz (`server/gercek-ip.js` → `sinirAnahtari`, `tests/gercek-ip.test.js`). |
