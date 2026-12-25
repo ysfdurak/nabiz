@@ -69,6 +69,13 @@ jobs:
           for i in $(seq 1 60); do curl -fs http://localhost:8084/healthz && break; sleep 1; done
           DATA_DIR=./tmp/kurum-duman MOD=kurum node server/pin.js K-EYILDIRIM 48291736   # mühendislik yöneticisinin PIN'i (#58)
           YUK_SITE_SIFRESI=duman-testi-site-sifresi YUK_SEF_PIN=48291736 python3 tests/yuk/senaryo_duman.py --adres http://localhost:8084/ --senaryo tests/yuk/senaryo.py --tekrar 3
+      # Her rol her ekranı açar; açılıştaki okuma istekleri 401/403/404/5xx almamalı (24 Aralık 2026: kurumda PIN'siz şefin
+      # Özet'i her açılışta 403 alıyordu, senaryo duman testi yalnız senaryonun ekranlarına baktığı için görmedi). Kurumda şef
+      # PIN'siz (YUK_SEF_PIN verilmez): en dar yetkili hâl. Yeni ekran tests/yuk/ekranlar.json'a girmezse kırmızı.
+      - name: Rol × ekran okuma yetkisi (demo ve kurum, PIN'siz şef)
+        run: |
+          python3 tests/yuk/rol_ekran.py --adres http://localhost:8082/ --senaryo tests/yuk/senaryo.py --ekranlar tests/yuk/ekranlar.json
+          YUK_SITE_SIFRESI=duman-testi-site-sifresi python3 tests/yuk/rol_ekran.py --adres http://localhost:8084/ --senaryo tests/yuk/senaryo.py --ekranlar tests/yuk/ekranlar.json
       - name: Hata olursa servis kayıtları
         if: failure()
         run: tail -n 40 sunucu.log ekran.log kurum.log ../ariza.log ../analiz.log || true

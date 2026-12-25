@@ -2,7 +2,7 @@
 
 Kodu ben yazmamış olsam da projeyi baştan sona anlatabilmem ve savunabilmem için tutulur. Ortak altyapı (GitHub, Cloudflare, VPS, Docker, Caddy, güvenlik temeli, lisans) burada tekrar anlatılmaz: [ysfdurak.com → docs/](https://github.com/ysfdurak/ysfdurak.com/tree/main/docs). Kardeş servis: [Arıza Defteri → docs/PROJE.md](https://github.com/ysfdurak/ariza-defteri/blob/main/docs/PROJE.md).
 
-Son güncelleme: 24 Aralık 2026 (0.5.0).
+Son güncelleme: 25 Aralık 2026 (0.5.1).
 
 ---
 
@@ -14,7 +14,7 @@ Son güncelleme: 24 Aralık 2026 (0.5.0).
 | **Kimin için** | Operatör (kontrol, etiket), teknisyen (kırmızı etiketi kapatır), mühendislik yöneticisi ve yönetici (özet) |
 | **Canlı adres** | https://nabiz.ysfdurak.com (doğrulandı 1 Aralık 2026; güncel durum: `DURUM.md`) |
 | **Depo** | https://github.com/ysfdurak/nabiz |
-| **Durum** | Yayında, sürüm 0.5.0. Kurum kendi ekipmanı ve vardiya saatleriyle, üç uygulama tek komutla kurulur (§8e). Gerçek bir depoda pilot henüz yok. V3: planlı bakım takvimi ve sayaç (Bakım ekranı), geciken bakım uyarısı (liste, kart, sabah özeti, MCP), otonom bakımın 7 adımı. V2: duruş kaydı, OEE ve 6 büyük kayıp, Pareto → A3, güvenilirlik (Python servisi [Nabız Analiz](https://github.com/ysfdurak/nabiz-analiz)). |
+| **Durum** | Yayında, sürüm 0.5.1. Kurum kendi ekipmanı ve vardiya saatleriyle, üç uygulama tek komutla kurulur (§8e). Gerçek bir depoda pilot henüz yok. V3: planlı bakım takvimi ve sayaç (Bakım ekranı), geciken bakım uyarısı (liste, kart, sabah özeti, MCP), otonom bakımın 7 adımı. V2: duruş kaydı, OEE ve 6 büyük kayıp, Pareto → A3, güvenilirlik (Python servisi [Nabız Analiz](https://github.com/ysfdurak/nabiz-analiz)). |
 
 ## 2. Sorun ve verdiğim kararlar
 
@@ -478,6 +478,7 @@ Cevaplar (önce kendin dene): Hayır, benzetim olarak saklanır · Hayır, 403; 
 
 | Tarih | Değişiklik |
 | --- | --- |
+| 2026-12-25 | 0.5.1: ortak girişli kurumda PIN'siz mühendislik yöneticisinin Özet'i 403 almaz: özet kırılımsız ve `sefPin: true` ile gelir, PIN kutusu çıkar (kırılım yine PIN'le). PIN ve iz ekranı yetkisiz kişide istek atmaz. Rol × ekran okuma testi (`tests/yuk/rol_ekran.py`, `tests/yuk/ekranlar.json`) her PR'da demo ve kurumda her rolle her ekranı açar; Senaryo duman testinin girişi de denetleyen sürüm 3'ü ortak şablon birleşince kopyalanır. |
 | 2026-12-24 | 0.5.0: Arıza Defteri ya da Nabız Analiz kapalıyken İngilizce ekranda Türkçe hata iletisi çıkmaz (`server/entegrasyon.js`). |
 | 2026-12-24 | 0.5.0: Arayüz dosyaları (HTML, betik, stil) sunucudan sıkıştırılmış gider (276 → 77 KB) ve değişmediyse yeniden inmez (ETag, 304); kurumun ters vekilinde sıkıştırma kapalı olsa da telefonda ilk açılış uzamaz. API yanıtları bilerek sıkıştırılmaz (`server/statik.js`, `tests/statik.test.js`). |
 | 2026-12-24 | DIY-02 türdeşi: istek ve giriş sınırı IPv6'da adres değil /64 bloğu başına sayılır; tek bağlantı adres değiştirerek sınırı aşamaz (`server/gercek-ip.js` → `sinirAnahtari`, `tests/gercek-ip.test.js`). |
