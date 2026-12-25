@@ -1,0 +1,25 @@
+{
+  "_not": "Rol × ekran okuma testi (tests/yuk/rol_ekran.py): her rol bu ekranların hepsini açar, okuma istekleri 401/403/404/5xx almamalı. Yönlendiriciye (web/app.js yonlendir) yeni ekran eklenince buraya da örnek adresi eklenir; yoksa test kırmızı.",
+  "api": "/v1/",
+  "yonlendirici": {"dosya": "web/app.js", "desen": "p\\[0\\] === '([a-z0-9-]+)'"},
+  "ekranlar": {
+    "ana": "#/",
+    "e": "#/e/FL-01",
+    "kontrol": "#/kontrol/FL-01",
+    "etiket-ac": "#/etiket-ac/FL-01",
+    "etiketler": "#/etiketler",
+    "etiket": {"kaynak": "#/etiketler", "baglanti": "a[href^='#/etiket/']"},
+    "ozet": "#/ozet",
+    "qr": "#/qr",
+    "pin": "#/pin",
+    "durus": "#/durus/KV-02",
+    "kayip": "#/kayip",
+    "oee": "#/oee/FL-01",
+    "a3": {"kaynak": "#/kayip", "baglanti": "a[href^='#/a3/']"},
+    "bakim": "#/bakim",
+    "analiz": "atla: eski adres, #/bakim ile aynı ekranı açar",
+    "olgunluk": "#/olgunluk",
+    "tanimlar": "#/tanimlar",
+    "giris": "atla: giriş ekranı; oturum açıkken açılmaz, girişi senaryonun basla() adımı dener"
+  }
+}

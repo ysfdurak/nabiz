@@ -43,11 +43,13 @@ kapatır. Üç servis birlikte yerelde denendi (bildir → kapat, ekipman kartı
 girince açılır; telefonda seçilen kişi kimliği (`X-Nabiz-Kisi`) tek başına yetmez. Demoda kişi seçerek görüntüleme serbest
 kalır (vitrin için).
 
-**Nasıl:** Başlık mühendislik yöneticisini gösteriyor ama doğrulama yoksa `/v1/ozet` ve `/v1/sabah-ozeti` 403 `sef_pin` döner; arayüz
-özeti kırılımsız okur ve "Kişi bazlı bölümler" PIN kutusunu gösterir. `POST /v1/sef-pin {kisi, pin}` doğrulamayı 15 dakikalık
+**Nasıl:** Başlık mühendislik yöneticisini gösteriyor ama doğrulama yoksa `/v1/ozet` ve `/v1/sabah-ozeti` özeti kırılımsız ve
+`sefPin: true` ile döner (200); arayüz "Kişi bazlı bölümler" PIN kutusunu gösterir. 0.5.0'a kadar 403 `sef_pin` dönüyor, arayüz
+aynı isteği kırılımsız yineliyordu: her Özet açılışı konsola 403 yazdı (gece yük testi ajanı, 24 Aralık 2026). Karar değişmedi;
+kırılım yine yalnız PIN'le açılır. Yazma işlerinde (atama, onay/ret) PIN'siz istek yine 403 `sef_pin` alır. `POST /v1/sef-pin {kisi, pin}` doğrulamayı 15 dakikalık
 HttpOnly `nabiz_sef` çereziyle açar (oturum tablosunda `sef:` önekiyle; site oturumu yerine geçmez, site girişi olmadan işe
 yaramaz), işlem izine `sef_pin` yazılır; `{cikis: true}` ve `/v1/cikis` kapatır; telefonda kişi değişince arayüz kapatır.
-Doğrulama yalnız aynı mühendislik yöneticisinin başlığıyla geçerlidir (başka kişi ya da başka mühendislik yöneticisi seçilince 403/kırılımsız). Yanlış PIN girişteki
+Doğrulama yalnız aynı mühendislik yöneticisinin başlığıyla geçerlidir (başka kişi ya da başka mühendislik yöneticisi seçilince kırılımsız). Yanlış PIN girişteki
 sınırla sayılır (5 yanlış → kişi için 15 dk). Mühendislik yöneticisinin PIN'i bu kipte `node server/pin.js <kod>` ile tanımlanır.
 
 **Seçilen (kararda açık değildi):** süre 15 dk (ortak telefonda kısa tutmak güvenli yol), başlıkla taklitte sessizce

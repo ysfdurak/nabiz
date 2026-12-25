@@ -400,14 +400,16 @@ export function createApp({ config, store, ana: anaHam, ariza, analiz, log = () 
     }
     // Kişiyi değerlendiren bölümler (hızlı kontrol yapan kişiler, sorumlu başına yük, "gecikme kimde") yalnız şefe (ön test
     // kararı 18 Aralık 2026). GIRIS=kisi'de kimlik oturumdan; ortak girişli kurumda başlıktaki şef ancak kendi PIN'iyle açtığı
-    // doğrulamayla (yoksa 403 sef_pin); demoda telefonda seçilen kişi X-Nabiz-Kisi başlığıyla (vitrin). Kimlik yoksa kırılım yok.
+    // doğrulamayla; demoda telefonda seçilen kişi X-Nabiz-Kisi başlığıyla (vitrin). Kimlik yoksa kırılım yok.
+    // PIN'siz şef özeti kırılımsız 200 ve sefPin:true ile alır (ekran PIN kutusunu gösterir). Eskiden 403 sef_pin dönüyordu:
+    // şefin her Özet açılışı konsola "Failed to load resource … 403" yazıyor, ekran aynı isteği kırılımsız yeniden atıyordu;
+    // gece yük testinin ajanı bunu "ekranın okuma isteği reddedildi" diye buldu (24 Aralık 2026). Kırılım yine sızmaz.
     if ((path === '/v1/ozet' || path === '/v1/sabah-ozeti') && !yazma) {
       const okuyan = kisiGirisi && kum === 'ana' ? aktor : ana().kisiler.find((k) => k.kod === req.headers['x-nabiz-kisi'] && !k.pasif);
-      if (ortakGiris && okuyan?.rol === 'sef' && sefDogrulamasi(req) !== okuyan.kod) {
-        return json(res, 403, { hata: __('Kişi bazlı bölümler için mühendislik yöneticisi kendi PIN\'ini girmeli.'), kod: 'sef_pin' });
-      }
-      const kisiOlcu = okuyan?.rol === 'sef';
-      return json(res, 200, path === '/v1/ozet' ? servis.ozet(kum, q, { kisiOlcu }) : await servis.sabahOzeti(kum, { kisiOlcu }));
+      const sefPin = ortakGiris && okuyan?.rol === 'sef' && sefDogrulamasi(req) !== okuyan.kod;
+      const kisiOlcu = okuyan?.rol === 'sef' && !sefPin;
+      const govde = path === '/v1/ozet' ? servis.ozet(kum, q, { kisiOlcu }) : await servis.sabahOzeti(kum, { kisiOlcu });
+      return json(res, 200, sefPin ? { ...govde, sefPin: true } : govde);
     }
     if (path === '/v1/bakim' && !yazma) return json(res, 200, await servis.bakimDurumu());
     if (path === '/v1/olgunluk' && !yazma) return json(res, 200, servis.olgunluk(kum));

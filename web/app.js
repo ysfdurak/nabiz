@@ -264,12 +264,12 @@ const bildirimKapat = () => { clearTimeout(bildir.z); $('bildirim').classList.ad
 const BAGLANTI_OKU = __('Sunucuya ulaşılamıyor. İnternet bağlantını kontrol et; bağlantı gelince sayfayı yenile.');
 const BAGLANTI_YAZ = __('Bağlantı yok, kaydedilmedi. Bağlantı gelince tekrar dene; yazdıkların silinmedi.');
 // istek: önceden başlatılmış yanıt sözü (açılışta i18n-yukle.js /v1/baslangic'i app.js'i beklemeden ister); yanıt aynı yoldan işlenir.
-async function api(yol, { method = 'GET', govde, ham, tur, ekransiz = false, kisisiz = false, istek = null } = {}) {
+async function api(yol, { method = 'GET', govde, ham, tur, ekransiz = false, istek = null } = {}) {
   const ayar = { method, headers: { Accept: 'application/json' } };
   // Özet ekranının kişi kırılımı yalnız şefe (ön test kararı 18 Aralık 2026). GIRIS=kisi'de sunucu kimliği oturumdan alır,
   // bu başlığa bakmaz; demoda ve ortak girişte telefonda seçilen kişi okumada bu başlıkla gider.
-  // kisisiz: ortak girişli kurumda şef PIN'ini girmeden özet kişi kırılımsız okunur (kullanıcı kararı 18 Aralık 2026).
-  const okuyan = S && !kisisiz ? kisi() : null;
+  // Ortak girişte PIN'siz şefe sunucu özeti kırılımsız ve sefPin:true ile verir (403 değil).
+  const okuyan = S ? kisi() : null;
   if (okuyan) ayar.headers['X-Nabiz-Kisi'] = okuyan.kod;
   if (govde) { ayar.headers['Content-Type'] = 'application/json'; ayar.body = JSON.stringify(govde); }
   if (ham) { ayar.headers['Content-Type'] = tur; ayar.body = ham; }
@@ -1527,10 +1527,9 @@ function sefPinFormu() {
 
 async function ozetSayfasi(q) {
   const gun = q.get('gun') || '7';
-  let pinGerekli = false;
-  // Ortak girişli kurumda şef PIN'siz 403 sef_pin alır: özet kırılımsız okunur, PIN kutusu gösterilir
-  const oku = (yol) => api(yol).catch((e) => { if (e.kod !== 'sef_pin') throw e; pinGerekli = true; return api(yol, { kisisiz: true }); });
-  const [o, so] = await Promise.all([oku(`/v1/ozet?gun=${encodeURIComponent(gun)}`), oku('/v1/sabah-ozeti')]);
+  // Ortak girişli kurumda PIN'siz şef özeti kırılımsız ve sefPin:true ile alır (403 değil): PIN kutusu gösterilir
+  const [o, so] = await Promise.all([api(`/v1/ozet?gun=${encodeURIComponent(gun)}`), api('/v1/sabah-ozeti')]);
+  const pinGerekli = Boolean(o.sefPin);
   const kpi = (ad, deger, not, ek = null) => el('div', { class: 'kpi' }, el('span', {}, ad), el('strong', {}, deger), not ? el('small', {}, not) : null, ek);
   sayfa(
     el('div', { class: 'baslik-satir' }, el('h1', {}, __('TPM özeti')), el('span', { class: 'dugmeler-satir' }, el('a', { class: 'dugme kucuk', href: '#/olgunluk' }, __('7 adım')), el('a', { class: 'dugme kucuk', href: '#/qr' }, __('QR etiketleri')), el('a', { class: 'dugme kucuk', href: '#/tanimlar' }, __('Tanımlar')), S.girisModu === 'kisi' && oturumKisisi()?.rol === 'sef' ? el('a', { class: 'dugme kucuk', href: '#/pin' }, __('PIN ve iz')) : null),
@@ -1601,6 +1600,9 @@ function girisSayfasi() {
 
 /** Şef: kişilere PIN tanımla/yenile, son işlemleri (kim, kimin adına) gör. */
 async function pinSayfasi() {
+  // Yalnız kişi girişli kurulumda (GIRIS=kisi) giriş yapmış şefe açık; başkası adresi yazınca istek atılmaz, 403 beklenmez
+  // (rol × ekran testi, 25 Aralık 2026: tests/yuk/rol_ekran.py)
+  if (S.girisModu !== 'kisi' || oturumKisisi()?.rol !== 'sef') return sayfa(geri('#/ozet', __('Özet')), hataKutusu(__('Bu ekran yalnız mühendislik yöneticisi içindir.')));
   const [p, iz] = await Promise.all([api('/v1/pin'), api('/v1/iz')]);
   const pinli = new Map(p.kisiler.map((x) => [x.kisi, x.guncelleme]));
   const sonuc = el('p', { class: 'ipucu', role: 'status' });

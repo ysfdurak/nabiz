@@ -730,7 +730,7 @@ test('ön test kararı (18 Aralık 2026): özetin kişi kırılımı (hızlı ko
   } finally { await k.kapat(); }
 });
 
-test('kullanıcı kararı (18 Aralık 2026): ortak girişli kurumda kişi kırılımı yalnız şefin kendi PIN\'iyle; başlıkla şef taklidi 403, demoda seçim serbest', async () => {
+test('kullanıcı kararı (18 Aralık 2026): ortak girişli kurumda kişi kırılımı yalnız şefin kendi PIN\'iyle; başlıkla şef taklidi kırılımsız (sefPin), demoda seçim serbest', async () => {
   // Demo: kişi seçerek görüntüleme serbest (vitrin)
   const d = await kur();
   try {
@@ -750,12 +750,15 @@ test('kullanıcı kararı (18 Aralık 2026): ortak girişli kurumda kişi kırı
     const t = k.tarayici();
     assert.equal((await t('/v1/giris', { json: { sifre: SIFRE } })).durum, 200);
     const sef = { headers: { 'x-nabiz-kisi': 'K-EYILDIRIM' } };
-    for (const yol of ['/v1/ozet', '/v1/sabah-ozeti']) {
-      const r = await t(yol, sef);
-      assert.equal(r.durum, 403, `${yol}: başlıkla şef taklidi`);
-      assert.equal(r.govde.kod, 'sef_pin');
-      assert.ok(!('sorumluYuku' in r.govde), 'kırılım sızmaz');
-    }
+    // PIN'siz şef 403 değil kırılımsız 200 ve sefPin:true alır (ekran PIN kutusunu gösterir; konsola 403 düşmez, 24 Aralık 2026)
+    const pinsiz = async (yol, ayar = sef) => {
+      const r = await t(yol, ayar);
+      assert.equal(r.durum, 200, `${yol}: PIN'siz şef okuması reddedilmez`);
+      assert.equal(r.govde.sefPin, true, `${yol}: PIN kutusu istenir`);
+      assert.equal(r.govde.kisiOlcu, false, `${yol}: başlıkla şef taklidi kırılım açmaz`);
+      assert.ok(!('sorumluYuku' in r.govde) && !('kisiler' in (r.govde.hizliKontrol ?? {})), 'kırılım sızmaz');
+    };
+    for (const yol of ['/v1/ozet', '/v1/sabah-ozeti']) await pinsiz(yol);
     const anonim = (await t('/v1/ozet')).govde;
     assert.equal(anonim.kisiOlcu, false, 'başlıksız özet açık, kırılımsız');
     assert.ok(!('sorumluYuku' in anonim) && !('kisiler' in anonim.hizliKontrol));
@@ -763,7 +766,7 @@ test('kullanıcı kararı (18 Aralık 2026): ortak girişli kurumda kişi kırı
     // Yanlış PIN, şef olmayanın PIN'i, başka şefin koduyla PIN
     assert.equal((await t('/v1/sef-pin', { json: { kisi: 'K-EYILDIRIM', pin: '000000' } })).durum, 401);
     assert.equal((await t('/v1/sef-pin', { json: { kisi: 'K-O01', pin: '135790' } })).durum, 403, 'operatör kendi PIN\'iyle şef olamaz');
-    assert.equal((await t('/v1/ozet', sef)).durum, 403, 'başarısız denemeler kırılımı açmaz');
+    await pinsiz('/v1/ozet');   // başarısız denemeler kırılımı açmaz
     // Girişsiz (site oturumu olmadan) PIN adımı yok
     assert.equal((await k.tarayici()('/v1/sef-pin', { json: { kisi: 'K-EYILDIRIM', pin: '246801' } })).durum, 401);
     // Şef kendi PIN'iyle
@@ -779,7 +782,7 @@ test('kullanıcı kararı (18 Aralık 2026): ortak girişli kurumda kişi kırı
     assert.equal(so.govde.kisiOlcu, true);
     // Aynı telefonda başka kişi seçilince şef doğrulaması o kişiye geçmez; başka şef kodu da açmaz
     assert.equal((await t('/v1/ozet', { headers: { 'x-nabiz-kisi': 'K-O01' } })).govde.kisiOlcu, false);
-    assert.equal((await t('/v1/ozet', { headers: { 'x-nabiz-kisi': 'K-DKARACA' } })).durum, 403);
+    await pinsiz('/v1/ozet', { headers: { 'x-nabiz-kisi': 'K-DKARACA' } });
     // Şef doğrulama çerezi site oturumu yerine kullanılamaz
     const sefCerez = dogru.cerez.get('nabiz_sef');
     assert.ok(sefCerez, 'şef çerezi yazıldı');
@@ -787,7 +790,7 @@ test('kullanıcı kararı (18 Aralık 2026): ortak girişli kurumda kişi kırı
     assert.equal((await k.tarayici()('/v1/ozet', { headers: { cookie: `nabiz_sef=${sefCerez}`, 'x-nabiz-kisi': 'K-EYILDIRIM' } })).durum, 401, 'site oturumu olmadan şef çerezi yetmez');
     // Kapatma: şef doğrulaması biter
     assert.equal((await t('/v1/sef-pin', { json: { cikis: true } })).durum, 200);
-    assert.equal((await t('/v1/ozet', sef)).durum, 403);
+    await pinsiz('/v1/ozet');
     // İz: şef doğrulaması işlem izine yazılır
     assert.ok(k.store.izListe(50).some((x) => x.islem === 'sef_pin' && x.kaydeden === 'K-EYILDIRIM'));
   } finally { await k.kapat(); }
