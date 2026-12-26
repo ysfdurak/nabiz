@@ -63,9 +63,12 @@ Node.js 22.13 ya da üstü gerekir.
 
 ```bash
 npm install
-npm run start:dev      # http://localhost:8081 (bağlantısız: gönderimler benzetim)
+npm run demo           # örnek veriyle açar: http://localhost:8080 (bağlantısız: gönderimler benzetim)
+npm run start:dev      # geliştirirken: aynısı, 8081 kapısında (macOS/Linux)
 npm test               # kurallar, giden kutusu, API, MCP, V2
 ```
+
+`npm start` tek başına açılmaz: uygulama hangi kipte çalışacağının (`MOD=demo` demo, `MOD=kurum` kurum) açıkça yazılmasını ister. Varsayılan yok; unutulan bir ayar uygulamayı girişsiz açmasın diye.
 
 Arıza Defteri ve Nabız Analiz ile birlikte denemek için: [docs/SUNUCU_KURULUMU.md](docs/SUNUCU_KURULUMU.md) → "Yerelde üçü birlikte".
 

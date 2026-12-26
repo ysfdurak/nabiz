@@ -29,6 +29,11 @@ export function loadConfig(env = process.env) {
   if (!appUrl.endsWith('/')) appUrl += '/';
   try { new URL(appUrl); } catch { errors.push('APP_URL geçerli bir adres olmalı (ör. https://nabiz.ysfdurak.com/).'); }
 
+  // Kip açıkça yazılır (26 Aralık 2026): eskiden MOD yoksa demo açılırdı; elle kurulumda unutulan ayar uygulamayı girişsiz
+  // açardı (15 Aralık'ta kurum kiti de aynı yoldan demo açmıştı). Artık ayarsız başlamaz; öteki denetimler eskisi gibi hesaplanır.
+  if (env.MOD !== 'demo' && env.MOD !== 'kurum') {
+    errors.push('MOD yazılmamış. Örnek veriyle denemek için: npm run demo (ya da MOD=demo). Kurum kurulumu için: MOD=kurum. Ayar unutulunca uygulama girişsiz açılmasın diye varsayılan yok.');
+  }
   const mod = env.MOD === 'kurum' ? 'kurum' : 'demo';
   // GIRIS=kisi: herkes kendi kişi kodu + PIN'iyle girer, kayıtlar oturumdaki kişiye bağlanır (önerilen).
   // GIRIS=site (eski davranış): tek site şifresi, kişi tarayıcıda seçilir; herkes herkes adına kayıt açabilir.

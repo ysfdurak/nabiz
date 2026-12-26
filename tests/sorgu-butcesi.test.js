@@ -42,7 +42,7 @@ function ornek(ana, buyuk) {
 }
 
 async function kur(buyuk, acik) {
-  const config = loadConfig({ DATA_DIR: mkdtempSync(join(tmpdir(), 'nabiz-sorgu-')), APP_URL: 'https://nabiz.ornek.test/', DAKIKALIK_ISTEK: '1000' });
+  const config = loadConfig({ MOD: 'demo', DATA_DIR: mkdtempSync(join(tmpdir(), 'nabiz-sorgu-')), APP_URL: 'https://nabiz.ornek.test/', DAKIKALIK_ISTEK: '1000' });
   assert.deepEqual(config.errors, []);
   const store = openStore(join(config.dataDir, 'n.db'));
   const ana = anaVeriKaynagi({ store, ariza: { acik: false }, kok });

@@ -20,7 +20,7 @@ const SIMDI = anMs('2026-11-24', 10, 30);
 const SIFRE = 'kurum-sifresi-uzun-1';
 
 async function kur(ek = {}) {
-  const config = loadConfig({ DATA_DIR: mkdtempSync(join(tmpdir(), 'nabiz-k19-')), APP_URL: 'https://nabiz.ornek.test/', ...ek });
+  const config = loadConfig({ MOD: 'demo', DATA_DIR: mkdtempSync(join(tmpdir(), 'nabiz-k19-')), APP_URL: 'https://nabiz.ornek.test/', ...ek });
   assert.deepEqual(config.errors, []);
   const store = openStore(join(config.dataDir, 'n.db'));
   const ariza = arizaDefteriIstemcisi({});

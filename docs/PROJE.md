@@ -421,6 +421,29 @@ yalnız bakım tarihi bilinen ekipman için kurulur; bir kısmı biliniyorsa "Ba
 **Kendini sına:** Kurumda `etiketleri_listele` MCP aracı 20 etiket döndürdü. Claude "20 etiketiniz var" derse neden yanılır?
 (Yanıtta `toplam` ve `kesildi` vardır; sayı `toplam`dır.)
 
+## 8f. Kip açıkça yazılır: varsayılan yok (26 Aralık 2026)
+
+**Sorun.** Nabız iki kipte çalışır: demo (giriş yok, her ziyaretçiye örnek geçmişli deneme alanı) ve kurum (kişi kodu ve PIN ile giriş, gerçek kayıt). Hangisinde açılacağını `MOD` söyler. Kod "`kurum` yazmıyorsa demo" diyordu. Kurum kiti `kurum` yazdığı için kitle kurulan yerde sorun yoktu; ama depoyu elle kuran biri ayarı unutursa uygulama **girişsiz** açılır, üstelik kurum alanı her gün örnek geçmişle baştan yazılırdı (15 Aralık 2026’da kurum kiti tam bu yoldan demo açmıştı). Hata vermediği için de fark edilmezdi.
+
+**Karar.** Varsayılan kaldırıldı. `MOD` `demo` ya da `kurum` değilse sunucu başlamaz ve ne yazılacağını söyler.
+
+| Seçenek | Ayar unutulursa | Neden seçilmedi / seçildi |
+| --- | --- | --- |
+| Varsayılan demo (eski) | Girişsiz açılır, gerçek kayıt her gün örnek veriyle ezilir | Sessiz ve güvensiz |
+| Varsayılan kurum | Kurum kipinde açılmaya çalışır; `ARIZA_DEFTERI_URL` yoksa durur | Depoyu deneyen meraklı da "kurum" hatası görür, nedenini anlamaz |
+| **Varsayılan yok (seçilen)** | Başlamaz, iki seçeneği de söyler | Hata o gün düzeltilir; hangi kipin istendiği hiç tahmin edilmez |
+
+**Bedeli ve karşılığı.** `npm start` artık tek başına açılmaz. Depoyu indirip deneyen kişi için `npm run demo` eklendi (`node server/index.js --demo`). Bayrak yalnız `MOD` hiç yazılmamışsa `demo` sayar; yazılı bir değeri ezmez. Ortam değişkeni yerine bayrak seçildi çünkü `MOD=demo npm start` yazımı Windows komut satırında çalışmaz.
+
+**Portföy sunucusu nasıl etkilenmedi.** Sunucudaki ayar dosyası (`.env`) elle tutulur ve güncelleme onu değiştirmez. Kip bu yüzden `deploy/docker-compose.ortak.yml` içine yazıldı. Docker Compose'ta `environment:` altındaki değer `env_file:` ile gelen değerin **üstüne geçer**; yani `.env` ne derse desin portföy sunucusu demo açılır ve bu satır kodla aynı commit'te gelir. Kurum kiti bu dosyadaki ortam ayarlarını almaz, kendi `.env`'i `MOD=kurum` yazar.
+
+**Nerede.** `server/config.js` (denetim), `server/index.js` (`--demo`), `deploy/docker-compose.ortak.yml`, `package.json` (`demo`, `start:dev`), iş akışlarında Nabız’ı ve Arıza Defteri’ni başlatan satırlar (Arıza Defteri aynı kuralla `SENTETIK` ister).
+
+**Test.** `tests/kip.test.js`: kip yokken ve tanınmayan değerlerde hata; sunucu gerçekten çıkış kodu 1 ile duruyor; dağıtım dosyası, demo komutu ve iş akışları kipi yazıyor. Denetim silinince test kırmızı oluyor (denendi).
+
+- 🧪 **Burada bir test daha yapalım:** sunucuda güncelleme kurulduktan sonra `docker exec nabiz printenv MOD` → `demo`. `.env`'de satır hiç olmasa da böyle çıkmalı.
+- 💡 **Şöyle daha iyi olur:** yeni bir kip ya da "kapalıysa güvensiz" bir ayar eklenirken aynı soru sorulur: ayar unutulursa ne olur? Cevap "sessizce açık kalır" ise varsayılan konmaz.
+
 ## 9. Mülakat soruları
 
 1. **Neden kontrol listesi bu kadar kısa?** Personel işten çekilemiyor. 2 dakikayı geçen form doldurulmaz ya da ezbere "tamam" basılır. Az ama gözle görülebilen maddeler seçtim.
@@ -444,6 +467,8 @@ yalnız bakım tarihi bilinen ekipman için kurulur; bir kısmı biliniyorsa "Ba
 Ek soru (kıyas): **Bağlantı koparsa ne olur?** Kontrol telefonda saklanır ve bağlantı gelince gönderilir. Aynı
 kontrolün iki kez yazılmasını istemci kimliği engeller; saat, sunucuya ulaştığı an değil telefonda bitirildiği andır.
 Uygulamanın kendisi çevrimdışı açılmaz; bu bilinçli bir sınır (service worker önbelleği sürüm karmaşası getirir).
+
+- **Bir ayarın varsayılanını neden kaldırdınız?** Kip ayarı (`MOD`) unutulunca uygulama girişsiz açılıyordu ve hata vermiyordu. "Güvenli varsayılan" (kurum) da yanlış kipte açılmaya çalışıp anlaşılmaz bir hata verirdi. Varsayılanı kaldırınca unutulan ayar o gün, ne yazılacağını söyleyen bir iletiyle ortaya çıkıyor; ilk kez deneyen için de `npm run demo` var (8f).
 
 ## 10. Kendini test et
 
@@ -478,6 +503,7 @@ Cevaplar (önce kendin dene): Hayır, benzetim olarak saklanır · Hayır, 403; 
 
 | Tarih | Değişiklik |
 | --- | --- |
+| 2026-12-26 | Kip açıkça yazılır: `MOD` yoksa sunucu başlamaz (varsayılan demo kaldırıldı); `npm run demo`; portföy sunucusunun kipi dağıtım dosyasında (bkz. 8f). |
 | 2026-12-25 | 0.5.1: ortak girişli kurumda PIN'siz mühendislik yöneticisinin Özet'i 403 almaz: özet kırılımsız ve `sefPin: true` ile gelir, PIN kutusu çıkar (kırılım yine PIN'le). PIN ve iz ekranı yetkisiz kişide istek atmaz. Rol × ekran okuma testi (`tests/yuk/rol_ekran.py`, `tests/yuk/ekranlar.json`) her PR'da demo ve kurumda her rolle her ekranı açar; Senaryo duman testinin girişi de denetleyen sürüm 3'ü ortak şablon birleşince kopyalanır. |
 | 2026-12-24 | 0.5.0: Arıza Defteri ya da Nabız Analiz kapalıyken İngilizce ekranda Türkçe hata iletisi çıkmaz (`server/entegrasyon.js`). |
 | 2026-12-24 | 0.5.0: Arayüz dosyaları (HTML, betik, stil) sunucudan sıkıştırılmış gider (276 → 77 KB) ve değişmediyse yeniden inmez (ETag, 304); kurumun ters vekilinde sıkıştırma kapalı olsa da telefonda ilk açılış uzamaz. API yanıtları bilerek sıkıştırılmaz (`server/statik.js`, `tests/statik.test.js`). |

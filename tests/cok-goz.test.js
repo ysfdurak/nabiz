@@ -24,7 +24,7 @@ const URETIM = oku('uretim-14.json'), OZET = oku('ozet-30.json'), RTHID = oku('a
 const SIMDI = Date.parse(readFileSync(new URL('./veri/zaman.txt', import.meta.url), 'utf8').trim());
 
 async function kur({ ornek = false, env = {}, yazabilir = false } = {}) {
-  const config = loadConfig({ DATA_DIR: mkdtempSync(join(tmpdir(), 'nabiz-cg-')), APP_URL: 'https://nabiz.ornek.test/', DAKIKALIK_ISTEK: '1000', ...env });
+  const config = loadConfig({ MOD: 'demo', DATA_DIR: mkdtempSync(join(tmpdir(), 'nabiz-cg-')), APP_URL: 'https://nabiz.ornek.test/', DAKIKALIK_ISTEK: '1000', ...env });
   assert.deepEqual(config.errors, []);
   const store = openStore(join(config.dataDir, 'n.db'));
   const ariza = { acik: true, yazabilir, arizalar: async () => ({ kayitlar: [] }), uretim: async () => URETIM, ozet: async () => OZET, turKayitlari: async () => RTHID, bulgular: async () => BULGU };

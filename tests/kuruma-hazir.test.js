@@ -49,7 +49,7 @@ function kur(ana = KURUM) {
 }
 
 test('NB-01: FL-003 ve FRK-12 kartı ve QR kodu açılır', async () => {
-  const config = loadConfig({ DATA_DIR: mkdtempSync(join(tmpdir(), 'nabiz-kh-')), APP_URL: 'https://nabiz.ornek.test/', DAKIKALIK_ISTEK: '1000' });
+  const config = loadConfig({ MOD: 'demo', DATA_DIR: mkdtempSync(join(tmpdir(), 'nabiz-kh-')), APP_URL: 'https://nabiz.ornek.test/', DAKIKALIK_ISTEK: '1000' });
   const store = openStore(join(config.dataDir, 'n.db'));
   const app = createApp({ config, store, ana: () => KURUM, ariza: { acik: false }, analiz: { acik: false }, simdi: () => SIMDI });
   const server = createServer(app.handle);
