@@ -217,8 +217,9 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
     const an = simdi();
     const bas = an - EMNIYET_IZLEME_GUN * 86400e3;
     const sonuc = new Map();
-    for (const { ekipman: kod, ilk } of store.sorunluEkipmanlar(kum, bas, yalniz)) {
-      const l = etiketsizSorunlar({ kontroller: belirleyiciKontroller(store.kontrollerHam(kum, kod, ilk)), etiketler: store.maddeEtiketleri(kum, kod, bas), liste: listeTum(kum, ekipmanBul(kod)?.tip), kisiBul, simdi: an });
+    // Kontroller ve etiketler bütün sorunlu ekipman için tek seferde (store.sorunluToplu); eskiden ekipman başına iki sorgu
+    for (const { ekipman: kod, kontroller, etiketler } of store.sorunluToplu(kum, bas, yalniz)) {
+      const l = etiketsizSorunlar({ kontroller: belirleyiciKontroller(kontroller), etiketler, liste: listeTum(kum, ekipmanBul(kod)?.tip), kisiBul, simdi: an });
       if (l.length) sonuc.set(kod, l.map(({ bitis, kisi, ...x }) => ({ ...x, kisiAd: kisiBul(kisi)?.ad ?? kisi, zaman: isoTr(bitis) })));
     }
     return sonuc;

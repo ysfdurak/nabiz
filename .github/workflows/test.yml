@@ -40,7 +40,7 @@ jobs:
           pip install playwright==1.* pillow  # Pillow: 1600 px test fotoğrafı (küçültme denenir)
       - name: Tarayıcı duman testi (Chrome, üç servis birlikte)
         run: |
-          (cd ../ariza-defteri && npm ci --omit=dev && DATA_DIR=./tmp/data PORT=8091 DAKIKALIK_ISTEK=1000 npm start > ../ariza.log 2>&1 &)
+          (cd ../ariza-defteri && npm ci --omit=dev && SENTETIK=true DATA_DIR=./tmp/data PORT=8091 DAKIKALIK_ISTEK=1000 npm start > ../ariza.log 2>&1 &)
           for i in $(seq 1 120); do curl -fs http://localhost:8091/healthz && break; sleep 1; done
           (cd ../nabiz-analiz && ARIZA_DEFTERI_URL=http://localhost:8091 PORT=8093 DAKIKALIK_ISTEK=1000 ../analiz-venv/bin/python -m analiz > ../analiz.log 2>&1 &)
           for i in $(seq 1 60); do curl -fs http://localhost:8093/healthz && break; sleep 1; done
@@ -53,7 +53,7 @@ jobs:
       - name: Ekran testleri (aynı sayı her ekranda aynı mı, TR/EN, geçersiz giriş, taslak, rastgele kullanım)
         run: |
           python3 -m playwright install --with-deps chromium
-          DATA_DIR=./tmp/ekran PORT=8082 APP_URL=http://localhost:8082/ ARIZA_DEFTERI_URL=http://localhost:8091 ANALIZ_URL=http://localhost:8093 \
+          MOD=demo DATA_DIR=./tmp/ekran PORT=8082 APP_URL=http://localhost:8082/ ARIZA_DEFTERI_URL=http://localhost:8091 ANALIZ_URL=http://localhost:8093 \
             DAKIKALIK_ISTEK=1000 IP_GUNLUK_ALAN=1000 DEMO_AZAMI_ALAN=1000 npm start > ekran.log 2>&1 &
           for i in $(seq 1 60); do curl -fs http://localhost:8082/healthz && break; sleep 1; done
           python3 tests/ekran/ekran_testleri.py --adres http://localhost:8082/ --ayar tests/ekran/ekran.json

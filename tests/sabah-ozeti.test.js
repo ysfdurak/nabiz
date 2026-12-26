@@ -67,10 +67,10 @@ test('zamanlayıcı: saatten önce gitmez, günde bir kez gider, başlıklar ASC
 
 test('ayarlar: BILDIRIM_URL yalnız https, saat SS:DD', async () => {
   const { loadConfig } = await import('../server/config.js');
-  const hata = (env) => loadConfig({ DATA_DIR: tmpdir(), ...env }).errors.join(' ');
+  const hata = (env) => loadConfig({ MOD: 'demo', DATA_DIR: tmpdir(), ...env }).errors.join(' ');
   assert.match(hata({ BILDIRIM_URL: 'http://ntfy.sh/x' }), /BILDIRIM_URL/);
   assert.match(hata({ SABAH_OZETI_SAATI: '7:30' }), /SABAH_OZETI_SAATI/);
   assert.match(hata({ SABAH_OZETI_SAATI: '24:00' }), /SABAH_OZETI_SAATI/);
-  const c = loadConfig({ DATA_DIR: tmpdir(), BILDIRIM_URL: 'https://ntfy.sh/nabiz-abc' });
+  const c = loadConfig({ MOD: 'demo', DATA_DIR: tmpdir(), BILDIRIM_URL: 'https://ntfy.sh/nabiz-abc' });
   assert.deepEqual([c.errors, c.bildirimUrl, c.sabahSaati], [[], 'https://ntfy.sh/nabiz-abc', '07:30']);
 });

@@ -19,7 +19,7 @@ const iste = (port, path, headers = {}, method = 'GET') => new Promise((coz, hat
 });
 
 test('Arayüz dosyaları sıkıştırılmış gider, değişmediyse yeniden inmez; API yanıtı sıkıştırılmaz', async (t) => {
-  const config = loadConfig({ DATA_DIR: mkdtempSync(join(tmpdir(), 'statik-')), APP_URL: 'http://127.0.0.1/' });
+  const config = loadConfig({ MOD: 'demo', DATA_DIR: mkdtempSync(join(tmpdir(), 'statik-')), APP_URL: 'http://127.0.0.1/' });
   assert.deepEqual(config.errors, []);
   const app = createApp({ config, store: openStore(config.dbFile) });
   const srv = createServer(app.handle);

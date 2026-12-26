@@ -204,6 +204,27 @@ export function openStore(dosya) {
       .all(...[kum, bas, ekipman].filter((x) => x != null)),
     /** Bir ekipmanın kontrolleri, sonuç maddeleri ayrıştırılmadan (sonucMetni: JSON metni). */
     kontrollerHam: (kum, ekipman, bas) => db.prepare('SELECT id, kisi, gun, vardiya, bitis, nok_sayisi AS nokSayisi, sonuc AS sonucMetni FROM kontrol WHERE kum = ? AND ekipman = ? AND baslangic >= ? ORDER BY baslangic DESC LIMIT 5000').all(kum, ekipman, bas),
+    /**
+     * Sorunlu her ekipmanın kontrolleri ve maddeye bağlı etiketleri tek seferde: Map(ekipman → liste). Etiketsiz sorun hesabı
+     * (ekipman listesi, özet, kart) sorunlu ekipman başına iki sorgu atıyordu (sorgu bütçesi, 25 Aralık 2026). Her grup ekipman
+     * başına sorgunun dizini ve sırasıyla gelir: kontroller kontrol_ekipman_zaman'dan başlangıcı yeniden eskiye, etiketler etiket_madde'den.
+     */
+    sorunluToplu(kum, bas, ekipman = null) {
+      const grupla = (satirlar) => {
+        const m = new Map();
+        for (const { _k, ...x } of satirlar) { const l = m.get(_k); if (l) l.push(x); else m.set(_k, [x]); }
+        return m;
+      };
+      const sorunlu = this.sorunluEkipmanlar(kum, bas, ekipman);
+      const kontrol = grupla(db.prepare(`SELECT k.id, k.kisi, k.gun, k.vardiya, k.bitis, k.nok_sayisi AS nokSayisi, k.sonuc AS sonucMetni, k.ekipman AS _k
+        FROM json_each(?) s CROSS JOIN kontrol k INDEXED BY kontrol_ekipman_zaman
+        ON k.kum = ? AND k.ekipman = s.value ->> '$.ekipman' AND k.baslangic >= s.value ->> '$.ilk'`).all(JSON.stringify(sorunlu), kum));
+      for (const [k, l] of kontrol) kontrol.set(k, l.reverse().slice(0, 5000));
+      const madde = grupla(db.prepare(`SELECT e.madde, e.kontrol, e.durum, e.olusturma, e.kapanis, e.ekipman AS _k
+        FROM json_each(?) s CROSS JOIN etiket e INDEXED BY etiket_madde ON e.kum = ? AND e.ekipman = s.value
+        WHERE e.madde IS NOT NULL AND (e.durum = 'acik' OR e.olusturma >= ?)`).all(JSON.stringify(sorunlu.map((x) => x.ekipman)), kum, bas));
+      return sorunlu.map(({ ekipman: kod, ilk }) => ({ ekipman: kod, ilk, kontroller: kontrol.get(kod) ?? [], etiketler: madde.get(kod) ?? [] }));
+    },
     /** Alandaki ilk kontrolün günü: uyumun paydası bundan önceki günleri saymaz. */
     ilkKontrolGunu: (kum) => db.prepare('SELECT MIN(gun) AS gun FROM kontrol WHERE kum = ?').get(kum)?.gun ?? null,
     /** Kişinin [bas, bit) aralığında başlamış kontrolleri, bitişe göre sıralı (aynı anda iki kontrol denetimi). */
