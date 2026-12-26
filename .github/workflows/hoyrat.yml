@@ -43,10 +43,10 @@ jobs:
         env:
           PYTHONUNBUFFERED: '1'
         run: |
-          (cd ../ariza-defteri && DATA_DIR=./tmp/data PORT=8091 DAKIKALIK_ISTEK=100000 npm start > ../ariza.log 2>&1 &)
+          (cd ../ariza-defteri && SENTETIK=true DATA_DIR=./tmp/data PORT=8091 DAKIKALIK_ISTEK=100000 npm start > ../ariza.log 2>&1 &)
           (cd ../nabiz-analiz && ARIZA_DEFTERI_URL=http://localhost:8091 PORT=8093 DAKIKALIK_ISTEK=100000 ../analiz-venv/bin/python -m analiz > ../analiz.log 2>&1 &)
           for p in 8091 8093; do for i in $(seq 1 60); do curl -fs -o /dev/null http://localhost:$p/healthz && break; sleep 1; done; done
-          DATA_DIR=./tmp/hoyrat PORT=8082 APP_URL=http://localhost:8082/ ARIZA_DEFTERI_URL=http://localhost:8091 ANALIZ_URL=http://localhost:8093 DAKIKALIK_ISTEK=100000 IP_GUNLUK_ALAN=100000 DEMO_AZAMI_ALAN=100000 npm start > hoyrat.log 2>&1 &
+          MOD=demo DATA_DIR=./tmp/hoyrat PORT=8082 APP_URL=http://localhost:8082/ ARIZA_DEFTERI_URL=http://localhost:8091 ANALIZ_URL=http://localhost:8093 DAKIKALIK_ISTEK=100000 IP_GUNLUK_ALAN=100000 DEMO_AZAMI_ALAN=100000 npm start > hoyrat.log 2>&1 &
           for i in $(seq 1 90); do curl -fs -o /dev/null http://localhost:8082/ && break; sleep 1; done
           python3 tests/ekran/hoyrat.py --adres http://localhost:8082/ --ayar tests/ekran/ekran.json --yalniz ${{ matrix.bolum }} --tohum $(date +%Y%m%d) --adet 80
       - if: failure()

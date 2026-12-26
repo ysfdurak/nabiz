@@ -10,7 +10,7 @@ import { loadConfig } from '../server/config.js';
 import { createApp, geriBildirimMeta } from '../server/app.js';
 import { openStore } from '../server/store.js';
 async function sayfa(env, yollar) {
-  const config = loadConfig({ DATA_DIR: mkdtempSync(join(tmpdir(), 'nabiz-gb-')), APP_URL: 'http://127.0.0.1/', ...env });
+  const config = loadConfig({ MOD: 'demo', DATA_DIR: mkdtempSync(join(tmpdir(), 'nabiz-gb-')), APP_URL: 'http://127.0.0.1/', ...env });
   assert.deepEqual(config.errors, []);
   const store = openStore(join(config.dataDir, 'n.db'));
   const app = createApp({ config, store, ana: () => ({}), ariza: {}, simdi: () => Date.now() });

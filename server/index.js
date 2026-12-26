@@ -11,7 +11,8 @@ import { ornekGecmis } from '../src/cekirdek/ornek.js';
 import { istanbulGunu } from '../src/cekirdek/zaman.js';
 
 const log = (msg) => console.log(`${new Date().toISOString()} ${msg}`);
-const config = loadConfig();
+// `npm run demo` (node server/index.js --demo): ayar dosyası olmadan örnek veriyle açar; MOD yazılıysa ona dokunmaz.
+const config = loadConfig(process.argv.includes('--demo') ? { MOD: 'demo', ...process.env } : process.env);
 const hatalar = acilisHatalari(config);
 if (hatalar.length) {
   console.error('Nabız başlatılamadı, ayarları kontrol et:\n - ' + hatalar.join('\n - '));

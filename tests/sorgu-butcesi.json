@@ -1,0 +1,18 @@
+{
+  "_aciklama": "Uç → en çok SQL sorgusu (küçük veride ölçülen + yaklaşık %20). Test: tests/sorgu-butcesi.test.js; şablon: ysfdurak.com/sablonlar/sorgu-butcesi. Sayı veriyle büyürse ya da bütçeyi aşarsa kırmızı. Bütçeyi yükseltmeden önce satır başına sorgu olmadığını doğrula; düzeltme sayıyı düşürünce bütçe de düşer (gevşek bütçe kırmızı).",
+  "uclar": {
+    "GET /v1/baslangic": 3,
+    "GET /v1/ekipman": 11,
+    "GET /v1/ekipman/:kod": 14,
+    "POST /v1/kontrol": 16,
+    "POST /v1/etiket": 20,
+    "POST /v1/durus": 12,
+    "GET /v1/etiket": 5,
+    "GET /v1/etiket/:id": 14,
+    "GET /v1/kayip": 4,
+    "GET /v1/ozet": 15,
+    "GET /v1/oee/:kod": 5,
+    "GET /v1/olgunluk": 6,
+    "GET /v1/bakim": 3
+  }
+}

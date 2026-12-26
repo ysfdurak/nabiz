@@ -26,7 +26,7 @@ function ikiSefli() {
   return v;
 }
 async function kur(ek = {}) {
-  const config = loadConfig({ DATA_DIR: mkdtempSync(join(tmpdir(), 'nabiz-k19-')), APP_URL: 'https://nabiz.ornek.test/', ...ek });
+  const config = loadConfig({ MOD: 'demo', DATA_DIR: mkdtempSync(join(tmpdir(), 'nabiz-k19-')), APP_URL: 'https://nabiz.ornek.test/', ...ek });
   assert.deepEqual(config.errors, []);
   const store = openStore(join(config.dataDir, 'n.db'));
   // İkinci mühendislik yöneticisi (19 Aralık 2026: şef rolü vardiya amirlerinden tek kişiye geçti); "başka şefin koduyla
@@ -158,7 +158,7 @@ test('kurum kipinde varsayılan giriş kişi kodu + PIN; ortak şifre açıkça 
   // Eski kurulum: SITE_SIFRESI var, GIRIS yazılmamış. Sessizce kişi girişine geçip herkesi dışarıda bırakmasın: sunucu söyler.
   assert.ok(loadConfig({ MOD: 'kurum', SITE_SIFRESI: SIFRE }).errors.some((e) => /GIRIS=site/.test(e)));
   assert.equal(loadConfig({ MOD: 'kurum', GIRIS: 'site', SITE_SIFRESI: SIFRE }).girisModu, 'site');
-  assert.equal(loadConfig({}).girisModu, 'site', 'demo değişmez');
+  assert.equal(loadConfig({ MOD: 'demo' }).girisModu, 'site', 'demo değişmez');
 });
 
 // --- 3. Nabız Analiz: döngü dışı arızalar --------------------------------------------------------------------------

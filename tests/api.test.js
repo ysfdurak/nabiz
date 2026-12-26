@@ -19,7 +19,7 @@ const MCP = 'm'.repeat(40);
 const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(300, 7), Buffer.from([0xff, 0xd9])]);
 
 async function kur(ek = {}, { anaSuz = null, saat = null } = {}) {
-  const config = loadConfig({ DATA_DIR: mkdtempSync(join(tmpdir(), 'nabiz-api-')), APP_URL: 'https://nabiz.ornek.test/', SITE_SIFRESI: SIFRE, MCP_ENABLED: 'true', MCP_ANAHTARLARI: MCP, ...ek });
+  const config = loadConfig({ MOD: 'demo', DATA_DIR: mkdtempSync(join(tmpdir(), 'nabiz-api-')), APP_URL: 'https://nabiz.ornek.test/', SITE_SIFRESI: SIFRE, MCP_ENABLED: 'true', MCP_ANAHTARLARI: MCP, ...ek });
   assert.deepEqual(config.errors, []);
   const store = openStore(join(config.dataDir, 'n.db'));
   const ariza = arizaDefteriIstemcisi({});
@@ -467,7 +467,7 @@ test('yük testi anahtarı: yalnız doğru anahtar sınırları atlar, anahtar t
     for (let i = 0; i < 12; i++) sonuc.push((await a('/v1/baslangic', yuk)).durum);
     assert.ok(sonuc.includes(429), 'anahtar tanımlı değilken başlık işe yaramaz');
   } finally { await k.kapat(); }
-  assert.ok(loadConfig({ DATA_DIR: tmpdir(), YUK_TESTI_ANAHTARI: 'kisa' }).errors.some((e) => e.startsWith('YUK_TESTI_ANAHTARI')));
+  assert.ok(loadConfig({ MOD: 'demo', DATA_DIR: tmpdir(), YUK_TESTI_ANAHTARI: 'kisa' }).errors.some((e) => e.startsWith('YUK_TESTI_ANAHTARI')));
 });
 
 /** Web kancası alıcısı: imzayı doğrular, olayları toplar (kurumun sistemi yerine). */

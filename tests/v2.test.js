@@ -69,7 +69,7 @@ test('A3 taslağı: 7 bölüm; aşınma ve tekrarlayan gün karşı önlem olara
 });
 
 async function kur({ analizAcik = true, arizaAcik = true } = {}) {
-  const config = loadConfig({ DATA_DIR: mkdtempSync(join(tmpdir(), 'nabiz-v2-')), APP_URL: 'https://nabiz.ornek.test/' });
+  const config = loadConfig({ MOD: 'demo', DATA_DIR: mkdtempSync(join(tmpdir(), 'nabiz-v2-')), APP_URL: 'https://nabiz.ornek.test/' });
   const store = openStore(join(config.dataDir, 'n.db'));
   const ariza = arizaAcik ? {
     acik: true, yazabilir: false,

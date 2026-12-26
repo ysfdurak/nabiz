@@ -17,7 +17,7 @@ import { anMs } from '../src/cekirdek/zaman.js';
 
 const SIMDI = anMs('2026-12-22', 10, 30);
 async function kur() {
-  const config = loadConfig({ DATA_DIR: mkdtempSync(join(tmpdir(), 'nabiz-ice-')), APP_URL: 'https://nabiz.ornek.test/' });
+  const config = loadConfig({ MOD: 'demo', DATA_DIR: mkdtempSync(join(tmpdir(), 'nabiz-ice-')), APP_URL: 'https://nabiz.ornek.test/' });
   const store = openStore(join(config.dataDir, 'n.db'));
   const ariza = arizaDefteriIstemcisi({});
   const ana = anaVeriKaynagi({ store, ariza, kok });

@@ -137,7 +137,7 @@ Yük testi belleği 467 MB'a çıkardı (sınır 320 MB, konteyner öldürülür
 ```bash
 export ANAHTAR=$(openssl rand -hex 32)
 # Arıza Defteri (8091) ve Nabız Analiz (8093) çalışıyor olmalı ("Yerelde üçü birlikte")
-YUK_TESTI_ANAHTARI=$ANAHTAR DEMO_AZAMI_ALAN=1000 PORT=8094 APP_URL=http://127.0.0.1:8094/ ARIZA_DEFTERI_URL=http://127.0.0.1:8091 ANALIZ_URL=http://127.0.0.1:8093 node --max-old-space-size=160 server/index.js &
+MOD=demo YUK_TESTI_ANAHTARI=$ANAHTAR DEMO_AZAMI_ALAN=1000 PORT=8094 APP_URL=http://127.0.0.1:8094/ ARIZA_DEFTERI_URL=http://127.0.0.1:8091 ANALIZ_URL=http://127.0.0.1:8093 node --max-old-space-size=160 server/index.js &
 python ../ysfdurak.com/sablonlar/kurum-paketi/yuk/tarayici.py --adres http://127.0.0.1:8094/ --senaryo tests/yuk/senaryo.py \
   --kullanici 15 --sure 120 --anahtar $ANAHTAR --har 'tmp/yuk-{rol}.har'
 node ../ysfdurak.com/sablonlar/kurum-paketi/yuk/oynat.mjs --har tmp/yuk-operator.har:8,tmp/yuk-teknisyen.har:2,tmp/yuk-sef.har:1 --adres http://127.0.0.1:8094/ \
