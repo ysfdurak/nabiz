@@ -34,10 +34,14 @@ const kontrolNesnesi = (s) => s && ({
   sonuc: JSON.parse(s.sonuc), nokSayisi: s.nok_sayisi,
 });
 
-/** Bir sorguda en çok etiket. 2.000 iken özet ve Excel çıktısı büyük kurumda sessizce eksik kalıyordu (NB-09, 24 Aralık 2026). */
+/**
+ * SAYFALI bir etiket sorgusunun (ekran listesi, MCP) üst sınırı. Özet ve dışa aktarma bu sınırla okumaz: sayı ve ortalama
+ * veritabanında hesaplanır (etiketDonemOzeti), bütün satır gerekiyorsa limit: null verilir (sınırsız). NB-09'da (24 Aralık 2026)
+ * sınır kaldırılmayıp 2.000'den 20.000'e çekilmişti; özet ve Excel çıktısı 20.001. etikette yine sessizce eksik kaldı (27 Aralık 2026).
+ */
 export const ETIKET_AZAMI = 20_000;
-/** Dönem hesabında en çok kontrol: 100 ekipman × 3 vardiya × 30 gün = 9.000; 5.000'de kesilince uyum düşük çıkıyordu. */
-export const KONTROL_AZAMI = 100_000;
+/** limit → SQL: null sınırsız (özet, dışa aktarma); sayı verilirse 1 ile üst arasında. */
+const sinirSql = (limit, ust) => (limit == null ? -1 : Math.min(ust, Math.max(1, Math.trunc(limit) || 1)));
 /** Etiket süzgeci → SQL koşulu; liste ve sayım aynı koşulu kullanır ki "200 / 432" tutsun. */
 function etiketKosulu(kum, { durum, renk, ekipman, bas, sorumlu, gecikenBugun } = {}) {
   const k = ['kum = ?'], d = [kum];
@@ -190,20 +194,21 @@ export function openStore(dosya) {
 
     // --- kontroller ----------------------------------------------------------------------------
     kontrolEkle,
-    kontroller(kum, { bas = 0, ekipman, limit = KONTROL_AZAMI } = {}) {
+    /** Dönem hesapları (uyum, olgunluk, OEE) bütün kontrolü okur: varsayılan sınırsızdır; limit yalnız ekran listesi içindir. */
+    kontroller(kum, { bas = 0, ekipman, limit = null } = {}) {
       const k = ['kum = ?', 'baslangic >= ?'];
       const d = [kum, bas];
       if (ekipman) { k.push('ekipman = ?'); d.push(ekipman); }
-      return db.prepare(`SELECT * FROM kontrol WHERE ${k.join(' AND ')} ORDER BY baslangic DESC LIMIT ${Math.min(KONTROL_AZAMI, Math.max(1, limit))}`).all(...d).map(kontrolNesnesi);
+      return db.prepare(`SELECT * FROM kontrol WHERE ${k.join(' AND ')} ORDER BY baslangic DESC LIMIT ${sinirSql(limit, 100_000)}`).all(...d).map(kontrolNesnesi);
     },
     /** Ekipman listesi için hafif sürüm: sonuç maddeleri (JSON) okunmaz, ayrıştırılmaz. */
-    kontrolOzetleri: (kum, bas) => db.prepare('SELECT id, ekipman, kisi, gun, vardiya, baslangic, bitis, nok_sayisi FROM kontrol WHERE kum = ? AND baslangic >= ? ORDER BY baslangic DESC LIMIT 5000')
+    kontrolOzetleri: (kum, bas) => db.prepare('SELECT id, ekipman, kisi, gun, vardiya, baslangic, bitis, nok_sayisi FROM kontrol WHERE kum = ? AND baslangic >= ? ORDER BY baslangic DESC')
       .all(kum, bas).map((s) => ({ id: s.id, ekipman: s.ekipman, kisi: s.kisi, gun: s.gun, vardiya: s.vardiya, baslangic: s.baslangic, bitis: s.bitis, nokSayisi: s.nok_sayisi })),
     /** Sorunlu (nok'lu) kontrolü olan ekipmanlar; ilk: o ekipmandaki ilk sorunlu kontrolün başlangıcı (öncesi sonucu değiştirmez). */
     sorunluEkipmanlar: (kum, bas, ekipman = null) => db.prepare(`SELECT ekipman, MIN(baslangic) AS ilk FROM kontrol WHERE kum = ? AND baslangic >= ? AND nok_sayisi > 0${ekipman ? ' AND ekipman = ?' : ''} GROUP BY ekipman`)
       .all(...[kum, bas, ekipman].filter((x) => x != null)),
     /** Bir ekipmanın kontrolleri, sonuç maddeleri ayrıştırılmadan (sonucMetni: JSON metni). */
-    kontrollerHam: (kum, ekipman, bas) => db.prepare('SELECT id, kisi, gun, vardiya, bitis, nok_sayisi AS nokSayisi, sonuc AS sonucMetni FROM kontrol WHERE kum = ? AND ekipman = ? AND baslangic >= ? ORDER BY baslangic DESC LIMIT 5000').all(kum, ekipman, bas),
+    kontrollerHam: (kum, ekipman, bas) => db.prepare('SELECT id, kisi, gun, vardiya, bitis, nok_sayisi AS nokSayisi, sonuc AS sonucMetni FROM kontrol WHERE kum = ? AND ekipman = ? AND baslangic >= ? ORDER BY baslangic DESC').all(kum, ekipman, bas),
     /**
      * Sorunlu her ekipmanın kontrolleri ve maddeye bağlı etiketleri tek seferde: Map(ekipman → liste). Etiketsiz sorun hesabı
      * (ekipman listesi, özet, kart) sorunlu ekipman başına iki sorgu atıyordu (sorgu bütçesi, 25 Aralık 2026). Her grup ekipman
@@ -219,7 +224,7 @@ export function openStore(dosya) {
       const kontrol = grupla(db.prepare(`SELECT k.id, k.kisi, k.gun, k.vardiya, k.bitis, k.nok_sayisi AS nokSayisi, k.sonuc AS sonucMetni, k.ekipman AS _k
         FROM json_each(?) s CROSS JOIN kontrol k INDEXED BY kontrol_ekipman_zaman
         ON k.kum = ? AND k.ekipman = s.value ->> '$.ekipman' AND k.baslangic >= s.value ->> '$.ilk'`).all(JSON.stringify(sorunlu), kum));
-      for (const [k, l] of kontrol) kontrol.set(k, l.reverse().slice(0, 5000));
+      for (const [k, l] of kontrol) kontrol.set(k, l.reverse());
       const madde = grupla(db.prepare(`SELECT e.madde, e.kontrol, e.durum, e.olusturma, e.kapanis, e.ekipman AS _k
         FROM json_each(?) s CROSS JOIN etiket e INDEXED BY etiket_madde ON e.kum = ? AND e.ekipman = s.value
         WHERE e.madde IS NOT NULL AND (e.durum = 'acik' OR e.olusturma >= ?)`).all(JSON.stringify(sorunlu.map((x) => x.ekipman)), kum, bas));
@@ -243,12 +248,21 @@ export function openStore(dosya) {
       const { durum } = suzgec;
       let sira = durum === 'kapali' ? 'kapanis DESC, ' : '';
       if (durum === 'acik' && oncelikBugun) { sira = 'CASE WHEN hedef < ? THEN hedef ELSE \'9999\' END, '; d.push(oncelikBugun); }
-      return db.prepare(`SELECT ${ETIKET_SUTUNLARI} FROM etiket WHERE ${k.join(' AND ')} ORDER BY ${sira}olusturma DESC, id LIMIT ${Math.min(ETIKET_AZAMI, Math.max(1, limit))} OFFSET ${Math.max(0, Math.trunc(atla) || 0)}`).all(...d).map(etiketNesnesi);
+      return db.prepare(`SELECT ${ETIKET_SUTUNLARI} FROM etiket WHERE ${k.join(' AND ')} ORDER BY ${sira}olusturma DESC, id LIMIT ${sinirSql(limit, ETIKET_AZAMI)} OFFSET ${Math.max(0, Math.trunc(atla) || 0)}`).all(...d).map(etiketNesnesi);
     },
     /** Aynı süzgece uyan bütün etiketlerin sayısı: liste kesildiyse ekran "200 / 432" der. */
     etiketSayisi(kum, suzgec = {}) {
       const { k, d } = etiketKosulu(kum, suzgec);
       return db.prepare(`SELECT COUNT(*) AS n FROM etiket WHERE ${k.join(' AND ')}`).get(...d).n;
+    },
+    /**
+     * Dönemde (olusturma >= bas) açılan etiketler, renk başına: adet, kapanan adet ve ortalama kapanma süresi (ms). Veritabanında
+     * hesaplanır; satır listesi okunmaz, sınır yoktur (ortak kural K2).
+     */
+    etiketDonemOzeti(kum, bas) {
+      const { k, d } = etiketKosulu(kum, { bas });
+      return db.prepare(`SELECT renk, COUNT(*) AS adet, SUM(durum = 'kapali') AS kapali, AVG(CASE WHEN durum = 'kapali' THEN kapanis - olusturma END) AS ortKapanmaMs
+        FROM etiket WHERE ${k.join(' AND ')} GROUP BY renk`).all(...d);
     },
     /** Açık etiketlerin sayım için gereken alanları (erteleme alt sorguları ve nesne kurma yok). */
     acikOzet: (kum) => db.prepare("SELECT ekipman, renk, durus, hedef FROM etiket WHERE kum = ? AND durum = 'acik'").all(kum),
@@ -294,8 +308,8 @@ export function openStore(dosya) {
     /** Çok etiketin aşama izi tek sorguda (liste ve CSV süreleri için). */
     asamaIzleri: (kum, idler) => {
       if (!idler.length) return [];
-      const yer = idler.map(() => '?').join(',');
-      return db.prepare(`SELECT a.etiket, a.zaman, a.eski, a.yeni, a.neden FROM asama_iz a WHERE a.etiket IN (${yer}) ORDER BY a.id`).all(...idler);
+      // Kimlikler tek JSON değişkeniyle gider: her kimliğe bir "?" 32.766 değişken sınırına takılırdı (sınırsız dışa aktarma)
+      return db.prepare('SELECT a.etiket, a.zaman, a.eski, a.yeni, a.neden FROM asama_iz a WHERE a.etiket IN (SELECT value FROM json_each(?)) ORDER BY a.id').all(JSON.stringify(idler));
     },
     etiketBaglanti(kum, id, { arizaId }) {
       db.prepare('UPDATE etiket SET ariza_id = ? WHERE kum = ? AND id = ?').run(arizaId, kum, id);
@@ -343,7 +357,7 @@ export function openStore(dosya) {
       if (ekipman) { k.push('ekipman = ?'); d.push(ekipman); }
       if (acik) k.push('bitis IS NULL');
       if (bas != null) { k.push('baslangic >= ?'); d.push(bas); }
-      return db.prepare(`SELECT * FROM durus WHERE ${k.join(' AND ')} ORDER BY baslangic DESC LIMIT ${Math.min(1000, Math.max(1, limit))}`).all(...d);
+      return db.prepare(`SELECT * FROM durus WHERE ${k.join(' AND ')} ORDER BY baslangic DESC LIMIT ${sinirSql(limit, 1000)}`).all(...d);
     },
     /** Süren duruş kaydı olan ekipman kodları. */
     kayitlaDuranlar: (kum) => db.prepare('SELECT DISTINCT ekipman FROM durus WHERE kum = ? AND bitis IS NULL').all(kum).map((x) => x.ekipman),

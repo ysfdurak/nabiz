@@ -12,7 +12,6 @@ import { sabahOzeti } from '../src/cekirdek/sabah-ozeti.js';
 import { bakimTablosu, bakimTakvimi, ekipmanSapmalari } from '../src/cekirdek/bakim.js';
 import { olgunluk } from '../src/cekirdek/olgunluk.js';
 import { adAnahtari } from '../src/cekirdek/ortak-metin.js';
-import { ETIKET_AZAMI } from './store.js';
 
 export class KuralHatasi extends Error {
   constructor(mesaj, { durum = 400, kod = 'kural', girisModu = null, ek = null } = {}) {
@@ -874,7 +873,7 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
         return { u, o, rapor: rapor(u, o) };
       }));
       const yerel = kum === 'ana' && ariza.yazabilir ? []
-        : store.duruslar(kum, { bas: anMs(gunEkle(istanbulGunu(simdi()), -(gun - 1))), limit: 1000 }).filter((d) => d.bitis && d.kayip !== 'planli');
+        : store.duruslar(kum, { bas: anMs(gunEkle(istanbulGunu(simdi()), -(gun - 1))), limit: null }).filter((d) => d.bitis && d.kayip !== 'planli');
       return yerel.length ? rapor(ham.u, ham.o, yerel) : ham.rapor;
     },
 
@@ -905,7 +904,7 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
       let satirlar = u.satirlar.filter(aralikta);
       // Gönderilmeyen alanda (deneme alanı) elle girilen bitmiş duruşlar da OEE'ye girer (Kayıp ekranıyla aynı kural)
       const yerel = kum === 'ana' && ariza.yazabilir ? []
-        : store.duruslar(kum, { ekipman: kod, bas: anMs(bas), limit: 1000 }).filter((d) => d.bitis && d.kayip !== 'planli' && d.baslangic < anMs(gunEkle(bit, 1)));
+        : store.duruslar(kum, { ekipman: kod, bas: anMs(bas), limit: null }).filter((d) => d.bitis && d.kayip !== 'planli' && d.baslangic < anMs(gunEkle(bit, 1)));
       if (yerel.length) satirlar = durusEkle(satirlar, yerel, { ekipmanlar: a.ekipmanlar, tipler: a.tipler, simdi: simdi() }).filter(aralikta);
       const secili = vardiya ? satirlar.filter((s) => s.vardiya === vardiya) : satirlar;
       const ozet = oeeTopla(secili, u.tipler);
@@ -919,7 +918,7 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
         t.adet++; t.sureDk += x.sure_dk ?? 0;
         turler.set(x.tur.kod, t);
       }
-      const kontroller = store.kontroller(kum, { ekipman: kod, bas: anMs(bas), limit: ETIKET_AZAMI })
+      const kontroller = store.kontroller(kum, { ekipman: kod, bas: anMs(bas) })
         .filter((x) => x.gun <= bit && (!vardiya || x.vardiya === vardiya));
       const gruplu = (anahtar) => [...secili.reduce((m, s) => m.set(anahtar(s), [...(m.get(anahtar(s)) ?? []), s]), new Map())];
       return {
@@ -939,9 +938,9 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
       };
     },
 
-    /** Dışa aktarma (Excel'de açılan CSV): etiketler (en çok 200, ekrandaki süzgeçle) ve OEE (ekipman başına). */
+    /** Dışa aktarma (Excel'de açılan CSV): etiketler (ekrandaki süzgeçle, BÜTÜN satırlar: sınır yok) ve OEE (ekipman başına). */
     disaEtiketler(kum, q = {}) {
-      const liste = this.etiketler(kum, { ...q, atla: 0 }, { limit: ETIKET_AZAMI }).etiketler; // Excel'e bütün satırlar gider
+      const liste = this.etiketler(kum, { ...q, atla: 0 }, { limit: null }).etiketler; // Excel'e bütün satırlar gider: sınırsız (K2)
       // Aşama süreleri (17 Aralık 2026): bekleme, iş ve beklemede süreleri tek sorguyla
       const izler = new Map();
       for (const x of store.asamaIzleri(kum, liste.map((e) => e.id))) { if (!izler.has(x.etiket)) izler.set(x.etiket, []); izler.get(x.etiket).push(x); }
@@ -1022,7 +1021,7 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
       const a = ana();
       return {
         donemGun: gunSayisi,
-        tipler: olgunluk({ kontroller: store.kontroller(kum, { bas }), etiketler: store.etiketler(kum, { bas, limit: ETIKET_AZAMI }).map(etiketGorunumu),
+        tipler: olgunluk({ kontroller: store.kontroller(kum, { bas }), etiketler: store.etiketler(kum, { bas, limit: null }).map(etiketGorunumu),
           ekipmanlar: a.ekipmanlar, tipler: a.tipler, bugun, simdi: an, gunSayisi }),
       };
     },
@@ -1033,7 +1032,7 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
      */
     async sabahOzeti(kum, { kisiOlcu = false } = {}) {
       const bugun = istanbulGunu(simdi());
-      const acik = store.etiketler(kum, { durum: 'acik', limit: ETIKET_AZAMI });
+      const acik = store.etiketler(kum, { durum: 'acik', limit: null });
       const gecikenler = acik.filter((e) => geciktiMi(e, bugun)).map(etiketGorunumu);
       const sorumsuzKirmizilar = acik.filter((e) => e.renk === 'kirmizi' && !e.sorumlu).map(etiketGorunumu);
       const sorumluYuku = !kisiOlcu ? [] : [...Map.groupBy(gecikenler.filter((e) => e.sorumlu), (e) => e.sorumluAd)].map(([ad, l]) => ({ ad, geciken: l.length }))
@@ -1059,12 +1058,13 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
       const uyumGun = kayitliDonem(kum, gunSayisi, bugun);
       const uyum = kontrolUyumu(kontroller, a.ekipmanlar, a.tipler, { bugun, simdi: an, gunSayisi: uyumGun });
       const bugunUyum = kontrolUyumu(kontroller, a.ekipmanlar, a.tipler, { bugun, simdi: an, gunSayisi: 1 });
-      const etiketler = store.etiketler(kum, { bas, limit: ETIKET_AZAMI });
-      const acik = store.etiketler(kum, { durum: 'acik', limit: ETIKET_AZAMI });
+      // Dönem etiketi ve kapanma süresi veritabanında sayılır: sınırlı listeden sayılınca 20.001. etikette eksik çıkıyordu (K2)
+      const donem = new Map(store.etiketDonemOzeti(kum, bas).map((x) => [x.renk, x]));
+      const acik = store.etiketler(kum, { durum: 'acik', limit: null });
       const etiketsiz = etiketsizler(kum);
       const kapanmaSaat = (renk) => {
-        const l = etiketler.filter((e) => e.renk === renk && e.durum === 'kapali');
-        return l.length ? Math.round((l.reduce((t, e) => t + (e.kapanis - e.olusturma), 0) / l.length / 3600e3) * 10) / 10 : null;
+        const x = donem.get(renk);
+        return x?.kapali ? Math.round((x.ortKapanmaMs / 3600e3) * 10) / 10 : null;
       };
       const maddeler = new Map();
       for (const k of kontroller) for (const s of k.sonuc) if (s.durum === 'nok') {
@@ -1096,7 +1096,7 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
         ...(kisiOlcu ? { sorumluYuku: [...Map.groupBy(acik.filter((e) => e.sorumlu), (e) => e.sorumlu)].map(([kod, l]) => ({
           kod, ad: kisiBul(kod)?.ad ?? kod, acik: l.length, geciken: l.filter((e) => geciktiMi(e, bugun)).length,
         })).sort((x, y) => y.geciken - x.geciken || y.acik - x.acik) } : {}),
-        donemEtiket: { kirmizi: etiketler.filter((e) => e.renk === 'kirmizi').length, beyaz: etiketler.filter((e) => e.renk === 'beyaz').length },
+        donemEtiket: { kirmizi: donem.get('kirmizi')?.adet ?? 0, beyaz: donem.get('beyaz')?.adet ?? 0 },
         /** Arıza Defteri'ne gönderim kuyruğu: birikme ya da kalıcı hata mühendislik yöneticisinin önüne çıksın (GH-012). */
         gonderim: (() => { const d = store.gidenDurumu(kum); return { bekliyor: d.bekliyor ?? 0, hata: d.hata ?? 0, enEskiDk: d.enEski ? Math.round((an - d.enEski) / 60_000) : null }; })(),
         ortKapanmaSaat: { kirmizi: kapanmaSaat('kirmizi'), beyaz: kapanmaSaat('beyaz') },

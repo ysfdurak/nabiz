@@ -10,7 +10,7 @@ Her sürümde ya da doğrulamada güncellenir; `tools/durum-kontrol.mjs` CI'da t
 | **Test** | `npm test` (kişi PIN, vekalet izi, gönderim kuyruğu) |
 | **Demo** | https://nabiz.ysfdurak.com |
 | **Yayın** | VPS, Docker Compose + Caddy (ters vekil). Birleşen ve testleri yeşil değişikliği sunucudaki `ysf-guncelle` 5 dakika içinde kendiliğinden kurar; kap sağlıksızsa eski imaja döner (21 Aralık 2026). Yalnız ilk kurulum elledir |
-| **Bilinen sınır** | Kişi bazlı giriş (`GIRIS=kisi`) sunucuda henüz açılmadı; açılana kadar ortak giriş geçerli. |
+| **Bilinen sınır** | Kişi bazlı giriş (`GIRIS=kisi`) sunucuda henüz açılmadı; açılana kadar ortak giriş geçerli. Sınırlar (27 Aralık 2026, yayımlanmadı: sıradaki sürüm): etiket ekranı 200'er satır getirir ve "200 / 432" diye toplamı yazar, MCP `etiketleri_listele` en çok 200 etiket döner ve `kesildi` ile söyler; yönetici özeti, sabah özeti, olgunluk, Kayıp/OEE hesapları ve `etiketler.csv` sınırsızdır (sayılar veritabanında sayılır, dosyaya bütün satırlar yazılır). Ekipman OEE ekranındaki kayıt listesi son 50 kaydı gösterir, toplamı `kayitSayisi` ile verir. |
 | **Sonraki adım** | Sunucuda `GIRIS=kisi` geçişi ve PIN tanımlama (kullanıcı); gerçek bir depoda pilot. |
 
 Commit bilgisi bilerek bu tabloda yok: belge kendi commit'ini yazamaz; doğrulanan commit, CI çalıştırmasının özetinde görünür.
