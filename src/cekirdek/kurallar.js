@@ -96,7 +96,8 @@ export const varsayilanHedef = (renk, durus, acilisGunu, emniyet = false) =>
  * ("kâğıt doldurma"). Ceza değil, mühendislik yöneticisinin konuşma konusu.
  */
 export const HIZLI_SN_MADDE = 6;
-export const hizliKontrolMu = (k, maddeSayisi) => (k.bitis - k.baslangic) / 1000 < maddeSayisi * HIZLI_SN_MADDE;
+export const enAzKontrolMs = (maddeSayisi) => maddeSayisi * HIZLI_SN_MADDE * 1000;
+export const hizliKontrolMu = (k, maddeSayisi) => k.bitis - k.baslangic < enAzKontrolMs(maddeSayisi);
 
 /** Açık etiketin hedef günü geçtiyse gecikmiştir (hedef günü içinde kapanan gecikmiş sayılmaz). */
 export const geciktiMi = (etiket, bugun) => etiket.durum === 'acik' && !!etiket.hedef && etiket.hedef < bugun;

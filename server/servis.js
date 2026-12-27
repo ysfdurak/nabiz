@@ -3,7 +3,7 @@
 import './i18n.js';
 import { KONTROL_LISTELERI, listeBul } from '../src/cekirdek/kontrol-listeleri.js';
 import { IceAktarmaHatasi, baslikAnahtari, kapanacaklar, kodMetni, tabloOku, yazmaEngeli } from '../web/ice-aktarma.js';
-import { ASAMALAR, BEKLEME_NEDENLERI, kontrolListesiDogrula, EMNIYET_IZLEME_GUN, RENKLER, asamaSureleri, atamaYetkisi, buVardiyaKontrolu, kontrolVardiyasi, etiketsizSorunlar, geciktiMi, hizliKontrolMu, kontrolUyumu, sorumluOlabilirMi, varsayilanHedef, vardiyaBul, yetkiliMi } from '../src/cekirdek/kurallar.js';
+import { ASAMALAR, BEKLEME_NEDENLERI, kontrolListesiDogrula, EMNIYET_IZLEME_GUN, RENKLER, asamaSureleri, atamaYetkisi, buVardiyaKontrolu, kontrolVardiyasi, etiketsizSorunlar, enAzKontrolMs, geciktiMi, kontrolUyumu, sorumluOlabilirMi, varsayilanHedef, vardiyaBul, yetkiliMi } from '../src/cekirdek/kurallar.js';
 import { anMs, gecerliGun, gunEkle, gunFarki, isoTr, istanbulGunu } from '../src/cekirdek/zaman.js';
 import { DUNYA_SINIFI, DURUS_KAYIPLARI, durusEkle, oeeRaporu, oeeTopla } from '../src/cekirdek/oee.js';
 import { VARDIYALAR, calismaGunu } from '../src/cekirdek/vardiya.js';
@@ -1125,7 +1125,8 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
       const a = ana();
       return {
         donemGun: gunSayisi,
-        tipler: olgunluk({ kontroller: store.kontroller(kum, { bas }), etiketler: store.etiketOlgunlukSayimi(kum, bas).map((x) => ({ ...x, kapanis: x.kapanisGunu && `${x.kapanisGunu}T12:00+03:00`, emniyet: emniyetMaddesi(kum, x) })),
+        tipler: olgunluk({ kontroller: store.kontrolDonemOzeti(kum, bas, Object.fromEntries(a.ekipmanlar.map((e) => [e.kod, enAzKontrolMs(listeBul(e.tip).length || 5)])), enAzKontrolMs(5)),
+          etiketler: store.etiketOlgunlukSayimi(kum, bas, bugun).map((x) => ({ ...x, emniyet: emniyetMaddesi(kum, x) })),
           ekipmanlar: a.ekipmanlar, tipler: a.tipler, bugun, simdi: an, gunSayisi }),
       };
     },
@@ -1157,25 +1158,28 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
       const an = simdi();
       const bugun = istanbulGunu(an);
       const bas = anMs(gunEkle(bugun, -(gunSayisi - 1)));
-      const kontroller = store.kontroller(kum, { bas });
       const a = ana();
+      // Kontroller de veritabanında sayılır (ekipman, gün, vardiya); maddeleriyle yalnız sorunlu kontroller, tek tek okunur
+      const enAz = Object.fromEntries(a.ekipmanlar.map((e) => [e.kod, enAzKontrolMs(listeAktif(kum, e.tip).length || 5)]));
+      const kontroller = store.kontrolDonemOzeti(kum, bas, enAz, enAzKontrolMs(5));
       const uyumGun = kayitliDonem(kum, gunSayisi, bugun);
       const uyum = kontrolUyumu(kontroller, a.ekipmanlar, a.tipler, { bugun, simdi: an, gunSayisi: uyumGun });
       const bugunUyum = kontrolUyumu(kontroller, a.ekipmanlar, a.tipler, { bugun, simdi: an, gunSayisi: 1 });
       // Dönem etiketi ve kapanma süresi veritabanında sayılır: sınırlı listeden sayılınca 20.001. etikette eksik çıkıyordu (K2)
       const donem = new Map(store.etiketDonemOzeti(kum, bas).map((x) => [x.renk, x]));
       const acik = store.acikEtiketAlanlari(kum);
-      const tamOku = (l) => store.etiketSayfasi(kum, l.map((e) => e.id)).map(etiketGorunumu); // ekranda gösterilen birkaç etiket
+      // Ekranda gösterilen birkaç etiket: üç liste tek sorguda okunur
+      const enEski = acik.slice().sort((x, y) => x.olusturma - y.olusturma).slice(0, 5);
+      const ertelenen = acik.filter((e) => e.erteleme).sort((x, y) => x.ilkHedef.localeCompare(y.ilkHedef)).slice(0, 10);
+      const geciken = acik.filter((e) => geciktiMi(e, bugun)).sort((x, y) => x.hedef.localeCompare(y.hedef)).slice(0, 10);
+      const tam = new Map(store.etiketSayfasi(kum, [...new Set([...enEski, ...ertelenen, ...geciken].map((e) => e.id))]).map((e) => [e.id, etiketGorunumu(e)]));
+      const tamOku = (l) => l.map((e) => tam.get(e.id)).filter(Boolean);
       const etiketsiz = etiketsizler(kum);
       const kapanmaSaat = (renk) => {
         const x = donem.get(renk);
         return x?.kapali ? Math.round((x.ortKapanmaMs / 3600e3) * 10) / 10 : null;
       };
-      const maddeler = new Map();
-      for (const k of kontroller) for (const s of k.sonuc) if (s.durum === 'nok') {
-        const a2 = `${k.ekipman}|${s.madde}`;
-        maddeler.set(a2, (maddeler.get(a2) || 0) + 1);
-      }
+      const maddeler = store.sorunluMaddeler(kum, bas);
       return {
         donemGun: gunSayisi,
         /** Uyumun hesaplandığı gün sayısı: kontrol kaydı dönemden kısaysa kaydın başladığı günden bugüne. */
@@ -1183,9 +1187,9 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
         uyum: { oran: uyum.oran, beklenen: uyum.beklenen, yapilan: uyum.yapilan },
         /** Madde başına 6 sn'den kısa süren kontroller: bakılmadan işaretlenmiş olabilir. */
         hizliKontrol: (() => {
-          const l = kontroller.filter((k) => hizliKontrolMu(k, listeAktif(kum, ekipmanBul(k.ekipman)?.tip).length || 5));
-          return { adet: l.length, oran: kontroller.length ? l.length / kontroller.length : null,
-            ...(kisiOlcu ? { kisiler: [...Map.groupBy(l, (k) => k.kisi)].map(([kod, x]) => ({ kod, ad: kisiBul(kod)?.ad ?? kod, adet: x.length })).sort((a2, b2) => b2.adet - a2.adet).slice(0, 3) } : {}) };
+          const topla = (alan) => kontroller.reduce((n, k) => n + k[alan], 0), adet = topla('hizli'), hepsi = topla('adet');
+          return { adet, oran: hepsi ? adet / hepsi : null,
+            ...(kisiOlcu ? { kisiler: store.hizliKontrolKisileri(kum, bas, enAz, enAzKontrolMs(5)).map((x) => ({ kod: x.kisi, ad: kisiBul(x.kisi)?.ad ?? x.kisi, adet: x.adet })) } : {}) };
         })(),
         bugunUyum: { oran: bugunUyum.oran, eksik: bugunUyum.ekipmanlar.filter((x) => x.eksik.length).map((x) => ({ kod: x.kod, vardiyalar: x.eksik })) },
         ekipmanUyum: uyum.ekipmanlar.map(({ kod, beklenen, yapilan }) => ({ kod, ad: ekipmanBul(kod)?.ad, beklenen, yapilan, oran: beklenen ? yapilan / beklenen : null })),
@@ -1209,12 +1213,12 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
           const [ekipman, madde] = k.split('|');
           return { ekipman, ekipmanAd: ekipmanBul(ekipman)?.ad, madde, metin: listeTum(kum, ekipmanBul(ekipman)?.tip).find((m) => m.kod === madde)?.metin, adet: n };
         }),
-        enEskiAcik: tamOku(acik.slice().sort((x, y) => x.olusturma - y.olusturma).slice(0, 5)),
+        enEskiAcik: tamOku(enEski),
         /** Kontrolde işaretlenip etiketi açılmamış sorunlar (emniyet önce). */
         etiketsiz: [...etiketsiz].flatMap(([ekipman, l]) => l.map((x) => ({ ekipman, ...x }))).sort((x, y) => Number(y.emniyet) - Number(x.emniyet)),
         /** Hedefi en az bir kez ileri alınmış açık etiketler: gecikme listesinden düşseler de görünür kalır. */
-        ertelenenler: tamOku(acik.filter((e) => e.erteleme).sort((x, y) => x.ilkHedef.localeCompare(y.ilkHedef)).slice(0, 10)),
-        gecikenler: tamOku(acik.filter((e) => geciktiMi(e, bugun)).sort((x, y) => x.hedef.localeCompare(y.hedef)).slice(0, 10)),
+        ertelenenler: tamOku(ertelenen),
+        gecikenler: tamOku(geciken),
       };
     },
   };
