@@ -370,6 +370,7 @@ her parça kendi başına doğruydu, aynı soruya iki yerde iki ayrı cevap veri
 | Kaydedilen duruş OEE'yi değiştirmiyor | Deneme alanının kaydı Arıza Defteri'ne gitmez, Kayıp yalnız oradan okuyordu | `durusEkle()`: gönderilmeyen alanın bitmiş duruşları vardiya satırlarına eklenir. Gönderilen alanda (kurum) eklenmez, çift sayılmaz |
 | "En büyük kayıp hız" ve "Hız düşüklüğü 0 dk" yan yana | Biri orandan, öbürü kayıt süresinden geliyordu | Hız ve kalite kaybının süresi OEE'den alınır; duruş kayıpları ayrı listelenir ve karttaki saatle tutar |
 | A × P × K, OEE'yi vermiyor | Depo toplamında kalite adetle (koli + palet), OEE ideal süreyle ağırlıklıydı | Kalite de ideal süreyle ağırlıklı; tek tipte sonuç değişmez |
+| `Tip;Kod;Madde` sütunlu dosya emniyet işaretini, rengi ve arıza türünü sessizce siliyor | Olmayan sütun boş hücre, boş hücre "hayır" sayılıyordu | Söylenmeyen alan var olan değeri değiştirmez; boş Emniyet hücresi önizlemede adıyla gösterilir ve onay ister |
 | Geciken etikete yeni tarih verilince gecikme siliniyor | Hedef sütununun üzerine yazılıyordu | `hedef_iz` tablosu: eski ve yeni hedef, kişi, zaman |
 
 > **Öğretici not:** "Ekipman duruyor mu?" gibi bir soru birden çok ekranda soruluyorsa cevabı tek bir fonksiyon versin. Ekranlar kendi
