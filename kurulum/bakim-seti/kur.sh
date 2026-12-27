@@ -23,6 +23,8 @@ if [[ ! -f .env ]]; then
 # Bakım seti ayarları (kur.sh üretti). Anahtarlar gizlidir; bu dosyayı paylaşmayın.
 ARIZA_ADRES=$a
 NABIZ_ADRES=$n
+# Kurumun saat dilimi (üç servis de bunu kullanır); boşsa Türkiye. Ör. Europe/London
+SAAT_DILIMI=${SAAT_DILIMI:-}
 ARIZA_KAPI=${ARIZA_KAPI:-8081}
 NABIZ_KAPI=${NABIZ_KAPI:-8080}
 ARIZA_SURUM=${ARIZA_SURUM:-latest}

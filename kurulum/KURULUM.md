@@ -43,6 +43,7 @@ curl -s http://127.0.0.1:8080/healthz
 | Ayar | Ne yazılır |
 |---|---|
 | `APP_URL` | HTTPS adres (ör. `https://nabiz.kurum.local/`) |
+| `NABIZ_SAAT_DILIMI` | Kurumun saat dilimi, ör. `Europe/London` (boşsa Türkiye). Gün, vardiya, gecikme ve raporlar buna göredir; yaz saati kendiliğinden işler / Time zone of the organisation (default Turkey) |
 | `GIRIS` | `kisi` (kurumda varsayılan, 0.3.2): herkes kendi kişi kodu + PIN'iyle. `site`: ortak şifre (`SITE_SIFRESI`); bu kipte mühendislik yöneticisine özel işler ve her onay/ret mühendislik yöneticisinin PIN'ini ister, mühendislik yöneticisi dışında herkesin kapattığı etiket mühendislik yöneticisinin onayına düşer (0.3.3) |
 | `ARIZA_DEFTERI_URL` | **Zorunlu.** Arıza Defteri'nin adresi (aynı Docker ağında `http://ariza-defteri:8080`). Ekipman, kişi ve arıza türleri orada tanımlanır; boşsa Nabız açılmaz ve nedenini kayda yazar |
 | `ARIZA_YAZMA_ANAHTARI` | Önerilir: ekipmanı durduran etiket Arıza Defteri'ne arıza olarak düşsün. Boşsa gönderim yalnız benzetim olur |

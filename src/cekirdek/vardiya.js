@@ -5,6 +5,7 @@
 // Saatler günün başına göre dakika değil saattir (7,5 = 07:30). Gece yarısını aşan vardiya, saatlerinin çoğunun düştüğü
 // güne yazılır: 23:00–07:00 bittiği güne (basSaat -1), 16:00–02:00 başladığı güne (bitSaat 26). Varsayılan üç vardiyada
 // (08-16, 16-24, 00-08) sonuç eskisiyle aynıdır.
+import { saatDilimi } from './saat-dilimi.js';
 import { GUN_MS, anMs, gunEkle, haftaGunu, istanbulGunu } from './zaman.js';
 
 const VARSAYILAN = [
@@ -30,7 +31,19 @@ export function takvimKur({ vardiyalar, calismaGunleri, tatiller } = {}) {
 }
 
 const bul = (no) => VARDIYALAR.find((v) => v.no === no);
-const an = (gun, saat) => anMs(gun) + Math.round(saat * 3600e3);
+// Vardiya saati duvar saatidir: yaz saatinin değiştiği gün gece vardiyası 7 ya da 9 saat sürer. Sınırlar rapor döngüsünde
+// binlerce kez sorulduğu için saklanır; dilim yalnız açılışta kurulur, anahtarda yine de durur.
+const SINIR = new Map();
+const an = (gun, saat) => {
+  const k = `${gun}|${saat}|${saatDilimi()}`;
+  let t = SINIR.get(k);
+  if (t === undefined) {
+    t = Math.round(anMs(gun, saat));
+    if (SINIR.size >= 20_000) SINIR.clear();
+    SINIR.set(k, t);
+  }
+  return t;
+};
 /** Vardiyanın başlangıcı ve bitişi (ms). Tanımlı olmayan vardiyada NaN: hiçbir karşılaştırmaya girmez. */
 export const vardiyaBasi = (gun, no) => (bul(no) ? an(gun, bul(no).basSaat) : NaN);
 export const vardiyaSonu = (gun, no) => (bul(no) ? an(gun, bul(no).bitSaat) : NaN);

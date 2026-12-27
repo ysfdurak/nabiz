@@ -175,9 +175,9 @@ const hedefRozeti = (t) => (t.durum !== 'acik' || !t.hedef ? null : t.gecikti ? 
 const ertelemeRozeti = (t) => (t.durum === 'acik' && t.erteleme ? rozet('turuncu', __('Ertelendi · ilk hedef {0}', [hedefGun(t.ilkHedef)])) : null);
 /** Sorumlu olabilecekler: kırmızıda teknisyen, beyazda operatör ve teknisyen (kurallar.js ile aynı). */
 const sorumlular = (renk) => aktifKisiler().filter((k) => (renk === 'kirmizi' ? k.rol === 'teknisyen' : ['operator', 'teknisyen'].includes(k.rol)));
-/** datetime-local alanının değeri, Türkiye saatiyle (sunucu da öyle okur). */
-const yerelAn = (kaymaMs = 0) => new Date(Date.now() + kaymaMs + 3 * 3600e3).toISOString().slice(0, 16);
-const bugunGun = () => OrtakZaman.trGunu();
+/** datetime-local alanının değeri, kurulumun saatiyle (sunucu da öyle okur). */
+const yerelAn = (kaymaMs = 0) => OrtakSaat.kurulumYerel(Date.now() + kaymaMs);
+const bugunGun = () => OrtakSaat.kurulumGunu();
 // Yüzde işareti Türkçede başta (%36), İngilizcede sonda (36%)
 const yuzdeIsareti = (n) => (window.DIL === 'en' ? `${n}%` : `%${n}`);
 const yuzde = (x) => (x == null ? '–' : yuzdeIsareti(Math.round(x * 100)));
@@ -596,7 +596,7 @@ function oeeHesabi(o, h = null) {
 }
 
 /** Türkiye günü (YYYY-AA-GG), n gün önce. */
-const trGunu = (n = 0) => OrtakZaman.gunEkle(OrtakZaman.trGunu(), -n);
+const trGunu = (n = 0) => OrtakZaman.gunEkle(OrtakSaat.kurulumGunu(), -n);
 
 /**
  * Ekipman OEE ayrıntısı (17 Aralık 2026 kör testi): tarih aralığı ve vardiya seçilir; o dönemin oranları, nasıl
@@ -1617,7 +1617,7 @@ async function pinSayfasi() {
     el('div', { class: 'tablo-kap' }, el('table', { class: 'tablo' }, el('thead', {}, el('tr', {}, ...[__('Kişi'), __('Kod'), __('Rol'), 'PIN', ''].map((b) => el('th', {}, b)))), el('tbody', {}, ...S.kisiler.map(satir)))),
     el('h2', {}, __('Son işlemler')),
     el('div', { class: 'tablo-kap' }, el('table', { class: 'tablo' }, el('thead', {}, el('tr', {}, ...[__('Zaman'), __('Kaydeden'), __('Kimin adına'), __('İşlem')].map((b) => el('th', {}, b)))),
-      el('tbody', {}, ...iz.iz.map((r) => el('tr', {}, el('td', {}, new Date(r.zaman).toLocaleString('tr-TR')), el('td', {}, r.kaydeden), el('td', {}, r.adina || '—'), el('td', {}, r.islem)))))));
+      el('tbody', {}, ...iz.iz.map((r) => el('tr', {}, el('td', {}, new Date(r.zaman).toLocaleString('tr-TR', { timeZone: OrtakSaat.saatDilimi() })), el('td', {}, r.kaydeden), el('td', {}, r.adina || '—'), el('td', {}, r.islem)))))));
 }
 
 let girisModuIpucu = null;
