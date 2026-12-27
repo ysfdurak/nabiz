@@ -1717,6 +1717,7 @@ async function tanimlarSayfasi(q) {
         el('p', {}, __('Dosya okundu. Uygularsan bu tiplerin listesi dosyadakiyle değişir (dosyada olmayan tipler aynı kalır):')),
         el('ul', {}, ...d.ozet.map((x) => el('li', {}, __('{0}: {1} aktif madde{2}', [__d(v.tipler[x.tip].ad), x.aktif, x.pasif ? __(', {0} pasif', [x.pasif]) : ''])))),
         ...d.uyarilar.map((u) => el('p', {}, u.kod === 'alan-dolduruldu' ? __('{0} satırın sonu eksik (ilki {1}. satır), boş sayıldı: satır yarıda kesilmiş olabilir.', [u.sayi, u.ilk]) : uyariMetni(u, window.DIL))),
+        d.yakinAdlar.length ? el('div', { id: 'yakin-adlar' }, el('p', {}, __('Harfi farklı yazılmış ad kayıtlı olanla aynı sayıldı; değilse kodu yazılmalı:')), el('ul', {}, ...d.yakinAdlar.map((x) => el('li', {}, `${x.yazilan} → ${x.eslesen}`)))) : null,
         eksik ? el('p', {}, __('Dosyada olmayan sütun: {0}. Var olan maddelerde bunlar değişmez.', [eksik]), d.eksikSutun.yeniVar ? ` ${__('Yeni maddeler beyaz, emniyet işaretsiz ve arıza türsüz eklenir.')}` : '') : null,
         d.pasifKalan.length ? el('div', {}, el('p', {}, __('{0} madde kaldırılmış durumda; Durum sütunu olmadığı için öyle kalır:', [d.pasifKalan.length])), maddeListesi(d.pasifKalan)) : null,
         d.emniyetKalkan.length ? el('div', { id: 'emniyet-kalkan' }, el('p', {}, __('{0} maddenin emniyet işareti kalkacak (dosyada "hayır" yazıyor):', [d.emniyetKalkan.length])), maddeListesi(d.emniyetKalkan)) : null,

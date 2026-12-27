@@ -122,3 +122,18 @@ test('kısa satır notu yalnız sonuç değişebilecekse çıkar: türü kayıtl
     assert.deepEqual(await not([`${s[0]};FL-FRN;`, `${s[1]};FL-HID;`, s[2], 'forklift;kemer;Emniyet kem']), [['alan-dolduruldu', 1, 5]], 'satır yarıda kesilmiş');
   } finally { await w.kapat(); }
 });
+
+test('K3: "KIL" ile "KİL" yazılan maddeler ayrıdır; yalnız biri kayıtlıysa eşleşme önizlemede söylenir', async () => {
+  const w = await kur([...KURUM, ['kil_a', 'KIL fırça yerinde', 'kirmizi', true, null, false]]);
+  try {
+    const oku = async () => (await w.iste('/v1/tanimlar')).kontrolListeleri.forklift.filter((m) => /fırça yerinde/i.test(m.metin) && !m.pasif).map((m) => [m.kod === 'kil_a', m.metin, m.renk, !!m.emniyet]);
+    const tek = await w.ice(dosya(['Tip', 'Madde'], [...KURUM, ['', 'KİL fırça yerinde']]), { dene: true });
+    assert.deepEqual([tek.yakinAdlar, tek.kapanacak.sayi], [[{ yazilan: 'KİL fırça yerinde', eslesen: 'KIL fırça yerinde' }], 0]);
+    // İkisi de dosyada: İ'li satır önce gelse de kayıtlı madde kendi satırına bağlanır, öteki yeni maddedir
+    const iki = dosya(['Tip', 'Madde', 'Renk'], [...KURUM, ['', 'KİL fırça yerinde', 'beyaz'], ['', 'KIL fırça yerinde', 'kirmizi']]);
+    assert.deepEqual((await w.ice(iki, { dene: true })).yakinAdlar, []);
+    assert.equal((await w.ice(iki)).durum, 200);
+    assert.deepEqual(await oku(), [[false, 'KİL fırça yerinde', 'beyaz', false], [true, 'KIL fırça yerinde', 'kirmizi', true]]);
+    assert.deepEqual((await w.ice(dosya(['Tip', 'Madde'], [['', 'kıl FIRÇA yerinde']]), { dene: true })).yakinAdlar, [], 'yalnız büyük küçük harf farkı söylenmez');
+  } finally { await w.kapat(); }
+});

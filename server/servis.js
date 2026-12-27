@@ -12,6 +12,7 @@ import { a3Taslagi } from '../src/cekirdek/a3.js';
 import { sabahOzeti } from '../src/cekirdek/sabah-ozeti.js';
 import { bakimTablosu, bakimTakvimi, ekipmanSapmalari } from '../src/cekirdek/bakim.js';
 import { olgunluk } from '../src/cekirdek/olgunluk.js';
+import { adEsle } from '../src/cekirdek/ad-esle.js';
 import { adAnahtari } from '../src/cekirdek/ortak-metin.js';
 
 export class KuralHatasi extends Error {
@@ -113,23 +114,30 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
    * Kodu listede olmayan ama metni KULLANIMDAKİ bir maddeyle aynı olan satır da o maddedir (6-05): eski kod korunur, `kodFarkli`ya
    * yazılır ve ekranda söylenir. Yoksa onaysız uygulayınca madde iki kez aktif olurdu. alinmayan: dosyada olup okunamayan kodlar.
    */
-  function kodsuzEsle(liste, onceki, { kodFarkli = [], alinmayan = [] } = {}) {
+  function kodsuzEsle(liste, onceki, { kodFarkli = [], alinmayan = [], yakinAdlar = [] } = {}) {
     if (!Array.isArray(liste)) return liste;
     const kodlu = (m) => typeof m?.kod === 'string' && m.kod.trim() !== '';
     const kullanilan = new Set([...liste.filter(kodlu).map((m) => m.kod.trim()), ...alinmayan]);
     const mevcutKod = new Set(onceki.map((m) => m.kod));
     const sirali = [...onceki.filter((m) => !m.pasif), ...onceki.filter((m) => m.pasif)];
     const duz = (x) => String(x).trim().replace(/\s+/g, ' ');
-    const bul = (metin, yalnizAktif) => {
-      const aday = sirali.filter((m) => !kullanilan.has(m.kod) && !(yalnizAktif && m.pasif));
-      const ayni = aday.find((m) => m.metin === duz(metin) || __d(m.metin) === duz(metin));
-      if (ayni) return ayni;
-      const yakin = aday.filter((m) => [m.metin, __d(m.metin)].some((x) => adAnahtari(x) === adAnahtari(metin)));
-      return yakin.length === 1 ? yakin[0] : null;
+    const adaylar = (yalnizAktif) => sirali.filter((m) => !kullanilan.has(m.kod) && !(yalnizAktif && m.pasif));
+    const eslenir = (m) => typeof m?.metin === 'string' && !(kodlu(m) && mevcutKod.has(m.kod.trim()));
+    // Önce bütün satırların birebir eşi: "KIL …" satırı, dosyada ayrıca bulunan "KİL …" maddesinin yerini almasın (K3)
+    const es = new Map();
+    for (const m of liste) if (eslenir(m)) {
+      const e = adaylar(kodlu(m)).find((x) => x.metin === duz(m.metin) || __d(x.metin) === duz(m.metin));
+      if (e) { es.set(m, e); kullanilan.add(e.kod); }
+    }
+    const bul = (m) => {
+      if (es.has(m)) return es.get(m);
+      const { kayit, yakin } = adEsle(adaylar(kodlu(m)), m.metin, (x) => [x.metin, __d(x.metin)]);
+      if (kayit && yakin) yakinAdlar.push({ yazilan: duz(m.metin), eslesen: __d(kayit.metin) });
+      return kayit;
     };
     return liste.map((m) => {
-      if (typeof m?.metin !== 'string' || (kodlu(m) && mevcutKod.has(m.kod.trim()))) return m;
-      const e = bul(m.metin, kodlu(m));
+      if (!eslenir(m)) return m;
+      const e = bul(m);
       if (!e) return m;
       kullanilan.add(e.kod);
       if (kodlu(m)) kodFarkli.push({ kod: e.kod, dosyada: m.kod.trim(), metin: e.metin });
@@ -783,7 +791,14 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
       if (!t.satirlar.length && !yazmaEngeli(t)) throw new KuralHatasi(__('Dosyada başlık satırından sonra en az bir madde olmalı.'));
       const norm = (x) => baslikAnahtari(x);
       const tipler = ana().tipler;
-      const tipBul = (x) => { const n = norm(x); return Object.keys(tipler).find((k) => k === n || norm(tipler[k].ad) === n || norm(__d(tipler[k].ad)) === n) ?? null; };
+      const yakinAdlar = [], tipBellek = new Map();
+      const tipBul = (x) => {
+        if (tipBellek.has(x)) return tipBellek.get(x);
+        const n = norm(x), { kayit, yakin } = Object.hasOwn(tipler, n) ? { kayit: n } : adEsle(Object.keys(tipler), x, (k) => [tipler[k].ad, __d(tipler[k].ad)]);
+        if (kayit && yakin) yakinAdlar.push({ yazilan: x, eslesen: __d(tipler[kayit].ad) });
+        tipBellek.set(x, kayit);
+        return kayit;
+      };
       const var_ = (alan) => alan in t.eslesme;
       // Tanınmayan söz "hayır" ya da "aktif" sayılmaz (K5): satır numarasıyla söylenir. '' boş hücredir; tek çizgi de boş demektir.
       const sozluk = (x, evet, hayir) => (/^[-–—]*$/.test(x) ? '' : /^[✓✔☑+]$/.test(x) || evet.includes(norm(x)) ? true : hayir.includes(norm(x)) ? false : '?');
@@ -829,7 +844,7 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
       let yeniVar = false;
       for (const [tip, ogeler] of Object.entries(gruplar)) {
         const eski = new Map(listeTum(kum, tip).map((m) => [m.kod, m]));
-        const gelen = kodsuzEsle(ogeler.map((x) => x.m), listeTum(kum, tip), { kodFarkli, alinmayan }).map((m) => (m.renk === undefined && !eski.has(m.kod) ? { ...m, renk: 'beyaz' } : m));
+        const gelen = kodsuzEsle(ogeler.map((x) => x.m), listeTum(kum, tip), { kodFarkli, alinmayan, yakinAdlar }).map((m) => (m.renk === undefined && !eski.has(m.kod) ? { ...m, renk: 'beyaz' } : m));
         const d = kontrolListesiDogrula(gelen, { tip, turler: ana().arizaTurleri, onceki: listeTum(kum, tip) });
         for (const h of d.hatalar) hatalar.push(h.sira ? __('{0}. satır: {1}', [ogeler[h.sira - 1].sira, tanimHataMetni([{ ...h, sira: 0 }])]) : `${__d(tipler[tip].ad)}: ${tanimHataMetni([h])}`);
         if (d.hatalar.length) { sonuc[tip] = d.liste; continue; }
@@ -844,7 +859,7 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
         sonuc[tip] = kapi.liste;
       }
       const eksikSutun = { sutunlar: ['renk', 'emniyet', 'tur', 'durum'].filter((x) => !var_(x)), yeniVar };
-      const bilgi = { emniyetSoru, emniyetKalkan, pasifKalan, eksikSutun };
+      const bilgi = { yakinAdlar, emniyetSoru, emniyetKalkan, pasifKalan, eksikSutun };
       if (hatalar.length) throw new KuralHatasi(hatalar.slice(0, 10).join(' '), { ek: { hatalar } });
       const { listeler, kapanacak } = kapatmaKapisi(kum, Object.fromEntries(Object.entries(gruplar).map(([tip, ogeler]) =>
         [tip, { liste: sonuc[tip], gelen: sonuc[tip].slice(0, ogeler.length).map((m) => m.kod), satirlar: ogeler.map((x) => x.sira) }])), engel ? [] : g.kapatOnay, { dene: g.dene && !engel });
