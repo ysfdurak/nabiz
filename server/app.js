@@ -10,7 +10,8 @@ import QRCode from 'qrcode';
 import { gercekIp, sinirAnahtari } from './gercek-ip.js';
 import { FOTO_SINIRI, KuralHatasi, servisOlustur } from './servis.js';
 import { createMcpHandler } from './mcp.js';
-import { csv, csvGonder } from './csv.js';
+import { setImmediate as siraVer } from 'node:timers/promises';
+import { csv, csvGonder, hucre } from './csv.js';
 import { kancaOlustur } from './kanca.js';
 import { istanbulGunu } from '../src/cekirdek/zaman.js';
 import { ayrilisSuzgeci } from '../src/cekirdek/kurallar.js';
@@ -142,6 +143,35 @@ export function createApp({ config, store, ana: anaHam, ariza, analiz, log = () 
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.setHeader('Cache-Control', 'no-store');
     res.end(JSON.stringify(veri));
+  }
+
+  /**
+   * CSV'yi parça parça yazar: biçim csv.js › csv() ile aynıdır, dosya bellekte bütün olarak kurulmaz. İstemci yavaşsa beklenir,
+   * koparsa okuma durur. Parçalar arasında sıra başka isteklere verilir. Yazarken hata olursa bağlantı koparılır: yanıt düzgün
+   * bitirilseydi yarım dosya tam sanılırdı.
+   */
+  async function csvAkisi(req, res, dosyaAdi, basliklar, parcalar) {
+    const en = globalThis.I18N_DIL() === 'en', ayrac = en ? ',' : ';';
+    // İngilizce demoda kişi adları çevrilir: adlar-en.mjs yalnız res.end'i sarar, akışta parça burada çevrilir
+    const cevir = req.adlarTr && adlar ? adlar.en : (x) => x;
+    const yaz = (satirlar) => cevir(satirlar.map((r) => r.map((v) => hucre(v, en)).join(ayrac) + '\r\n').join(''));
+    const bosalsin = () => new Promise((coz) => {
+      const bitti = () => { res.off('drain', bitti); res.off('close', bitti); coz(); };
+      res.once('drain', bitti); res.once('close', bitti);
+    });
+    res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="${dosyaAdi.replace(/[^A-Za-z0-9._-]/g, '-')}"`, 'cache-control': 'no-store' });
+    if (req.method === 'HEAD') return void res.end();
+    try {
+      res.write('\uFEFF' + yaz([basliklar]));
+      for (const satirlar of parcalar) {
+        if (res.destroyed) return;
+        if (!res.write(yaz(satirlar))) await bosalsin(); else await siraVer();
+      }
+      res.end();
+    } catch (err) {
+      log(`Beklenmeyen hata: ${err?.stack || err}`);
+      res.destroy(err);
+    }
   }
 
   /** Gövdeyi okur; sınır aşılırsa okumayı keser (beyana güvenmez, sayarak). */
@@ -424,8 +454,10 @@ export function createApp({ config, store, ana: anaHam, ariza, analiz, log = () 
     // Excel'de açılan dışa aktarma (formül önlemli CSV; sablonlar/kurum-paketi/node/csv.js)
     if ((path === '/v1/disa/etiketler.csv' || path === '/v1/disa/oee.csv') && !yazma) {
       const etiketMi = path.endsWith('etiketler.csv');
-      const { basliklar, satirlar } = etiketMi ? servis.disaEtiketler(kum, q) : await servis.disaOee(kum, q);
-      return csvGonder(res, `nabiz-${etiketMi ? (globalThis.I18N_DIL() === 'en' ? 'tags' : 'etiketler') : 'oee'}-${istanbulGunu(simdi())}.csv`, csv(basliklar, satirlar));
+      const ad = `nabiz-${etiketMi ? (globalThis.I18N_DIL() === 'en' ? 'tags' : 'etiketler') : 'oee'}-${istanbulGunu(simdi())}.csv`;
+      if (etiketMi) { const d = servis.disaEtiketler(kum, q); return csvAkisi(req, res, ad, d.basliklar, d.parcalar()); }
+      const { basliklar, satirlar } = await servis.disaOee(kum, q);
+      return csvGonder(res, ad, csv(basliklar, satirlar));
     }
     if (path === '/v1/guvenilirlik' && !yazma) return json(res, 200, await servis.guvenilirlik());
     m = /^\/v1\/a3\/([A-Z0-9]{2,4}-[A-Z0-9]{1,6})$/.exec(path);

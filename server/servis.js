@@ -2,7 +2,7 @@
 // Her işlem bir "kum" (alan) içinde çalışır: 'ana' ya da ziyaretçinin kendi alanı (store.js).
 import './i18n.js';
 import { KONTROL_LISTELERI, listeBul } from '../src/cekirdek/kontrol-listeleri.js';
-import { IceAktarmaHatasi, baslikAnahtari, tabloOku } from '../web/ice-aktarma.js';
+import { IceAktarmaHatasi, baslikAnahtari, kapanacaklar, kodMetni, tabloOku, yazmaEngeli } from '../web/ice-aktarma.js';
 import { ASAMALAR, BEKLEME_NEDENLERI, kontrolListesiDogrula, EMNIYET_IZLEME_GUN, RENKLER, asamaSureleri, atamaYetkisi, buVardiyaKontrolu, kontrolVardiyasi, etiketsizSorunlar, geciktiMi, hizliKontrolMu, kontrolUyumu, sorumluOlabilirMi, varsayilanHedef, vardiyaBul, yetkiliMi } from '../src/cekirdek/kurallar.js';
 import { anMs, gecerliGun, gunEkle, gunFarki, isoTr, istanbulGunu } from '../src/cekirdek/zaman.js';
 import { DUNYA_SINIFI, DURUS_KAYIPLARI, durusEkle, oeeRaporu, oeeTopla } from '../src/cekirdek/oee.js';
@@ -104,6 +104,51 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
   };
   const listeTum = (kum, tip) => tumListeler(kum)[tip] ?? [];
   const listeAktif = (kum, tip) => listeTum(kum, tip).filter((m) => !m.pasif);
+  /**
+   * Kodu yazılmamış satır, metni aynı olan mevcut maddedir (5-03, 27 Aralık 2026): eskiden yeni madde sayılıyor, onaylanmayan
+   * eskilerle liste iki katına çıkıyordu (6 madde → 12). Önce birebir metin, sonra harf ve boşluk farkı yok sayılarak TEK aday;
+   * kullanımda olan madde pasif olandan önce gelir, dosyada kodu yazılı madde aday değildir. Metin sütunundan başka bir şey
+   * yazmayan satır (bos) maddenin rengini, emniyetini ve arıza türünü değiştirmez: yoksa fren maddesi sessizce beyaza dönerdi.
+   */
+  function kodsuzEsle(liste, onceki) {
+    if (!Array.isArray(liste)) return liste;
+    const kodlu = (m) => typeof m?.kod === 'string' && m.kod.trim() !== '';
+    const kullanilan = new Set(liste.filter(kodlu).map((m) => m.kod.trim()));
+    const sirali = [...onceki.filter((m) => !m.pasif), ...onceki.filter((m) => m.pasif)];
+    const duz = (x) => String(x).trim().replace(/\s+/g, ' ');
+    const bul = (metin) => {
+      const aday = sirali.filter((m) => !kullanilan.has(m.kod));
+      const ayni = aday.find((m) => m.metin === duz(metin) || __d(m.metin) === duz(metin));
+      if (ayni) return ayni;
+      const yakin = aday.filter((m) => [m.metin, __d(m.metin)].some((x) => adAnahtari(x) === adAnahtari(metin)));
+      return yakin.length === 1 ? yakin[0] : null;
+    };
+    return liste.map((m) => {
+      if (kodlu(m) || typeof m?.metin !== 'string') return m;
+      const e = bul(m.metin);
+      if (!e) return m;
+      kullanilan.add(e.kod);
+      return { ...m, kod: e.kod, ...(m.metin.trim() === __d(e.metin) ? { metin: e.metin } : {}),
+        ...(m.bos?.renk ? { renk: e.renk } : {}), ...(m.bos?.emniyet ? { emniyet: e.emniyet === true } : {}), ...(m.bos?.tur ? { tur: e.tur ?? null } : {}) };
+    });
+  }
+  /**
+   * K2 kapatma kapısı (ortak şablon 2.1.0 `kapanacaklar`): gelen listede olmayan aktif madde yalnız `onay`da ("tip/kod") adı
+   * geçiyorsa pasif olur. Bütün yollar buradan geçer: Excel'den alma, düzenleyici, hazır listeye dönüş.
+   * gelen: { [tip]: { liste (kontrolListesiDogrula sonucu), gelen: [kod], satirlar?: [Excel satırı] } }
+   */
+  function kapatmaKapisi(kum, gelen, onay, { dene = false } = {}) {
+    const tipListesi = Object.keys(gelen);
+    const k = kapanacaklar(tipListesi.flatMap((tip) => listeAktif(kum, tip).map((m) => `${tip}/${m.kod}`)), tipListesi.flatMap((tip) => gelen[tip].gelen.map((kod) => `${tip}/${kod}`)),
+      { satirlar: tipListesi.flatMap((tip) => gelen[tip].satirlar ?? []), onaylanan: Array.isArray(onay) ? onay.slice(0, 5000).map(String) : [] });
+    const acikKalan = new Set(dene ? [] : k.kapanacak.filter((a) => !k.kapat.includes(a)));
+    const eski = (tip, kod) => listeTum(kum, tip).find((m) => m.kod === kod);
+    const listeler = Object.fromEntries(tipListesi.map((tip) => [tip, gelen[tip].liste.map((m) => (acikKalan.has(`${tip}/${m.kod}`) ? eski(tip, m.kod) : m))]));
+    const kapanacak = { ...k, maddeler: k.kapanacak.map((a) => { const [tip, kod] = a.split('/'); return { anahtar: a, tip, kod, metin: eski(tip, kod).metin }; }) };
+    const cok = dene ? undefined : tipListesi.find((tip) => listeler[tip].filter((m) => !m.pasif).length > 15);
+    if (cok) throw new KuralHatasi(__('{0}: listede olmayan maddeler pasife alınmazsa 15 maddeyi geçiyor. Hiçbir şey değişmedi; kaldırılacak maddeler onaylanmalı.', [__d(ana().tipler[cok].ad)]), { ek: { kapanacak } });
+    return { listeler, kapanacak };
+  }
   const kisiBul = (kod) => ana().kisiler.find((k) => k.kod === kod);
 
   function ekipmanZorunlu(kod) {
@@ -175,6 +220,7 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
     }, simdi());
   }
 
+  const emniyetMaddesi = (kum, e) => !!e.madde && listeTum(kum, ekipmanBul(e.ekipman)?.tip).find((m) => m.kod === e.madde)?.emniyet === true;
   const etiketGorunumu = (e) => e && ({
     ...e,
     olusturma: isoTr(e.olusturma),
@@ -185,7 +231,7 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
     kapatanAd: e.kapatan ? kisiBul(e.kapatan)?.ad ?? e.kapatan : null,
     sorumluAd: e.sorumlu ? kisiBul(e.sorumlu)?.ad ?? e.sorumlu : null,
     cagrilanAd: e.cagrilan ? kisiBul(e.cagrilan)?.ad ?? e.cagrilan : null,
-    emniyet: !!e.madde && listeTum(e.kum, ekipmanBul(e.ekipman)?.tip).find((m) => m.kod === e.madde)?.emniyet === true,
+    emniyet: emniyetMaddesi(e.kum, e),
     gecikti: geciktiMi(e, istanbulGunu(simdi())),
     gecikmeGun: geciktiMi(e, istanbulGunu(simdi())) ? gunFarki(e.hedef, istanbulGunu(simdi())) : 0,
     maddeMetni: e.madde ? listeTum(e.kum, ekipmanBul(e.ekipman)?.tip).find((m) => m.kod === e.madde)?.metin ?? null : null,
@@ -628,23 +674,34 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
         anaVeriKaynagi: ariza.acik ? 'ariza' : 'gomulu',
       };
     },
+    /**
+     * Listeyi düzenleyicinin gönderdiğiyle değiştirir. Gönderilen listede HİÇ olmayan aktif madde kendiliğinden pasif olmaz (K2,
+     * 27 Aralık 2026): ekran açıkken başka biri eklemiş olabilir. `kapanacak`ta döner, `kapatOnay`da adı geçen pasif olur.
+     * Ekranda "Kaldır" denen madde listede pasif: true ile gelir; o açık istektir, onay sorulmaz.
+     */
     kontrolTanimKaydet(kum, g = {}) {
       const kisi = kisiZorunlu(g.kisi, 'tanim');
       const tip = typeof g.tip === 'string' && ana().tipler[g.tip] ? g.tip : null;
       if (!tip) throw new KuralHatasi(__('Ekipman tipi tanınmıyor.'));
-      const { liste, hatalar } = kontrolListesiDogrula(g.liste, { tip, turler: ana().arizaTurleri, onceki: listeTum(kum, tip) });
+      const { liste, hatalar } = kontrolListesiDogrula(kodsuzEsle(g.liste, listeTum(kum, tip)), { tip, turler: ana().arizaTurleri, onceki: listeTum(kum, tip) });
       if (hatalar.length) throw new KuralHatasi(tanimHataMetni(hatalar), { ek: { hatalar } });
-      store.kontrolTanimYaz(kum, tip, liste, kisi.kod, simdi());
+      const { listeler, kapanacak } = kapatmaKapisi(kum, { [tip]: { liste, gelen: liste.slice(0, g.liste.length).map((m) => m.kod) } }, g.kapatOnay);
+      store.kontrolTanimYaz(kum, tip, listeler[tip], kisi.kod, simdi());
       tanimOnbellek.delete(kum);
-      return this.tanimlar(kum);
+      return { ...this.tanimlar(kum), kapanacak };
     },
+    /** Hazır listeye dönüş: hazır listede olmayan aktif madde de onaysız kalkmaz (K2); `dene` yalnız kapanacakları döndürür. */
     kontrolTanimVarsayilan(kum, g = {}) {
-      kisiZorunlu(g.kisi, 'tanim');
+      const kisi = kisiZorunlu(g.kisi, 'tanim');
       const tip = typeof g.tip === 'string' && ana().tipler[g.tip] ? g.tip : null;
       if (!tip) throw new KuralHatasi(__('Ekipman tipi tanınmıyor.'));
-      store.kontrolTanimSil(kum, tip);
+      const hazir = KONTROL_LISTELERI[tip] ?? [], kodlar = hazir.map((m) => m.kod);
+      const { listeler, kapanacak } = kapatmaKapisi(kum, { [tip]: { liste: [...hazir, ...listeTum(kum, tip).filter((m) => !kodlar.includes(m.kod)).map((m) => ({ ...m, pasif: true }))], gelen: kodlar } }, g.kapatOnay, { dene: g.dene });
+      if (g.dene) return { dene: true, kapanacak };
+      if (kapanacak.onayGerekir) store.kontrolTanimYaz(kum, tip, listeler[tip], kisi.kod, simdi());
+      else store.kontrolTanimSil(kum, tip);
       tanimOnbellek.delete(kum);
-      return this.tanimlar(kum);
+      return { ...this.tanimlar(kum), kapanacak };
     },
     /** Excel için: tip;kod;madde;renk;emniyet;arıza türü;durum (her tip, pasifler dahil). */
     disaKontrolListeleri(kum) {
@@ -657,6 +714,8 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
     /**
      * Excel'den içe aktarma: dosyadaki her tip için liste baştan yazılır (dosyada olmayan tip değişmez). Bir satırda hata
      * varsa hiçbir şey yazılmaz; hata satır numarasıyla döner. Önce "dene" ile önizlenir.
+     * Dosyada olmayan aktif madde kendiliğinden pasif olmaz: `kapanacak` listesinde döner, `kapatOnay`da adı geçen ("tip/kod")
+     * pasife alınır, ötekiler aktif kalır. Eklenen ve değişen maddeler bunu beklemez.
      */
     kontrolCsvIce(kum, g = {}) {
       const kisi = kisiZorunlu(g.kisi, 'tanim');
@@ -670,6 +729,12 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
         if (err instanceof IceAktarmaHatasi) throw new KuralHatasi(err.message);
         throw err;
       }
+      const engel = yazmaEngeli(t);
+      if (engel) {
+        const kalan = engel.satirlar.length - 20;
+        throw new KuralHatasi([__('Dosya listenin tamamı sayıldığı için eksik ya da kuşkulu okunan satırla kayıt yapılmaz. Hiçbir şey değişmedi.'),
+          ...engel.satirlar.slice(0, 20).map((x) => __('{0}. satır: {1}', [x.satir, kodMetni(x.neden)])), ...(kalan > 0 ? [__('… ve {0} satır daha', [kalan])] : [])].join('\n'), { ek: { engel } });
+      }
       if (t.eksik.includes('tip') || t.eksik.includes('metin')) throw new KuralHatasi(__('Başlıkta en az "Tip" ve "Madde" sütunları olmalı (Excel\'e aktar ile şablon alınabilir).'));
       if (!t.satirlar.length) throw new KuralHatasi(__('Dosyada başlık satırından sonra en az bir madde olmalı.'));
       const norm = (x) => baslikAnahtari(x);
@@ -682,21 +747,26 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
         const tip = tipBul(r.tip);
         if (!tip) { hatalar.push(__('{0}. satır: tip tanınmıyor ("{1}").', [sira, r.tip])); continue; }
         const rn = norm(r.renk);
-        (gruplar[tip] ||= []).push({ sira, m: { kod: r.kod || undefined, metin: r.metin, renk: ['kirmizi', 'red', 'k'].includes(rn) ? 'kirmizi' : ['beyaz', 'white', 'b', ''].includes(rn) ? 'beyaz' : rn,
+        // bos: kodsuz satır mevcut maddeye metniyle eşlenirse dosyanın söylemediği özellikler korunur (kodsuzEsle)
+        (gruplar[tip] ||= []).push({ sira, m: { kod: r.kod || undefined, bos: { renk: !r.renk, emniyet: !r.emniyet, tur: !r.tur }, metin: r.metin, renk: ['kirmizi', 'red', 'k'].includes(rn) ? 'kirmizi' : ['beyaz', 'white', 'b', ''].includes(rn) ? 'beyaz' : rn,
           emniyet: evet(r.emniyet), tur: r.tur || null, pasif: ['pasif', 'inactive'].includes(norm(r.durum)) } });
       }
       const sonuc = {};
       for (const [tip, ogeler] of Object.entries(gruplar)) {
-        const d = kontrolListesiDogrula(ogeler.map((x) => x.m), { tip, turler: ana().arizaTurleri, onceki: listeTum(kum, tip) });
+        const d = kontrolListesiDogrula(kodsuzEsle(ogeler.map((x) => x.m), listeTum(kum, tip)), { tip, turler: ana().arizaTurleri, onceki: listeTum(kum, tip) });
         for (const h of d.hatalar) hatalar.push(h.sira ? __('{0}. satır: {1}', [ogeler[h.sira - 1].sira, tanimHataMetni([{ ...h, sira: 0 }])]) : `${__d(tipler[tip].ad)}: ${tanimHataMetni([h])}`);
         sonuc[tip] = d.liste;
       }
       if (hatalar.length) throw new KuralHatasi(hatalar.slice(0, 10).join(' '), { ek: { hatalar } });
+      const { listeler, kapanacak } = kapatmaKapisi(kum, Object.fromEntries(Object.entries(gruplar).map(([tip, ogeler]) =>
+        [tip, { liste: sonuc[tip], gelen: sonuc[tip].slice(0, ogeler.length).map((m) => m.kod), satirlar: ogeler.map((x) => x.sira) }])), g.kapatOnay, { dene: g.dene });
+      // Denemenin özeti dosyadaki listeyi (hepsi onaylanırsa) sayar; yazarken onaylanmayan madde aktif kalır
+      Object.assign(sonuc, listeler);
       const ozet = Object.entries(sonuc).map(([tip, l]) => ({ tip, aktif: l.filter((m) => !m.pasif).length, pasif: l.filter((m) => m.pasif).length }));
-      if (g.dene) return { dene: true, ozet };
+      if (g.dene) return { dene: true, ozet, kapanacak };
       for (const [tip, l] of Object.entries(sonuc)) store.kontrolTanimYaz(kum, tip, l, kisi.kod, simdi());
       tanimOnbellek.delete(kum);
-      return { ...this.tanimlar(kum), ozet };
+      return { ...this.tanimlar(kum), ozet, kapanacak };
     },
 
     etiketDetay(kum, id) {
@@ -715,16 +785,21 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
       };
     },
 
-    /** Liste en çok ETIKET_SAYFA satır döner; toplam ve devamiVar kesildiğini söyler, atla ile devamı istenir (NB-09). */
-    etiketler(kum, q = {}, { limit = ETIKET_SAYFA } = {}) {
+    /** Etiket listesinin ve dışa aktarmanın ortak süzgeci (adresteki sorgudan). */
+    etiketSuzgeci(q = {}) {
       const durum = ['acik', 'kapali'].includes(q.durum) ? q.durum : undefined;
       const renk = RENKLER[q.renk] ? q.renk : undefined;
       if (q.ekipman) ekipmanZorunlu(q.ekipman);
       if (q.sorumlu && !kisiBul(q.sorumlu)) throw new KuralHatasi(__('Sorumlu kişi tanınmıyor.'));
       const geciken = q.geciken === true || q.geciken === 'true' || q.geciken === '1';
+      return { durum, renk, ekipman: q.ekipman || undefined, sorumlu: q.sorumlu || undefined, gecikenBugun: geciken ? istanbulGunu(simdi()) : undefined };
+    },
+
+    /** Liste en çok ETIKET_SAYFA satır döner; toplam ve devamiVar kesildiğini söyler, atla ile devamı istenir (NB-09). */
+    etiketler(kum, q = {}, { limit = ETIKET_SAYFA } = {}) {
+      const suzgec = this.etiketSuzgeci(q);
       if (q.atla != null && q.atla !== '' && !/^\d{1,6}$/.test(String(q.atla))) throw new KuralHatasi(__('atla 0 ya da pozitif tam sayı olmalı.'));
       const atla = Number(q.atla || 0);
-      const suzgec = { durum, renk, ekipman: q.ekipman || undefined, sorumlu: q.sorumlu || undefined, gecikenBugun: geciken ? istanbulGunu(simdi()) : undefined };
       const etiketler = store.etiketler(kum, { ...suzgec, oncelikBugun: istanbulGunu(simdi()), limit, atla }).map(etiketGorunumu);
       const toplam = store.etiketSayisi(kum, suzgec);
       return { toplam, devamiVar: atla + etiketler.length < toplam, etiketler };
@@ -938,23 +1013,35 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
       };
     },
 
-    /** Dışa aktarma (Excel'de açılan CSV): etiketler (ekrandaki süzgeçle, BÜTÜN satırlar: sınır yok) ve OEE (ekipman başına). */
-    disaEtiketler(kum, q = {}) {
-      const liste = this.etiketler(kum, { ...q, atla: 0 }, { limit: null }).etiketler; // Excel'e bütün satırlar gider: sınırsız (K2)
-      // Aşama süreleri (17 Aralık 2026): bekleme, iş ve beklemede süreleri tek sorguyla
-      const izler = new Map();
-      for (const x of store.asamaIzleri(kum, liste.map((e) => e.id))) { if (!izler.has(x.etiket)) izler.set(x.etiket, []); izler.get(x.etiket).push(x); }
+    /**
+     * Dışa aktarma (Excel'de açılan CSV): etiketler, ekrandaki süzgeç ve sırayla, BÜTÜN satırlar (sınır yok, K2). Satırlar `parcalar()`
+     * ile sayfa sayfa üretilir ve akışla yazılır (app.js csvAkisi): 320 MB'lık kapta bütün listeyi belleğe almak 100.000 etikette
+     * süreci düşürüyordu (27 Aralık 2026, ikinci tur). Süzgeç hatası ilk parçadan önce fırlar.
+     */
+    disaEtiketler(kum, q = {}, { sayfa = 500 } = {}) {
+      const idler = store.etiketKimlikleri(kum, { ...this.etiketSuzgeci(q), oncelikBugun: istanbulGunu(simdi()) });
       const an = simdi();
       const ASAMA = { acik: __('Açık'), atandi: __('Atandı'), mudahale: __('Müdahalede'), beklemede: __('Beklemede'), onay: __('Onay bekliyor'), kapali: __('Kapalı') };
+      function* parcalar() {
+        for (let i = 0; i < idler.length; i += sayfa) {
+          const liste = store.etiketSayfasi(kum, idler.slice(i, i + sayfa)).map(etiketGorunumu);
+          // Aşama süreleri (17 Aralık 2026): bekleme, iş ve beklemede süreleri sayfa başına tek sorguyla
+          const izler = new Map();
+          for (const x of store.asamaIzleri(kum, liste.map((e) => e.id))) { if (!izler.has(x.etiket)) izler.set(x.etiket, []); izler.get(x.etiket).push(x); }
+          yield liste.map((e) => {
+            const sr = asamaSureleri({ ...e, olusturma: Date.parse(e.olusturma), kapanis: e.kapanis ? Date.parse(e.kapanis) : null }, izler.get(e.id) ?? [], an);
+            return [e.id, e.ekipman, __d(e.ekipmanAd), __d(e.renkAd), e.durum === 'acik' ? __('Açık') : __('Kapalı'), __d(e.aciklama), e.maddeMetni && __d(e.maddeMetni), e.kisiAd,
+              e.olusturma?.slice(0, 16).replace('T', ' '), e.sorumluAd, e.hedef, evetHayir(e.gecikti), e.gecikmeGun, evetHayir(e.durus), e.kapatanAd, e.kapanis?.slice(0, 16).replace('T', ' '), e.kapatmaNotu && __d(e.kapatmaNotu), e.arizaId, e.ilkHedef, e.erteleme,
+              ASAMA[e.asama] ?? e.asama, sr.beklemeDk, sr.isDk, sr.beklemedeDk, e.ret];
+          });
+        }
+      }
       return {
         basliklar: [__('Etiket no'), __('Ekipman kodu'), __('Ekipman'), __('Renk'), __('Durum'), __('Açıklama'), __('Kontrol maddesi'), __('Açan'), __('Açılış'), __('Sorumlu'), __('Hedef'), __('Gecikti'), __('Gecikme (gün)'), __('Duruş'), __('Kapatan'), __('Kapanış'), __('Kapatma notu'), __('Arıza Defteri kaydı'), __('İlk hedef'), __('Erteleme'),
           __('Aşama'), __('Bekleme (dk)'), __('İş süresi (dk)'), __('Beklemede (dk)'), __('Reddedilme')],
-        satirlar: liste.map((e) => {
-          const sr = asamaSureleri({ ...e, olusturma: Date.parse(e.olusturma), kapanis: e.kapanis ? Date.parse(e.kapanis) : null }, izler.get(e.id) ?? [], an);
-          return [e.id, e.ekipman, __d(e.ekipmanAd), __d(e.renkAd), e.durum === 'acik' ? __('Açık') : __('Kapalı'), __d(e.aciklama), e.maddeMetni && __d(e.maddeMetni), e.kisiAd,
-            e.olusturma?.slice(0, 16).replace('T', ' '), e.sorumluAd, e.hedef, evetHayir(e.gecikti), e.gecikmeGun, evetHayir(e.durus), e.kapatanAd, e.kapanis?.slice(0, 16).replace('T', ' '), e.kapatmaNotu && __d(e.kapatmaNotu), e.arizaId, e.ilkHedef, e.erteleme,
-            ASAMA[e.asama] ?? e.asama, sr.beklemeDk, sr.isDk, sr.beklemedeDk, e.ret];
-        }),
+        parcalar,
+        /** Bütün satırlar tek dizide: yalnız küçük liste ve test için. */
+        get satirlar() { return [...parcalar()].flat(); },
       };
     },
     async disaOee(kum, q = {}) {
@@ -1021,7 +1108,7 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
       const a = ana();
       return {
         donemGun: gunSayisi,
-        tipler: olgunluk({ kontroller: store.kontroller(kum, { bas }), etiketler: store.etiketler(kum, { bas, limit: null }).map(etiketGorunumu),
+        tipler: olgunluk({ kontroller: store.kontroller(kum, { bas }), etiketler: store.etiketOlgunlukSayimi(kum, bas).map((x) => ({ ...x, kapanis: x.kapanisGunu && `${x.kapanisGunu}T12:00+03:00`, emniyet: emniyetMaddesi(kum, x) })),
           ekipmanlar: a.ekipmanlar, tipler: a.tipler, bugun, simdi: an, gunSayisi }),
       };
     },
@@ -1060,7 +1147,8 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
       const bugunUyum = kontrolUyumu(kontroller, a.ekipmanlar, a.tipler, { bugun, simdi: an, gunSayisi: 1 });
       // Dönem etiketi ve kapanma süresi veritabanında sayılır: sınırlı listeden sayılınca 20.001. etikette eksik çıkıyordu (K2)
       const donem = new Map(store.etiketDonemOzeti(kum, bas).map((x) => [x.renk, x]));
-      const acik = store.etiketler(kum, { durum: 'acik', limit: null });
+      const acik = store.acikEtiketAlanlari(kum);
+      const tamOku = (l) => store.etiketSayfasi(kum, l.map((e) => e.id)).map(etiketGorunumu); // ekranda gösterilen birkaç etiket
       const etiketsiz = etiketsizler(kum);
       const kapanmaSaat = (renk) => {
         const x = donem.get(renk);
@@ -1104,12 +1192,12 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
           const [ekipman, madde] = k.split('|');
           return { ekipman, ekipmanAd: ekipmanBul(ekipman)?.ad, madde, metin: listeTum(kum, ekipmanBul(ekipman)?.tip).find((m) => m.kod === madde)?.metin, adet: n };
         }),
-        enEskiAcik: acik.slice().sort((x, y) => x.olusturma - y.olusturma).slice(0, 5).map(etiketGorunumu),
+        enEskiAcik: tamOku(acik.slice().sort((x, y) => x.olusturma - y.olusturma).slice(0, 5)),
         /** Kontrolde işaretlenip etiketi açılmamış sorunlar (emniyet önce). */
         etiketsiz: [...etiketsiz].flatMap(([ekipman, l]) => l.map((x) => ({ ekipman, ...x }))).sort((x, y) => Number(y.emniyet) - Number(x.emniyet)),
         /** Hedefi en az bir kez ileri alınmış açık etiketler: gecikme listesinden düşseler de görünür kalır. */
-        ertelenenler: acik.filter((e) => e.erteleme).sort((x, y) => x.ilkHedef.localeCompare(y.ilkHedef)).slice(0, 10).map(etiketGorunumu),
-        gecikenler: acik.filter((e) => geciktiMi(e, bugun)).sort((x, y) => x.hedef.localeCompare(y.hedef)).slice(0, 10).map(etiketGorunumu),
+        ertelenenler: tamOku(acik.filter((e) => e.erteleme).sort((x, y) => x.ilkHedef.localeCompare(y.ilkHedef)).slice(0, 10)),
+        gecikenler: tamOku(acik.filter((e) => geciktiMi(e, bugun)).sort((x, y) => x.hedef.localeCompare(y.hedef)).slice(0, 10)),
       };
     },
   };

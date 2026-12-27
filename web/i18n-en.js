@@ -99,7 +99,7 @@ window.I18N_EN = {
  "Hazır listeye dönüldü.": "Back to the built-in list.",
  "Hazır listeye dön": "Back to the built-in list",
  "Excel ile": "With Excel",
- "Bütün listeleri Excel'e aktar, Excel'de düzenle, \"CSV UTF-8\" olarak kaydedip geri al. Sütunlar: Tip, Kod, Madde, Renk, Emniyet, Arıza türü, Durum. Kod boşsa yeni madde sayılır.": "Export all lists to Excel, edit them there, save as \"CSV UTF-8\" and import back. Columns: Type, Code, Item, Colour, Safety, Failure type, Status. An empty code means a new item.",
+ "Bütün listeleri Excel'e aktar, Excel'de düzenle, \"CSV UTF-8\" olarak kaydedip geri al. Sütunlar: Tip, Kod, Madde, Renk, Emniyet, Arıza türü, Durum. Kod boşsa aynı metinli madde aranır, yoksa yeni madde eklenir.": "Export all lists to Excel, edit them there, save as \"CSV UTF-8\" and import back. Columns: Type, Code, Item, Colour, Safety, Failure type, Status. A row with an empty code is matched to the item with the same text; if there is none, a new item is added.",
  "Excel'den al (CSV)": "Import from Excel (CSV)",
  "Ekipman, arıza türleri ve kişiler": "Equipment, failure types and people",
  "Ekipmanlar ({0})": "Equipment ({0})",
@@ -1086,5 +1086,11 @@ window.I18N_EN = {
  "Arıza Defteri'ne ulaşılamadı (zaman aşımı).": "Could not reach Arıza Defteri (timed out).",
  "Arıza Defteri'ne ulaşılamadı (bağlantı).": "Could not reach Arıza Defteri (connection failed).",
  "Nabız Analiz'e ulaşılamadı (zaman aşımı).": "Could not reach Nabız Analiz (timed out).",
- "Nabız Analiz'e ulaşılamadı (bağlantı).": "Could not reach Nabız Analiz (connection failed)."
+ "Nabız Analiz'e ulaşılamadı (bağlantı).": "Could not reach Nabız Analiz (connection failed).",
+ "Dosya listenin tamamı sayıldığı için eksik ya da kuşkulu okunan satırla kayıt yapılmaz. Hiçbir şey değişmedi.": "The file is treated as the full list, so nothing is saved while a row was read incompletely or doubtfully. Nothing changed.",
+ "… ve {0} satır daha": "… and {0, plural, one {# more row} other {# more rows}}",
+ "{0}: listede olmayan maddeler pasife alınmazsa 15 maddeyi geçiyor. Hiçbir şey değişmedi; kaldırılacak maddeler onaylanmalı.": "{0}: the list exceeds 15 items unless the items missing from the file are deactivated. Nothing changed; the items to remove must be confirmed.",
+ "Bu {0} maddeyi pasife al (işaretlenmezse aktif kalır)": "Deactivate {0, plural, one {this item} other {these # items}} (left active if not ticked)",
+ "Kontrol listesi kaydedildi. Bu ekranda görünmeyen {0} madde aktif bırakıldı: {1}": "Checklist saved. {0, plural, one {# item} other {# items}} not shown on this screen left active: {1}",
+ "Hazır listede olmayan {0} madde kaldırılacak:": "{0, plural, one {# item} other {# items}} not in the built-in list will be removed:"
 };

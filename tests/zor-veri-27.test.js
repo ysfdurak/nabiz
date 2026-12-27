@@ -9,11 +9,16 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { openStore, ETIKET_AZAMI } from '../server/store.js';
 import { servisOlustur } from '../server/servis.js';
+import { createServer } from 'node:http';
+import { createApp } from '../server/app.js';
+import { loadConfig } from '../server/config.js';
+import { tabloOku } from '../web/ice-aktarma.js';
 import { anMs } from '../src/cekirdek/zaman.js';
 
 const GOMULU = JSON.parse(readFileSync(join(resolve(import.meta.dirname, '..'), 'veri', 'ana-veriler.json'), 'utf8'));
 const OP = GOMULU.kisiler.find((k) => k.rol === 'operator').kod;
 const SIMDI = anMs('2026-12-24', 10), BAS = anMs('2026-12-01', 6);
+const createServis = (store) => servisOlustur({ store, ana: () => GOMULU, ariza: { acik: false }, simdi: () => SIMDI });
 const N = ETIKET_AZAMI + 1;   // eski sınır + 1
 
 /** n etiketli kurum alanı. En ESKİ etiket tek beyazdır ve 10 saatte kapanmıştır: kesilen liste tam onu düşürür. */
@@ -58,4 +63,37 @@ test('D3: dönem hesabı için okunan duruş ve kontrol sınırsızdır (1.001 d
   assert.equal(store.duruslar('ana', { bas: 0 }).length, 200, 'ekran listesi varsayılanı değişmedi');
   store.ornekYukle('ana', { etiketler: [], kontroller: Array.from({ length: 100_001 }, (_, i) => ({ ekipman: 'FL-01', kisi: OP, vardiya: 1, gun: '2026-12-01', baslangic: BAS + i * 1000, bitis: BAS + i * 1000 + 500, sonuc: [] })) });
   assert.equal(store.kontroller('ana', { bas: 0 }).length, 100_001);
+});
+
+// ---- İkinci tur (27 Aralık 2026): sınırsız dışa aktarma bütün listeyi belleğe alıyordu; 320 MB'lık kapta 100.000 etikette süreç düşüyordu.
+test('etiketler.csv akışla yazılır: sayfa sayfa üretilir, satır sayısı ve sırası ekrandaki listeyle aynıdır (dört süzgeç, TR ve EN)', async () => {
+  const N2 = 2345, dizin = mkdtempSync(join(tmpdir(), 'nabiz-akis-'));
+  const config = loadConfig({ MOD: 'demo', DATA_DIR: dizin, APP_URL: 'https://nabiz.ornek.test/' });
+  const store = openStore(join(dizin, 'n.db'));
+  const app = createApp({ config, store, ana: () => GOMULU, ariza: { acik: false }, simdi: () => SIMDI });
+  app.ornekKaynagi(() => ({ kontroller: [], etiketler: Array.from({ length: N2 }, (_, i) => ({ id: `E-${String(i).padStart(12, '0')}`, ekipman: 'FL-01', renk: i % 3 ? 'kirmizi' : 'beyaz',
+    aciklama: [`Sorun ${i}`, '=2+2', 'a;b, "c"', 'iki\nsatır'][i % 4], kisi: OP, olusturma: BAS + (i % 700) * 60_000, durus: 0, ...(i % 2 ? { durum: 'kapali', kapatan: OP, kapanis: BAS + (i % 900 + 700) * 60_000 } : { durum: 'acik', hedef: i % 5 ? '2026-12-20' : '2026-12-30' }) })) }));
+  const server = createServer(app.handle);
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  try {
+    const adres = `http://127.0.0.1:${server.address().port}`;
+    const cookie = (await fetch(`${adres}/v1/baslangic`)).headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
+    const kum = /nabiz_alan=([^;]+)/.exec(cookie)[1];
+    // Beklenen: üretilen veriden bağımsız sayım (i tek ise kapalı; açıkların 5'e bölünmeyeni gecikmiş)
+    const tek = Math.floor(N2 / 2), geciken = Array.from({ length: N2 }, (_, i) => i).filter((i) => i % 2 === 0 && i % 5).length;
+    for (const [sorgu, beklenen] of [['', N2], ['?durum=kapali', tek], ['?durum=acik', N2 - tek], ['?geciken=1', geciken]]) for (const dil of ['tr', 'en']) {
+      const r = await fetch(`${adres}/v1/disa/etiketler.csv${sorgu}`, { headers: { cookie, 'x-dil': dil } });
+      const metin = Buffer.from(await r.arrayBuffer()).toString('utf8');
+      assert.equal(r.headers.get('content-length'), null, 'akışla gider');
+      const t = tabloOku(metin);
+      assert.deepEqual([t.satirlar.length, t.atlananlar.length, t.uyarilar.length], [beklenen, 0, 0], `${sorgu} ${dil}`);
+      // Sıra ekrandaki listeyle aynı
+      const durum = /durum=(\w+)/.exec(sorgu)?.[1];
+      const liste = store.etiketler(kum, { durum, gecikenBugun: sorgu.includes('geciken') ? '2026-12-24' : undefined, oncelikBugun: '2026-12-24', limit: null }).map((e) => e.id);
+      assert.deepEqual(t.satirlar.map((x) => x.hucreler[0]), liste);
+    }
+    assert.equal((await fetch(`${adres}/v1/disa/etiketler.csv?ekipman=YOK-1`, { headers: { cookie } })).status, 404, 'süzgeç hatası dosya başlamadan söylenir');
+    const { parcalar } = createServis(store).disaEtiketler(kum);
+    assert.ok([...parcalar()].every((p) => p.length <= 500), 'bir parça en çok 500 satır');
+  } finally { await new Promise((r) => { server.closeAllConnections(); server.close(r); }); }
 });

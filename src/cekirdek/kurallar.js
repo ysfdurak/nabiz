@@ -218,15 +218,18 @@ export function kontrolListesiDogrula(yeni, { tip, turler = [], onceki = [] }) {
     .replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 20) || 'madde';
   const liste = [];
   const kodlar = new Set();
+  // Metinden üretilen kod, başka maddenin kodunu almaz: "Fren" diye eklenen yeni madde `fren` kodlu emniyet maddesinin yerine geçiyordu
+  const dolu = new Set([...onceki.map((m) => m.kod), ...yeni.map((m) => (typeof m?.kod === 'string' ? m.kod.trim() : ''))]);
   yeni.forEach((m, i) => {
     const sira = i + 1;
     const metin = typeof m?.metin === 'string' ? m.metin.trim().replace(/\s+/g, ' ') : '';
     if (metin.length < 3 || metin.length > 160) { hatalar.push({ sira, alan: 'metin' }); return; }
     let kod = typeof m.kod === 'string' && m.kod.trim() ? m.kod.trim() : kodYap(metin);
     if (!/^[a-z0-9_]{2,20}$/.test(kod)) { hatalar.push({ sira, alan: 'kod' }); return; }
-    if (kodlar.has(kod)) {
-      if (m.kod) { hatalar.push({ sira, alan: 'kod_tekrar' }); return; }
-      let n = 2; while (kodlar.has(`${kod.slice(0, 17)}_${n}`)) n++; kod = `${kod.slice(0, 17)}_${n}`;
+    const kodVerildi = typeof m.kod === 'string' && m.kod.trim() !== '';
+    if (kodVerildi && kodlar.has(kod)) { hatalar.push({ sira, alan: 'kod_tekrar' }); return; }
+    if (!kodVerildi && (kodlar.has(kod) || dolu.has(kod))) {
+      let n = 2; while (kodlar.has(`${kod.slice(0, 17)}_${n}`) || dolu.has(`${kod.slice(0, 17)}_${n}`)) n++; kod = `${kod.slice(0, 17)}_${n}`;
     }
     const emniyet = m.emniyet === true;
     const renk = emniyet ? 'kirmizi' : m.renk;

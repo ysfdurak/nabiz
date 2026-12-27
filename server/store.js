@@ -54,6 +54,15 @@ function etiketKosulu(kum, { durum, renk, ekipman, bas, sorumlu, gecikenBugun } 
   return { k, d };
 }
 
+/** Etiket listesinin koşulu ve sırası. Ekran listesi ile dışa aktarma aynı sırayı verir. */
+function etiketSorgusu(kum, { oncelikBugun, ...suzgec } = {}) {
+  const { k, d } = etiketKosulu(kum, suzgec);
+  const { durum } = suzgec;
+  let sira = durum === 'kapali' ? 'kapanis DESC, ' : '';
+  if (durum === 'acik' && oncelikBugun) { sira = 'CASE WHEN hedef < ? THEN hedef ELSE \'9999\' END, '; d.push(oncelikBugun); }
+  return { sql: `FROM etiket WHERE ${k.join(' AND ')} ORDER BY ${sira}olusturma DESC, id`, d };
+}
+
 export function openStore(dosya) {
   const db = new DatabaseSync(dosya);
   db.exec(`
@@ -243,12 +252,37 @@ export function openStore(dosya) {
     etiketBul: (kum, id) => etiketNesnesi(db.prepare(`SELECT ${ETIKET_SUTUNLARI} FROM etiket WHERE kum = ? AND id = ?`).get(kum, id)),
     etiketIstemcidenBul: (kum, istemciId) => etiketNesnesi(db.prepare(`SELECT ${ETIKET_SUTUNLARI} FROM etiket WHERE kum = ? AND istemci_id = ?`).get(kum, istemciId)),
     /** oncelikBugun: açıklar için geciken (en eski hedef) üstte; kapalılarda sıra son kapanana göredir. */
-    etiketler(kum, { oncelikBugun, limit = 500, atla = 0, ...suzgec } = {}) {
-      const { k, d } = etiketKosulu(kum, suzgec);
-      const { durum } = suzgec;
-      let sira = durum === 'kapali' ? 'kapanis DESC, ' : '';
-      if (durum === 'acik' && oncelikBugun) { sira = 'CASE WHEN hedef < ? THEN hedef ELSE \'9999\' END, '; d.push(oncelikBugun); }
-      return db.prepare(`SELECT ${ETIKET_SUTUNLARI} FROM etiket WHERE ${k.join(' AND ')} ORDER BY ${sira}olusturma DESC, id LIMIT ${sinirSql(limit, ETIKET_AZAMI)} OFFSET ${Math.max(0, Math.trunc(atla) || 0)}`).all(...d).map(etiketNesnesi);
+    etiketler(kum, { limit = 500, atla = 0, ...suzgec } = {}) {
+      const { sql, d } = etiketSorgusu(kum, suzgec);
+      return db.prepare(`SELECT ${ETIKET_SUTUNLARI} ${sql} LIMIT ${sinirSql(limit, ETIKET_AZAMI)} OFFSET ${Math.max(0, Math.trunc(atla) || 0)}`).all(...d).map(etiketNesnesi);
+    },
+    /**
+     * Dışa aktarma için: süzgece uyan bütün etiketlerin yalnız kimliği, listedeki sırayla. Satırlar etiketSayfasi ile parça
+     * parça okunur: bellek etiket sayısıyla büyümez, aktarma sürerken açılan ya da kapanan etiket sırayı kaydırmaz.
+     */
+    etiketKimlikleri(kum, suzgec = {}) {
+      const { sql, d } = etiketSorgusu(kum, suzgec);
+      const l = [];
+      for (const { id } of db.prepare(`SELECT id ${sql}`).iterate(...d)) l.push(id);
+      return l;
+    },
+    /** Açık etiketlerin yönetici özetinde sayılan alanları, listedeki sırayla (açıklama ve öteki metinler okunmaz). */
+    acikEtiketAlanlari(kum) {
+      const { sql, d } = etiketSorgusu(kum, { durum: 'acik' });
+      return db.prepare(`SELECT id, renk, durum, hedef, sorumlu, olusturma, (SELECT COUNT(*) FROM hedef_iz h WHERE h.etiket = etiket.id AND h.yeni > h.eski) AS erteleme,
+        (SELECT h.eski FROM hedef_iz h WHERE h.etiket = etiket.id ORDER BY h.id LIMIT 1) AS ilkHedef ${sql}`).all(...d);
+    },
+    /**
+     * Dönemde açılan etiketler, olgunluk ölçütlerinin baktığı alanlara göre gruplanmış (adet). Satırlar belleğe alınmaz: sınırsız
+     * liste 100.000 etikette süreci düşürüyordu. Kapanış günü Türkiye günüdür (UTC+3).
+     */
+    etiketOlgunlukSayimi: (kum, bas) => db.prepare(`SELECT ekipman, renk, madde, durum, hedef, (kontrol IS NOT NULL AND kontrol <> '') AS kontrol,
+      CASE WHEN durum = 'kapali' THEN date(kapanis / 1000, 'unixepoch', '+3 hours') END AS kapanisGunu, COUNT(*) AS adet
+      FROM etiket WHERE kum = ? AND olusturma >= ? GROUP BY 1, 2, 3, 4, 5, 6, 7`).all(kum, bas),
+    /** Verilen kimliklerin etiketleri, verilen sırayla (arada silinen atlanır). +kum: sayfa kimlik diziniyle okunur, alanın bütün etiketleri taranmaz. */
+    etiketSayfasi(kum, idler) {
+      const m = new Map(db.prepare(`SELECT ${ETIKET_SUTUNLARI} FROM etiket WHERE id IN (SELECT value FROM json_each(?)) AND +kum = ?`).all(JSON.stringify(idler), kum).map((s) => [s.id, etiketNesnesi(s)]));
+      return idler.map((id) => m.get(id)).filter(Boolean);
     },
     /** Aynı süzgece uyan bütün etiketlerin sayısı: liste kesildiyse ekran "200 / 432" der. */
     etiketSayisi(kum, suzgec = {}) {
@@ -309,7 +343,8 @@ export function openStore(dosya) {
     asamaIzleri: (kum, idler) => {
       if (!idler.length) return [];
       // Kimlikler tek JSON değişkeniyle gider: her kimliğe bir "?" 32.766 değişken sınırına takılırdı (sınırsız dışa aktarma)
-      return db.prepare('SELECT a.etiket, a.zaman, a.eski, a.yeni, a.neden FROM asama_iz a WHERE a.etiket IN (SELECT value FROM json_each(?)) ORDER BY a.id').all(JSON.stringify(idler));
+      // CROSS JOIN: önce kimlikler, sonra dizin; planlayıcı sıra için bütün iz tablosunu tarıyordu (1.000'lik sayfada 240.000 satır)
+      return db.prepare('SELECT a.etiket, a.zaman, a.eski, a.yeni, a.neden FROM json_each(?) j CROSS JOIN asama_iz a INDEXED BY asama_iz_etiket ON a.etiket = j.value ORDER BY +a.id').all(JSON.stringify(idler));
     },
     etiketBaglanti(kum, id, { arizaId }) {
       db.prepare('UPDATE etiket SET ariza_id = ? WHERE kum = ? AND id = ?').run(arizaId, kum, id);
