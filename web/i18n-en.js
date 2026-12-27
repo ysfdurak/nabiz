@@ -99,7 +99,7 @@ window.I18N_EN = {
  "Hazır listeye dönüldü.": "Back to the built-in list.",
  "Hazır listeye dön": "Back to the built-in list",
  "Excel ile": "With Excel",
- "Bütün listeleri Excel'e aktar, Excel'de düzenle, \"CSV UTF-8\" olarak kaydedip geri al. Sütunlar: Tip, Kod, Madde, Renk, Emniyet, Arıza türü, Durum. Kod boşsa aynı metinli madde aranır, yoksa yeni madde eklenir.": "Export all lists to Excel, edit them there, save as \"CSV UTF-8\" and import back. Columns: Type, Code, Item, Colour, Safety, Failure type, Status. A row with an empty code is matched to the item with the same text; if there is none, a new item is added.",
+ "Bütün listeleri Excel'e aktar, Excel'de düzenle, \"CSV UTF-8\" olarak kaydedip geri al. Sütunlar: Tip, Kod, Madde, Renk, Emniyet, Arıza türü, Durum. Kod boşsa aynı metinli madde aranır, yoksa yeni madde eklenir. Dosyada olmayan sütun var olan maddeyi değiştirmez.": "Export all lists to Excel, edit them there, save as \"CSV UTF-8\" and import back. Columns: Type, Code, Item, Colour, Safety, Failure type, Status. A row with an empty code is matched to the item with the same text; if there is none, a new item is added. A column that is not in the file does not change existing items.",
  "Excel'den al (CSV)": "Import from Excel (CSV)",
  "Ekipman, arıza türleri ve kişiler": "Equipment, failure types and people",
  "Ekipmanlar ({0})": "Equipment ({0})",
@@ -1094,5 +1094,15 @@ window.I18N_EN = {
  "Hazır listede olmayan {0} madde kaldırılacak:": "{0, plural, one {# item} other {# items}} not in the built-in list will be removed:",
  "Dosyadan alınabilen satır yok. Hiçbir şey değişmedi.": "No row in the file could be read. Nothing changed.",
  "Alınamayan ya da kuşkulu satır var; bu satırlar alınmaz ve dosya düzeltilene kadar hiçbir madde kapatılmaz. Öteki satırlar uygulanabilir:": "Some rows could not be read or are doubtful; they are not imported, and no item is deactivated until the file is corrected. The other rows can be applied:",
- "{0} maddenin dosyadaki kodu farklı ama metni aynı: mevcut madde güncellenir, eski kodu korunur.": "{0, plural, one {# item has} other {# items have}} a different code in the file but the same text: the existing item is updated and keeps its code."
+ "{0} maddenin dosyadaki kodu farklı ama metni aynı: mevcut madde güncellenir, eski kodu korunur.": "{0, plural, one {# item has} other {# items have}} a different code in the file but the same text: the existing item is updated and keeps its code.",
+ "{0} satırın sonu eksik (ilki {1}. satır), boş sayıldı: satır yarıda kesilmiş olabilir.": "{0, plural, one {# row ends} other {# rows end}} early (first: row {1}); the missing cells were read as empty, but the row may have been cut off.",
+ "Dosyada olmayan sütun: {0}. Var olan maddelerde bunlar değişmez.": "Columns not in the file: {0}. They stay as they are on existing items.",
+ "Yeni maddeler beyaz, emniyet işaretsiz ve arıza türsüz eklenir.": "New items are added as white, without a safety mark or failure type.",
+ "{0} madde kaldırılmış durumda; Durum sütunu olmadığı için öyle kalır:": "{0, plural, one {# item is removed and stays} other {# items are removed and stay}} so, because the file has no Status column:",
+ "{0} maddenin emniyet işareti kalkacak (dosyada \"hayır\" yazıyor):": "The safety mark will be removed from {0, plural, one {# item} other {# items}} (the file says \"no\"):",
+ "{0} maddenin emniyet işareti kalkacak:": "The safety mark will be removed from {0, plural, one {# item} other {# items}}:",
+ "{0} emniyet maddesinin Emniyet hücresi boş:": "The Safety cell is empty for {0, plural, one {# safety item} other {# safety items}}:",
+ "Bu {0} maddenin emniyet işareti kalksın (işaretlenmezse kalır)": "Remove the safety mark from {0, plural, one {this item} other {these # items}} (kept if not ticked)",
+ "emniyet \"evet\" ya da \"hayır\" olmalı": "safety must be \"yes\" or \"no\"",
+ "durum \"aktif\" ya da \"pasif\" olmalı": "status must be \"active\" or \"inactive\""
 };

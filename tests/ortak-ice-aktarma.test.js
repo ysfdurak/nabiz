@@ -149,14 +149,14 @@ const HAZIR_AKTIF = HAZIR.map((x) => [...x, false]);
 const hucreYaz = (x) => (x.includes(';') ? `"${x}"` : x);
 
 // 6-04 (altıncı tur): Excel'in CSV'si gibi: ilk 16 veri satırı tam, sonrakilerde sondaki boş hücrelerin ayracı yok. Beklenen: 25 madde.
-test('6-04: sondaki boş hücrelerin ayracı yazılmamış sağlam liste alınır, sayısı tek uyarıda söylenir; kapatma yine onaya bağlıdır', async () => {
+test('6-04: sondaki boş hücrelerin ayracı yazılmamış sağlam liste uyarısız alınır; kapatma yine onaya bağlıdır', async () => {
   const { iste, ice, kapat } = await kur();
   try {
     const satirlar = Array.from({ length: 25 }, (_, i) => `${i < 13 ? 'forklift' : 'strec'};m_${i};Madde ${String.fromCharCode(65 + i)} sağlam;${i % 2 ? 'kırmızı' : 'beyaz'};hayır${i < 16 ? ';;' : ''}`);
     const csv = BAS + satirlar.join('\r\n') + '\r\n';
     const d = await ice(csv, { dene: true });
     assert.equal(d.durum, 200, d.metin);
-    assert.deepEqual([d.govde.engel, d.govde.uyarilar.map((u) => [u.kod, u.sayi, u.ilk]), d.govde.kodFarkli], [null, [['alan-dolduruldu', 9, 18]], []]);
+    assert.deepEqual([d.govde.engel, d.govde.uyarilar.map((u) => [u.kod, u.sayi, u.ilk]), d.govde.kodFarkli], [null, [], []], 'boş son hücre Excel düzenidir: tür ve durum zaten boş, not gürültüdür');
     assert.equal(d.govde.kapanacak.sayi, 10, 'hazır 6 forklift ve 4 streç maddesi listede yok');
     // Onaysız: 13 + 6 = 19 madde sınırı (15) aşar, hiçbir şey değişmez. Onayla 25 madde.
     assert.equal((await ice(csv)).durum, 400);

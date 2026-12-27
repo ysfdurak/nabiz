@@ -220,6 +220,7 @@ export function kontrolListesiDogrula(yeni, { tip, turler = [], onceki = [] }) {
   const liste = [];
   const kodlar = new Set();
   // Metinden üretilen kod, başka maddenin kodunu almaz: "Fren" diye eklenen yeni madde `fren` kodlu emniyet maddesinin yerine geçiyordu
+  const eskiler = new Map(onceki.map((m) => [m.kod, m]));
   const dolu = new Set([...onceki.map((m) => m.kod), ...yeni.map((m) => (typeof m?.kod === 'string' ? m.kod.trim() : ''))]);
   yeni.forEach((m, i) => {
     const sira = i + 1;
@@ -232,13 +233,18 @@ export function kontrolListesiDogrula(yeni, { tip, turler = [], onceki = [] }) {
     if (!kodVerildi && (kodlar.has(kod) || dolu.has(kod))) {
       let n = 2; while (kodlar.has(`${kod.slice(0, 17)}_${n}`) || dolu.has(`${kod.slice(0, 17)}_${n}`)) n++; kod = `${kod.slice(0, 17)}_${n}`;
     }
-    const emniyet = m.emniyet === true;
-    const renk = emniyet ? 'kirmizi' : m.renk;
+    // Söylenmeyen alan (undefined; emniyet ve renkte null da) var olan maddenin değerini değiştirmez: `Tip;Kod;Madde` sütunlu dosya
+    // emniyet işaretini, rengi ve arıza türünü sessizce siliyordu (27 Aralık 2026). Türü silmek için null ya da boş metin gönderilir.
+    const e = kodVerildi ? eskiler.get(kod) : undefined;
+    if (m.emniyet != null && typeof m.emniyet !== 'boolean') { hatalar.push({ sira, alan: 'emniyet' }); return; }
+    const emniyet = m.emniyet ?? e?.emniyet === true;
+    const renk = emniyet ? 'kirmizi' : m.renk ?? e?.renk;
     if (!['kirmizi', 'beyaz'].includes(renk)) { hatalar.push({ sira, alan: 'renk' }); return; }
-    const tur = m.tur == null || m.tur === '' ? null : String(m.tur);
-    if (tur && !turKodlari.has(tur)) { hatalar.push({ sira, alan: 'tur' }); return; }
+    const tur = m.tur === undefined ? e?.tur ?? null : m.tur == null || m.tur === '' ? null : String(m.tur);
+    const pasif = m.pasif === undefined ? e?.pasif === true : m.pasif === true;
+    if (tur && tur !== e?.tur && !turKodlari.has(tur)) { hatalar.push({ sira, alan: 'tur' }); return; }
     kodlar.add(kod);
-    liste.push({ kod, metin, renk, ...(tur ? { tur } : {}), ...(emniyet ? { emniyet: true } : {}), ...(m.pasif === true ? { pasif: true } : {}) });
+    liste.push({ kod, metin, renk, ...(tur ? { tur } : {}), ...(emniyet ? { emniyet: true } : {}), ...(pasif ? { pasif: true } : {}) });
   });
   for (const m of onceki) if (!kodlar.has(m.kod)) { kodlar.add(m.kod); liste.push({ ...m, pasif: true }); }
   const aktif = liste.filter((m) => !m.pasif).length;
