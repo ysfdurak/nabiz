@@ -333,7 +333,7 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
     ekipmanlar(...a) { return bitir(this.ekipmanlarUret(...a)); },
     olgunluk(...a) { return bitir(this.olgunlukUret(...a)); },
     ozet(...a) { return bitir(this.ozetUret(...a)); },
-    sirali(ad, ...a) { return sirali(this[ad + 'Uret'](...a)); },
+    sirali(ad, ...a) { return sirali({ ekipmanlar: this.ekipmanlarUret, olgunluk: this.olgunlukUret, ozet: this.ozetUret }[ad].apply(this, a)); },
     /** Arayüzün açılışta aldığı sabitler. */
     baslangic(kum) {
       const a = ana();
