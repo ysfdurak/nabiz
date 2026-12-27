@@ -370,6 +370,7 @@ her parça kendi başına doğruydu, aynı soruya iki yerde iki ayrı cevap veri
 | Kaydedilen duruş OEE'yi değiştirmiyor | Deneme alanının kaydı Arıza Defteri'ne gitmez, Kayıp yalnız oradan okuyordu | `durusEkle()`: gönderilmeyen alanın bitmiş duruşları vardiya satırlarına eklenir. Gönderilen alanda (kurum) eklenmez, çift sayılmaz |
 | "En büyük kayıp hız" ve "Hız düşüklüğü 0 dk" yan yana | Biri orandan, öbürü kayıt süresinden geliyordu | Hız ve kalite kaybının süresi OEE'den alınır; duruş kayıpları ayrı listelenir ve karttaki saatle tutar |
 | A × P × K, OEE'yi vermiyor | Depo toplamında kalite adetle (koli + palet), OEE ideal süreyle ağırlıklıydı | Kalite de ideal süreyle ağırlıklı; tek tipte sonuç değişmez |
+| `Tip;Kod;Madde` sütunlu dosya emniyet işaretini, rengi ve arıza türünü sessizce siliyor | Olmayan sütun boş hücre, boş hücre "hayır" sayılıyordu | Söylenmeyen alan var olan değeri değiştirmez; boş Emniyet hücresi önizlemede adıyla gösterilir ve onay ister |
 | Geciken etikete yeni tarih verilince gecikme siliniyor | Hedef sütununun üzerine yazılıyordu | `hedef_iz` tablosu: eski ve yeni hedef, kişi, zaman |
 
 > **Öğretici not:** "Ekipman duruyor mu?" gibi bir soru birden çok ekranda soruluyorsa cevabı tek bir fonksiyon versin. Ekranlar kendi
@@ -400,6 +401,9 @@ yüzlerce etiketi olur. Denetim bu üç durumu ayrı ayrı oynadı.
 | Üç uygulama ayrı ayrı kurulup elle bağlanıyordu | `kurulum/bakim-seti/kur.sh` üçünü kurar ve bağlantıyı dener |
 | Hiç bakım kaydı yokken "Takvime göre geciken bakım yok" yazıyordu (0.4.1) | "Bakımların gecikip gecikmediği bilinmiyor" ve ilk bakımın nereden girileceği |
 | Etiket listesi, Excel çıktısı 200 satırda sessizce kesiliyordu (0.4.1) | "200 / 432 etiket gösteriliyor", "Devamını göster"; Excel'de bütün satırlar |
+| 0.4.1 düzeltmesi özet ve Excel için sınırı kaldırmamış, 2.000'den 20.000'e çekmişti: 20.001. etikette özetin dönem sayısı, kapanma süresi ve Excel çıktısı yine sessizce eksikti (27 Aralık 2026, sıradaki sürüm) | Özetin sayı ve ortalaması veritabanında hesaplanır (`etiketDonemOzeti`: COUNT, AVG); Excel çıktısı, açık etiket, duruş ve kontrol okumaları sınırsız (`limit: null`). Ders: sınırı büyütmek düzeltme değildir; özet listeden değil veritabanından sayılır |
+| Sınır kalkınca Excel çıktısı bütün etiketleri bellekte kurdu: 320 MB'lık kapta 100.000 etikette sunucu düşüyordu (27 Aralık 2026, ikinci tur, sıradaki sürüm) | Önce yalnız kimlikler okunur, satırlar 500'lük sayfalarla akışa yazılır; olgunluk veritabanında gruplanarak sayılır. Tepe bellek kap ayarıyla ölçülür |
+| Kontrol listesi Excel'den, düzenleyiciden ya da hazır listeye dönüşle değişince listede olmayan maddeler sormadan pasif oluyordu; kodsuz satır var olan maddeyi ikinci kez açıyordu (27 Aralık 2026, sıradaki sürüm) | Üç yol da tek kapıdan geçer (`kapatmaKapisi`): kapanacaklar tek tek gösterilir, yalnız onaylanan kapanır. Kodsuz ya da kodu değişmiş satır aynı metinli maddeye eşlenir. Sonda boş hücresi yazılmamış satır alınır ve sayısı söylenir; bozuk satır yalnız kendisini ve kapatma adımını durdurur |
 
 **Sessizce kesilen liste neden tehlikeli?** Ekran 200 satır gösterip "200 etiket" yazınca kullanıcı bunun hepsi olduğunu
 sanır. Ders: bir sınır koyan sorgu, sınıra çarptığını da söylemeli. Sunucu artık üç şey döndürür:

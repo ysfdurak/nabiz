@@ -32,8 +32,9 @@ const EN_AZ = { kontrol: 10, beyaz: 5, kirmizi: 5 };
 
 /**
  * @param {object} v
- * @param {object[]} v.kontroller  son 30 gün
- * @param {object[]} v.etiketler   son 30 günde açılanlar
+ * @param {object[]} v.kontroller  son 30 gün; ekipman, gün ve vardiyaya göre gruplanmış (adet, hizli) ya da tek tek
+ * @param {object[]} v.etiketler   son 30 günde açılanlar; aynı olanlar tek satırda `adet` ile gelebilir (adet yoksa 1),
+ *   tarih yerine hazır cevapla da (zamaninda, gecikti)
  * @param {object[]} v.ekipmanlar  ana veriler
  * @param {object} v.tipler        ana veriler (vardiyalar)
  * @param {string} v.bugun
@@ -47,28 +48,31 @@ export function olgunluk({ kontroller, etiketler, ekipmanlar, tipler, bugun, sim
     const et = etiketler.filter((x) => kodlar.has(x.ekipman));
     const maddeSayisi = listeBul(tip).length || 5;
 
+    const say = (l) => l.reduce((n, x) => n + (x.adet ?? 1), 0);
     const uyum = kontrolUyumu(k, ek, tipler, { bugun, simdi, gunSayisi });
+    const kontrolSay = say(k);
+    const gecikti = (x) => (x.gecikti == null ? geciktiMi(x, bugun) : !!x.gecikti);
     const beyaz = et.filter((x) => x.renk === 'beyaz');
-    const beyazKapanan = beyaz.filter((x) => x.durum === 'kapali');
-    const zamaninda = beyazKapanan.filter((x) => !x.hedef || istanbulGunu(new Date(x.kapanis).getTime()) <= x.hedef).length;
-    const gecikenBeyaz = beyaz.filter((x) => geciktiMi(x, bugun)).length;
-    const hizli = k.filter((x) => hizliKontrolMu(x, maddeSayisi)).length;
-    const emniyetGeciken = et.filter((x) => x.emniyet && geciktiMi(x, bugun)).length;
-    const kirmizi = et.filter((x) => x.renk === 'kirmizi');
-    const kontroldenBulunan = kirmizi.filter((x) => x.kontrol).length;
+    const kapananlar = beyaz.filter((x) => x.durum === 'kapali'), beyazKapanan = say(kapananlar);
+    const zamaninda = say(kapananlar.filter((x) => (x.zamaninda != null ? !!x.zamaninda : !x.hedef || istanbulGunu(new Date(x.kapanis).getTime()) <= x.hedef)));
+    const gecikenBeyaz = say(beyaz.filter(gecikti));
+    const hizli = k.reduce((n, x) => n + (x.hizli ?? Number(hizliKontrolMu(x, maddeSayisi))), 0);
+    const emniyetGeciken = say(et.filter((x) => x.emniyet && gecikti(x)));
+    const kirmizilar = et.filter((x) => x.renk === 'kirmizi'), kirmizi = say(kirmizilar);
+    const kontroldenBulunan = say(kirmizilar.filter((x) => x.kontrol));
 
     const olcum = [
-      k.length < EN_AZ.kontrol ? { durum: 'veri_az', kanit: __('{0} kontrol: en az {1} gerekir.', [k.length, EN_AZ.kontrol]) }
+      kontrolSay < EN_AZ.kontrol ? { durum: 'veri_az', kanit: __('{0} kontrol: en az {1} gerekir.', [kontrolSay, EN_AZ.kontrol]) }
         : { gecti: uyum.oran >= ADIMLAR[0].esik, kanit: __('Kontrol uyumu: {0} ({1}/{2} vardiya; hedef en az {3}).', [yuzde(uyum.oran), uyum.yapilan, uyum.beklenen, yuzde(ADIMLAR[0].esik)]) },
-      beyazKapanan.length < EN_AZ.beyaz ? { durum: 'veri_az', kanit: __('{0} kapanmış beyaz etiket: en az {1} gerekir.', [beyazKapanan.length, EN_AZ.beyaz]) }
-        : { gecti: zamaninda / beyazKapanan.length >= ADIMLAR[1].esik && !gecikenBeyaz,
-          kanit: __('Hedefinde kapanan beyaz etiket: {0} (hedef en az {1}); geciken açık beyaz: {2}.', [yuzde(zamaninda / beyazKapanan.length), yuzde(ADIMLAR[1].esik), gecikenBeyaz]) },
-      k.length < EN_AZ.kontrol ? { durum: 'veri_az', kanit: __('{0} kontrol: en az {1} gerekir.', [k.length, EN_AZ.kontrol]) }
-        : { gecti: hizli / k.length <= ADIMLAR[2].esik && !emniyetGeciken,
-          kanit: __('Hızlı kontrol: {0} (hedef en çok {1}); geciken emniyet etiketi: {2}.', [yuzde(hizli / k.length), yuzde(ADIMLAR[2].esik), emniyetGeciken]) },
-      kirmizi.length < EN_AZ.kirmizi ? { durum: 'veri_az', kanit: __('{0} kırmızı etiket: en az {1} gerekir.', [kirmizi.length, EN_AZ.kirmizi]) }
-        : { gecti: kontroldenBulunan / kirmizi.length >= ADIMLAR[3].esik,
-          kanit: __('Vardiya kontrolünde bulunan kırmızı etiket: {0} (hedef en az {1}).', [yuzde(kontroldenBulunan / kirmizi.length), yuzde(ADIMLAR[3].esik)]) },
+      beyazKapanan < EN_AZ.beyaz ? { durum: 'veri_az', kanit: __('{0} kapanmış beyaz etiket: en az {1} gerekir.', [beyazKapanan, EN_AZ.beyaz]) }
+        : { gecti: zamaninda / beyazKapanan >= ADIMLAR[1].esik && !gecikenBeyaz,
+          kanit: __('Hedefinde kapanan beyaz etiket: {0} (hedef en az {1}); geciken açık beyaz: {2}.', [yuzde(zamaninda / beyazKapanan), yuzde(ADIMLAR[1].esik), gecikenBeyaz]) },
+      kontrolSay < EN_AZ.kontrol ? { durum: 'veri_az', kanit: __('{0} kontrol: en az {1} gerekir.', [kontrolSay, EN_AZ.kontrol]) }
+        : { gecti: hizli / kontrolSay <= ADIMLAR[2].esik && !emniyetGeciken,
+          kanit: __('Hızlı kontrol: {0} (hedef en çok {1}); geciken emniyet etiketi: {2}.', [yuzde(hizli / kontrolSay), yuzde(ADIMLAR[2].esik), emniyetGeciken]) },
+      kirmizi < EN_AZ.kirmizi ? { durum: 'veri_az', kanit: __('{0} kırmızı etiket: en az {1} gerekir.', [kirmizi, EN_AZ.kirmizi]) }
+        : { gecti: kontroldenBulunan / kirmizi >= ADIMLAR[3].esik,
+          kanit: __('Vardiya kontrolünde bulunan kırmızı etiket: {0} (hedef en az {1}).', [yuzde(kontroldenBulunan / kirmizi), yuzde(ADIMLAR[3].esik)]) },
     ];
     // Sıralı: bir adım geçilmeden sonrakiler "bekliyor"
     let engel = false;

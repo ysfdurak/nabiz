@@ -591,8 +591,14 @@ test('tanımlar (17 Aralık 2026): kontrol listesini mühendislik yöneticisi de
     assert.equal((await a('/v1/tanimlar/kontrol', { json: { kisi: 'K-O01', tip: 'forklift', liste: yeni } })).durum, 403, 'operatör değiştiremez');
     assert.equal((await a('/v1/tanimlar/kontrol', { json: { kisi: 'K-EYILDIRIM', tip: 'forklift', liste: [{ metin: 'x', renk: 'beyaz' }] } })).durum, 400, 'kısa metin');
     assert.equal((await a('/v1/tanimlar/kontrol', { json: { kisi: 'K-EYILDIRIM', tip: 'forklift', liste: [{ metin: 'Lastik sağlam', renk: 'beyaz', tur: 'RT-HID' }] } })).durum, 400, 'başka tipin türü');
-    const k = await a('/v1/tanimlar/kontrol', { json: { kisi: 'K-EYILDIRIM', tip: 'forklift', liste: yeni } });
+    // Listede hiç olmayan madde onaysız kapanmaz (K2, 27 Aralık 2026): aynı liste onayla yeniden gönderilir
+    const onaysiz = await a('/v1/tanimlar/kontrol', { json: { kisi: 'K-EYILDIRIM', tip: 'forklift', liste: yeni } });
+    assert.equal(onaysiz.durum, 200);
+    assert.equal(!!onaysiz.govde.kontrolListeleri.forklift.find((m) => m.kod === 'ikaz').pasif, false, 'onaysız kapanmadı');
+    assert.deepEqual(onaysiz.govde.kapanacak.kapanacak, ['forklift/ikaz']);
+    const k = await a('/v1/tanimlar/kontrol', { json: { kisi: 'K-EYILDIRIM', tip: 'forklift', liste: yeni, kapatOnay: ['forklift/ikaz'] } });
     assert.equal(k.durum, 200);
+    assert.equal(k.govde.kontrolListeleri.forklift.filter((m) => m.metin === 'Ayna ve kamera temiz').length, 1, 'aynı madde ikinci gönderimde çoğalmaz');
     const l = k.govde.kontrolListeleri.forklift;
     assert.ok(l.find((m) => m.kod === 'ikaz')?.pasif, 'kaldırılan madde pasif kalır');
     assert.ok(l.find((m) => m.metin === 'Ayna ve kamera temiz')?.kod, 'yeni maddeye kod üretilir');
@@ -613,7 +619,8 @@ test('tanımlar (17 Aralık 2026): kontrol listesini mühendislik yöneticisi de
     const kotu = await a('/v1/tanimlar/kontrol/ice', { json: { kisi: 'K-EYILDIRIM', csv: csv + 'uçak;x;Kanat sağlam;beyaz;;;\r\n' } });
     assert.equal(kotu.durum, 400);
     assert.match(kotu.govde.hata, /4\. satır/);
-    const ice = await a('/v1/tanimlar/kontrol/ice', { json: { kisi: 'K-EYILDIRIM', csv } });
+    // Dosyada olmayan maddeler ancak denemede gösterilen liste onaylanınca pasif olur (27 Aralık 2026)
+    const ice = await a('/v1/tanimlar/kontrol/ice', { json: { kisi: 'K-EYILDIRIM', csv, kapatOnay: dene.govde.kapanacak.kapanacak } });
     assert.equal(ice.durum, 200);
     assert.equal(ice.govde.kontrolListeleri.forklift.filter((m) => !m.pasif).length, 2);
     assert.ok(ice.govde.kontrolListeleri.forklift.find((m) => m.metin === 'Çatal "uçları" sağlam'));

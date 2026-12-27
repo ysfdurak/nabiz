@@ -96,7 +96,8 @@ export const varsayilanHedef = (renk, durus, acilisGunu, emniyet = false) =>
  * ("kâğıt doldurma"). Ceza değil, mühendislik yöneticisinin konuşma konusu.
  */
 export const HIZLI_SN_MADDE = 6;
-export const hizliKontrolMu = (k, maddeSayisi) => (k.bitis - k.baslangic) / 1000 < maddeSayisi * HIZLI_SN_MADDE;
+export const enAzKontrolMs = (maddeSayisi) => maddeSayisi * HIZLI_SN_MADDE * 1000;
+export const hizliKontrolMu = (k, maddeSayisi) => k.bitis - k.baslangic < enAzKontrolMs(maddeSayisi);
 
 /** Açık etiketin hedef günü geçtiyse gecikmiştir (hedef günü içinde kapanan gecikmiş sayılmaz). */
 export const geciktiMi = (etiket, bugun) => etiket.durum === 'acik' && !!etiket.hedef && etiket.hedef < bugun;
@@ -218,23 +219,32 @@ export function kontrolListesiDogrula(yeni, { tip, turler = [], onceki = [] }) {
     .replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 20) || 'madde';
   const liste = [];
   const kodlar = new Set();
+  // Metinden üretilen kod, başka maddenin kodunu almaz: "Fren" diye eklenen yeni madde `fren` kodlu emniyet maddesinin yerine geçiyordu
+  const eskiler = new Map(onceki.map((m) => [m.kod, m]));
+  const dolu = new Set([...onceki.map((m) => m.kod), ...yeni.map((m) => (typeof m?.kod === 'string' ? m.kod.trim() : ''))]);
   yeni.forEach((m, i) => {
     const sira = i + 1;
     const metin = typeof m?.metin === 'string' ? m.metin.trim().replace(/\s+/g, ' ') : '';
     if (metin.length < 3 || metin.length > 160) { hatalar.push({ sira, alan: 'metin' }); return; }
     let kod = typeof m.kod === 'string' && m.kod.trim() ? m.kod.trim() : kodYap(metin);
     if (!/^[a-z0-9_]{2,20}$/.test(kod)) { hatalar.push({ sira, alan: 'kod' }); return; }
-    if (kodlar.has(kod)) {
-      if (m.kod) { hatalar.push({ sira, alan: 'kod_tekrar' }); return; }
-      let n = 2; while (kodlar.has(`${kod.slice(0, 17)}_${n}`)) n++; kod = `${kod.slice(0, 17)}_${n}`;
+    const kodVerildi = typeof m.kod === 'string' && m.kod.trim() !== '';
+    if (kodVerildi && kodlar.has(kod)) { hatalar.push({ sira, alan: 'kod_tekrar' }); return; }
+    if (!kodVerildi && (kodlar.has(kod) || dolu.has(kod))) {
+      let n = 2; while (kodlar.has(`${kod.slice(0, 17)}_${n}`) || dolu.has(`${kod.slice(0, 17)}_${n}`)) n++; kod = `${kod.slice(0, 17)}_${n}`;
     }
-    const emniyet = m.emniyet === true;
-    const renk = emniyet ? 'kirmizi' : m.renk;
+    // Söylenmeyen alan (undefined; emniyet ve renkte null da) var olan maddenin değerini değiştirmez: `Tip;Kod;Madde` sütunlu dosya
+    // emniyet işaretini, rengi ve arıza türünü sessizce siliyordu (27 Aralık 2026). Türü silmek için null ya da boş metin gönderilir.
+    const e = kodVerildi ? eskiler.get(kod) : undefined;
+    if (m.emniyet != null && typeof m.emniyet !== 'boolean') { hatalar.push({ sira, alan: 'emniyet' }); return; }
+    const emniyet = m.emniyet ?? e?.emniyet === true;
+    const renk = emniyet ? 'kirmizi' : m.renk ?? e?.renk;
     if (!['kirmizi', 'beyaz'].includes(renk)) { hatalar.push({ sira, alan: 'renk' }); return; }
-    const tur = m.tur == null || m.tur === '' ? null : String(m.tur);
-    if (tur && !turKodlari.has(tur)) { hatalar.push({ sira, alan: 'tur' }); return; }
+    const tur = m.tur === undefined ? e?.tur ?? null : m.tur == null || m.tur === '' ? null : String(m.tur);
+    const pasif = m.pasif === undefined ? e?.pasif === true : m.pasif === true;
+    if (tur && tur !== e?.tur && !turKodlari.has(tur)) { hatalar.push({ sira, alan: 'tur' }); return; }
     kodlar.add(kod);
-    liste.push({ kod, metin, renk, ...(tur ? { tur } : {}), ...(emniyet ? { emniyet: true } : {}), ...(m.pasif === true ? { pasif: true } : {}) });
+    liste.push({ kod, metin, renk, ...(tur ? { tur } : {}), ...(emniyet ? { emniyet: true } : {}), ...(pasif ? { pasif: true } : {}) });
   });
   for (const m of onceki) if (!kodlar.has(m.kod)) { kodlar.add(m.kod); liste.push({ ...m, pasif: true }); }
   const aktif = liste.filter((m) => !m.pasif).length;

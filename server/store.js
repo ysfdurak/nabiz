@@ -15,6 +15,7 @@
 //   oturum  : kurum modunda giriş oturumları (anahtarın kendisi değil, özeti)
 import { DatabaseSync } from 'node:sqlite';
 import { randomBytes } from 'node:crypto';
+import { ADIM } from './sira.js';
 
 const kimlik = (onek) => `${onek}-${randomBytes(6).toString('hex')}`;
 const ETIKET_SUTUNLARI = 'id, kum, ekipman, renk, madde, tur, aciklama, kisi, olusturma, durus, durum, kapatan, kapanis, kapatma_notu, foto, sorumlu, hedef, ariza_id, kontrol, cagrilan, asama, ret, '
@@ -34,10 +35,14 @@ const kontrolNesnesi = (s) => s && ({
   sonuc: JSON.parse(s.sonuc), nokSayisi: s.nok_sayisi,
 });
 
-/** Bir sorguda en çok etiket. 2.000 iken özet ve Excel çıktısı büyük kurumda sessizce eksik kalıyordu (NB-09, 24 Aralık 2026). */
+/**
+ * SAYFALI bir etiket sorgusunun (ekran listesi, MCP) üst sınırı. Özet ve dışa aktarma bu sınırla okumaz: sayı ve ortalama
+ * veritabanında hesaplanır (etiketDonemOzeti), bütün satır gerekiyorsa limit: null verilir (sınırsız). NB-09'da (24 Aralık 2026)
+ * sınır kaldırılmayıp 2.000'den 20.000'e çekilmişti; özet ve Excel çıktısı 20.001. etikette yine sessizce eksik kaldı (27 Aralık 2026).
+ */
 export const ETIKET_AZAMI = 20_000;
-/** Dönem hesabında en çok kontrol: 100 ekipman × 3 vardiya × 30 gün = 9.000; 5.000'de kesilince uyum düşük çıkıyordu. */
-export const KONTROL_AZAMI = 100_000;
+/** limit → SQL: null sınırsız (özet, dışa aktarma); sayı verilirse 1 ile üst arasında. */
+const sinirSql = (limit, ust) => (limit == null ? -1 : Math.min(ust, Math.max(1, Math.trunc(limit) || 1)));
 /** Etiket süzgeci → SQL koşulu; liste ve sayım aynı koşulu kullanır ki "200 / 432" tutsun. */
 function etiketKosulu(kum, { durum, renk, ekipman, bas, sorumlu, gecikenBugun } = {}) {
   const k = ['kum = ?'], d = [kum];
@@ -48,6 +53,15 @@ function etiketKosulu(kum, { durum, renk, ekipman, bas, sorumlu, gecikenBugun } 
   if (sorumlu) { k.push('sorumlu = ?'); d.push(sorumlu); }
   if (gecikenBugun) { k.push("durum = 'acik' AND hedef < ?"); d.push(gecikenBugun); }
   return { k, d };
+}
+
+/** Etiket listesinin koşulu ve sırası. Ekran listesi ile dışa aktarma aynı sırayı verir. */
+function etiketSorgusu(kum, { oncelikBugun, ...suzgec } = {}) {
+  const { k, d } = etiketKosulu(kum, suzgec);
+  const { durum } = suzgec;
+  let sira = durum === 'kapali' ? 'kapanis DESC, ' : '';
+  if (durum === 'acik' && oncelikBugun) { sira = 'CASE WHEN hedef < ? THEN hedef ELSE \'9999\' END, '; d.push(oncelikBugun); }
+  return { sql: `FROM etiket WHERE ${k.join(' AND ')} ORDER BY ${sira}olusturma DESC, id`, d };
 }
 
 export function openStore(dosya) {
@@ -190,39 +204,52 @@ export function openStore(dosya) {
 
     // --- kontroller ----------------------------------------------------------------------------
     kontrolEkle,
-    kontroller(kum, { bas = 0, ekipman, limit = KONTROL_AZAMI } = {}) {
+    /** Dönem hesapları (uyum, olgunluk, OEE) bütün kontrolü okur: varsayılan sınırsızdır; limit yalnız ekran listesi içindir. */
+    kontroller(kum, { bas = 0, ekipman, limit = null } = {}) {
       const k = ['kum = ?', 'baslangic >= ?'];
       const d = [kum, bas];
       if (ekipman) { k.push('ekipman = ?'); d.push(ekipman); }
-      return db.prepare(`SELECT * FROM kontrol WHERE ${k.join(' AND ')} ORDER BY baslangic DESC LIMIT ${Math.min(KONTROL_AZAMI, Math.max(1, limit))}`).all(...d).map(kontrolNesnesi);
+      return db.prepare(`SELECT * FROM kontrol WHERE ${k.join(' AND ')} ORDER BY baslangic DESC LIMIT ${sinirSql(limit, 100_000)}`).all(...d).map(kontrolNesnesi);
     },
+    /**
+     * Dönem kontrolleri TEK TEK, yeniden eskiye; bellekte biriktirilmez (Özet ve olgunluk sayar). Maddeler (JSON) yalnız sorunlu
+     * kontrolde gelir. Bütün kontrolü diziye almak 28 günde 100.000 kontrolde 320 MB'lık kap sınırına dayanıyordu (27 Aralık 2026);
+     * tek GROUP BY ise bitene kadar öteki istekleri bekletiyordu.
+     */
+    kontrolAkisi: (kum, bas) => db.prepare(`SELECT ekipman, kisi, gun, vardiya, bitis - baslangic AS sure, CASE WHEN nok_sayisi > 0 THEN sonuc END AS sonucMetni
+      FROM kontrol INDEXED BY kontrol_zaman WHERE kum = ? AND baslangic >= ? ORDER BY baslangic DESC, rowid DESC`).iterate(kum, bas),
     /** Ekipman listesi için hafif sürüm: sonuç maddeleri (JSON) okunmaz, ayrıştırılmaz. */
-    kontrolOzetleri: (kum, bas) => db.prepare('SELECT id, ekipman, kisi, gun, vardiya, baslangic, bitis, nok_sayisi FROM kontrol WHERE kum = ? AND baslangic >= ? ORDER BY baslangic DESC LIMIT 5000')
+    kontrolOzetleri: (kum, bas) => db.prepare('SELECT id, ekipman, kisi, gun, vardiya, baslangic, bitis, nok_sayisi FROM kontrol WHERE kum = ? AND baslangic >= ? ORDER BY baslangic DESC')
       .all(kum, bas).map((s) => ({ id: s.id, ekipman: s.ekipman, kisi: s.kisi, gun: s.gun, vardiya: s.vardiya, baslangic: s.baslangic, bitis: s.bitis, nokSayisi: s.nok_sayisi })),
     /** Sorunlu (nok'lu) kontrolü olan ekipmanlar; ilk: o ekipmandaki ilk sorunlu kontrolün başlangıcı (öncesi sonucu değiştirmez). */
     sorunluEkipmanlar: (kum, bas, ekipman = null) => db.prepare(`SELECT ekipman, MIN(baslangic) AS ilk FROM kontrol WHERE kum = ? AND baslangic >= ? AND nok_sayisi > 0${ekipman ? ' AND ekipman = ?' : ''} GROUP BY ekipman`)
       .all(...[kum, bas, ekipman].filter((x) => x != null)),
     /** Bir ekipmanın kontrolleri, sonuç maddeleri ayrıştırılmadan (sonucMetni: JSON metni). */
-    kontrollerHam: (kum, ekipman, bas) => db.prepare('SELECT id, kisi, gun, vardiya, bitis, nok_sayisi AS nokSayisi, sonuc AS sonucMetni FROM kontrol WHERE kum = ? AND ekipman = ? AND baslangic >= ? ORDER BY baslangic DESC LIMIT 5000').all(kum, ekipman, bas),
+    kontrollerHam: (kum, ekipman, bas) => db.prepare('SELECT id, kisi, gun, vardiya, bitis, nok_sayisi AS nokSayisi, sonuc AS sonucMetni FROM kontrol WHERE kum = ? AND ekipman = ? AND baslangic >= ? ORDER BY baslangic DESC').all(kum, ekipman, bas),
     /**
      * Sorunlu her ekipmanın kontrolleri ve maddeye bağlı etiketleri tek seferde: Map(ekipman → liste). Etiketsiz sorun hesabı
      * (ekipman listesi, özet, kart) sorunlu ekipman başına iki sorgu atıyordu (sorgu bütçesi, 25 Aralık 2026). Her grup ekipman
      * başına sorgunun dizini ve sırasıyla gelir: kontroller kontrol_ekipman_zaman'dan başlangıcı yeniden eskiye, etiketler etiket_madde'den.
      */
-    sorunluToplu(kum, bas, ekipman = null) {
-      const grupla = (satirlar) => {
+    *sorunluToplu(kum, bas, ekipman = null) {
+      let okunan = 0;
+      const tek = new Map(); // sorunsuz kontrollerin maddeleri çoğunlukla aynı metindir: bir kez tutulur
+      const grupla = function* (satirlar) {
         const m = new Map();
-        for (const { _k, ...x } of satirlar) { const l = m.get(_k); if (l) l.push(x); else m.set(_k, [x]); }
+        for (const { _k, ...x } of satirlar) {
+          if (!(++okunan % ADIM)) yield;
+          if (x.sonucMetni && !x.nokSayisi) { const y = tek.get(x.sonucMetni); if (y) x.sonucMetni = y; else tek.set(x.sonucMetni, x.sonucMetni); }
+          const l = m.get(_k); if (l) l.push(x); else m.set(_k, [x]); }
         return m;
       };
       const sorunlu = this.sorunluEkipmanlar(kum, bas, ekipman);
-      const kontrol = grupla(db.prepare(`SELECT k.id, k.kisi, k.gun, k.vardiya, k.bitis, k.nok_sayisi AS nokSayisi, k.sonuc AS sonucMetni, k.ekipman AS _k
+      const kontrol = yield* grupla(db.prepare(`SELECT k.id, k.kisi, k.gun, k.vardiya, k.bitis, k.nok_sayisi AS nokSayisi, k.sonuc AS sonucMetni, k.ekipman AS _k
         FROM json_each(?) s CROSS JOIN kontrol k INDEXED BY kontrol_ekipman_zaman
-        ON k.kum = ? AND k.ekipman = s.value ->> '$.ekipman' AND k.baslangic >= s.value ->> '$.ilk'`).all(JSON.stringify(sorunlu), kum));
-      for (const [k, l] of kontrol) kontrol.set(k, l.reverse().slice(0, 5000));
-      const madde = grupla(db.prepare(`SELECT e.madde, e.kontrol, e.durum, e.olusturma, e.kapanis, e.ekipman AS _k
+        ON k.kum = ? AND k.ekipman = s.value ->> '$.ekipman' AND k.baslangic >= s.value ->> '$.ilk'`).iterate(JSON.stringify(sorunlu), kum));
+      for (const [k, l] of kontrol) kontrol.set(k, l.reverse());
+      const madde = yield* grupla(db.prepare(`SELECT e.madde, e.kontrol, e.durum, e.olusturma, e.kapanis, e.ekipman AS _k
         FROM json_each(?) s CROSS JOIN etiket e INDEXED BY etiket_madde ON e.kum = ? AND e.ekipman = s.value
-        WHERE e.madde IS NOT NULL AND (e.durum = 'acik' OR e.olusturma >= ?)`).all(JSON.stringify(sorunlu.map((x) => x.ekipman)), kum, bas));
+        WHERE e.madde IS NOT NULL AND (e.durum = 'acik' OR e.olusturma >= ?)`).iterate(JSON.stringify(sorunlu.map((x) => x.ekipman)), kum, bas));
       return sorunlu.map(({ ekipman: kod, ilk }) => ({ ekipman: kod, ilk, kontroller: kontrol.get(kod) ?? [], etiketler: madde.get(kod) ?? [] }));
     },
     /** Alandaki ilk kontrolün günü: uyumun paydası bundan önceki günleri saymaz. */
@@ -238,17 +265,47 @@ export function openStore(dosya) {
     etiketBul: (kum, id) => etiketNesnesi(db.prepare(`SELECT ${ETIKET_SUTUNLARI} FROM etiket WHERE kum = ? AND id = ?`).get(kum, id)),
     etiketIstemcidenBul: (kum, istemciId) => etiketNesnesi(db.prepare(`SELECT ${ETIKET_SUTUNLARI} FROM etiket WHERE kum = ? AND istemci_id = ?`).get(kum, istemciId)),
     /** oncelikBugun: açıklar için geciken (en eski hedef) üstte; kapalılarda sıra son kapanana göredir. */
-    etiketler(kum, { oncelikBugun, limit = 500, atla = 0, ...suzgec } = {}) {
-      const { k, d } = etiketKosulu(kum, suzgec);
-      const { durum } = suzgec;
-      let sira = durum === 'kapali' ? 'kapanis DESC, ' : '';
-      if (durum === 'acik' && oncelikBugun) { sira = 'CASE WHEN hedef < ? THEN hedef ELSE \'9999\' END, '; d.push(oncelikBugun); }
-      return db.prepare(`SELECT ${ETIKET_SUTUNLARI} FROM etiket WHERE ${k.join(' AND ')} ORDER BY ${sira}olusturma DESC, id LIMIT ${Math.min(ETIKET_AZAMI, Math.max(1, limit))} OFFSET ${Math.max(0, Math.trunc(atla) || 0)}`).all(...d).map(etiketNesnesi);
+    etiketler(kum, { limit = 500, atla = 0, ...suzgec } = {}) {
+      const { sql, d } = etiketSorgusu(kum, suzgec);
+      return db.prepare(`SELECT ${ETIKET_SUTUNLARI} ${sql} LIMIT ${sinirSql(limit, ETIKET_AZAMI)} OFFSET ${Math.max(0, Math.trunc(atla) || 0)}`).all(...d).map(etiketNesnesi);
+    },
+    /**
+     * Dışa aktarma için: süzgece uyan bütün etiketlerin yalnız kimliği, listedeki sırayla. Satırlar etiketSayfasi ile parça
+     * parça okunur: bellek etiket sayısıyla büyümez, aktarma sürerken açılan ya da kapanan etiket sırayı kaydırmaz.
+     */
+    etiketKimlikleri(kum, suzgec = {}) {
+      const { sql, d } = etiketSorgusu(kum, suzgec);
+      const l = [];
+      for (const { id } of db.prepare(`SELECT id ${sql}`).iterate(...d)) l.push(id);
+      return l;
+    },
+    /** Açık etiketlerin yönetici özetinde sayılan alanları, listedeki sırayla (açıklama ve öteki metinler okunmaz). */
+    acikEtiketAlanlari(kum) {
+      const { sql, d } = etiketSorgusu(kum, { durum: 'acik' });
+      return db.prepare(`SELECT id, renk, durum, hedef, sorumlu, olusturma, (SELECT COUNT(*) FROM hedef_iz h WHERE h.etiket = etiket.id AND h.yeni > h.eski) AS erteleme,
+        (SELECT h.eski FROM hedef_iz h WHERE h.etiket = etiket.id ORDER BY h.id LIMIT 1) AS ilkHedef ${sql}`).all(...d);
+    },
+    /** Dönemde açılan etiketlerin olgunluk ölçütlerinin baktığı alanları, tek tek (gün hesabı çağıranda: saat dilimi SQL'e yazılmaz). */
+    olgunlukEtiketAkisi: (kum, bas) => db.prepare(`SELECT ekipman, renk, madde, durum, (kontrol IS NOT NULL AND kontrol <> '') AS kontrol, hedef, kapanis
+      FROM etiket INDEXED BY etiket_zaman WHERE kum = ? AND olusturma >= ?`).iterate(kum, bas),
+    /** Verilen kimliklerin etiketleri, verilen sırayla (arada silinen atlanır). +kum: sayfa kimlik diziniyle okunur, alanın bütün etiketleri taranmaz. */
+    etiketSayfasi(kum, idler) {
+      const m = new Map(db.prepare(`SELECT ${ETIKET_SUTUNLARI} FROM etiket WHERE id IN (SELECT value FROM json_each(?)) AND +kum = ?`).all(JSON.stringify(idler), kum).map((s) => [s.id, etiketNesnesi(s)]));
+      return idler.map((id) => m.get(id)).filter(Boolean);
     },
     /** Aynı süzgece uyan bütün etiketlerin sayısı: liste kesildiyse ekran "200 / 432" der. */
     etiketSayisi(kum, suzgec = {}) {
       const { k, d } = etiketKosulu(kum, suzgec);
       return db.prepare(`SELECT COUNT(*) AS n FROM etiket WHERE ${k.join(' AND ')}`).get(...d).n;
+    },
+    /**
+     * Dönemde (olusturma >= bas) açılan etiketler, renk başına: adet, kapanan adet ve ortalama kapanma süresi (ms). Veritabanında
+     * hesaplanır; satır listesi okunmaz, sınır yoktur (ortak kural K2).
+     */
+    etiketDonemOzeti(kum, bas) {
+      const { k, d } = etiketKosulu(kum, { bas });
+      return db.prepare(`SELECT renk, COUNT(*) AS adet, SUM(durum = 'kapali') AS kapali, AVG(CASE WHEN durum = 'kapali' THEN kapanis - olusturma END) AS ortKapanmaMs
+        FROM etiket WHERE ${k.join(' AND ')} GROUP BY renk`).all(...d);
     },
     /** Açık etiketlerin sayım için gereken alanları (erteleme alt sorguları ve nesne kurma yok). */
     acikOzet: (kum) => db.prepare("SELECT ekipman, renk, durus, hedef FROM etiket WHERE kum = ? AND durum = 'acik'").all(kum),
@@ -294,8 +351,9 @@ export function openStore(dosya) {
     /** Çok etiketin aşama izi tek sorguda (liste ve CSV süreleri için). */
     asamaIzleri: (kum, idler) => {
       if (!idler.length) return [];
-      const yer = idler.map(() => '?').join(',');
-      return db.prepare(`SELECT a.etiket, a.zaman, a.eski, a.yeni, a.neden FROM asama_iz a WHERE a.etiket IN (${yer}) ORDER BY a.id`).all(...idler);
+      // Kimlikler tek JSON değişkeniyle gider: her kimliğe bir "?" 32.766 değişken sınırına takılırdı (sınırsız dışa aktarma)
+      // CROSS JOIN: önce kimlikler, sonra dizin; planlayıcı sıra için bütün iz tablosunu tarıyordu (1.000'lik sayfada 240.000 satır)
+      return db.prepare('SELECT a.etiket, a.zaman, a.eski, a.yeni, a.neden FROM json_each(?) j CROSS JOIN asama_iz a INDEXED BY asama_iz_etiket ON a.etiket = j.value ORDER BY +a.id').all(JSON.stringify(idler));
     },
     etiketBaglanti(kum, id, { arizaId }) {
       db.prepare('UPDATE etiket SET ariza_id = ? WHERE kum = ? AND id = ?').run(arizaId, kum, id);
@@ -343,7 +401,7 @@ export function openStore(dosya) {
       if (ekipman) { k.push('ekipman = ?'); d.push(ekipman); }
       if (acik) k.push('bitis IS NULL');
       if (bas != null) { k.push('baslangic >= ?'); d.push(bas); }
-      return db.prepare(`SELECT * FROM durus WHERE ${k.join(' AND ')} ORDER BY baslangic DESC LIMIT ${Math.min(1000, Math.max(1, limit))}`).all(...d);
+      return db.prepare(`SELECT * FROM durus WHERE ${k.join(' AND ')} ORDER BY baslangic DESC LIMIT ${sinirSql(limit, 1000)}`).all(...d);
     },
     /** Süren duruş kaydı olan ekipman kodları. */
     kayitlaDuranlar: (kum) => db.prepare('SELECT DISTINCT ekipman FROM durus WHERE kum = ? AND bitis IS NULL').all(kum).map((x) => x.ekipman),

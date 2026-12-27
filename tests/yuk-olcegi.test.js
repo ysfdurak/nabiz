@@ -1,5 +1,6 @@
 // Gece yük testi (17 Aralık 2026): kurum alanı büyüyünce ekipman kartı bütün etiketleri ve sorunlu kontrolleri birkaç kez
 // okuyordu (1000 kişide p95 10 sn). Hızlı sorgular tam okumayla aynı sonucu vermeli, kart dolu alanda da çabuk açılmalı.
+import { oranOlc } from './olcum.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
@@ -73,12 +74,17 @@ test('çakışan duruş: süren ve bitmiş kayıtla, sınırda çakışma yok', 
   store.close();
 });
 
+// Sınırlar iki ortamda da tutmalı (27 Aralık 2026): bugünkü oranlar Node.js 26 CI'da 0,49 ve 4,0, Node.js 22 yüklü makinede en çok 0,93 ve 7,3;
+// üç katı ikisinde de sınırı aşar (tests/olcum.mjs)
+const KART = 1.35, LISTE = 10.5;
 test('dolu kurum alanında (4.000 kontrol, 3.000 etiket) kart ve liste çabuk açılır', async (t) => {
   const { store, servis } = kur();
   doldur(store, rastgele(7), { kontrol: 4000, etiket: 3000, nokOrani: 0.02 });
-  const olc = async (fn) => { const s = []; for (let i = 0; i < 15; i++) { const t0 = performance.now(); await fn(i); s.push(performance.now() - t0); } return s.sort((a, b) => a - b)[7]; };
-  const kart = await olc((i) => servis.ekipmanKarti('ana', ana.ekipmanlar[i % ana.ekipmanlar.length].kod)), liste = await olc(() => servis.ekipmanlar('ana'));
-  t.diagnostic(`kart ${kart.toFixed(1)} ms, liste ${liste.toFixed(1)} ms`);
-  assert.ok(kart < 20, `kart ${kart.toFixed(1)} ms`); // eski hesap aynı veride 44 ms
+  // YAVASLAT: testin kendini sınamak için (ör. YAVASLAT=3 ya da BEKLET=200): 3 kat yavaş kod ve 200 ms bekleme kırmızı olmalı
+  const zor = (f) => async (i) => { for (let k = 0; k < (Number(process.env.YAVASLAT) || 1); k++) await f(i); if (process.env.BEKLET) await new Promise((r) => setTimeout(r, Number(process.env.BEKLET))); };
+  const kart = await oranOlc(zor((i) => servis.ekipmanKarti('ana', ana.ekipmanlar[i % ana.ekipmanlar.length].kod)), { tekrar: 19 }), liste = await oranOlc(zor(() => servis.ekipmanlar('ana')), { tekrar: 9 });
+  t.diagnostic(`kart ${kart.oran.toFixed(2)} (${kart.ms.toFixed(1)} ms), liste ${liste.oran.toFixed(2)} (${liste.ms.toFixed(1)} ms), referans ${kart.referansMs.toFixed(1)} ms`);
+  assert.ok(kart.oran < KART, `kart: referans işin ${kart.oran.toFixed(2)} katı, sınır ${KART}`);
+  assert.ok(liste.oran < LISTE, `liste: referans işin ${liste.oran.toFixed(2)} katı, sınır ${LISTE}`);
   store.close();
 });

@@ -287,7 +287,7 @@ async function api(yol, { method = 'GET', govde, ham, tur, ekransiz = false, ist
   const v = await y.json().catch(() => ({}));
   if (bayat()) return bekle();
   if (y.status === 401 && v.kod === 'alan_yok') { location.reload(); throw new Error(v.hata); }
-  if (!y.ok) { const h = new Error(v.hata || __('İstek başarısız.')); h.kod = v.kod; h.durum = y.status; h.girisModu = v.girisModu; h.benzer = v.benzer; throw h; }
+  if (!y.ok) { const h = new Error(v.hata || __('İstek başarısız.')); h.kod = v.kod; h.durum = y.status; h.girisModu = v.girisModu; h.benzer = v.benzer; h.engel = v.engel; throw h; }
   if (method === 'POST' && yol !== '/v1/giris') olc('olay', islemAdi(yol));
   return v;
 }
@@ -1652,6 +1652,7 @@ const dosyaHatasi = (err) => ({
  * Tanımlar (17 Aralık 2026 kör testi): kontrol maddeleri şefçe düzenlenir ve Excel'den (CSV) alınır. Ekipman, arıza
  * türü ve kişiler Arıza Defteri'nden gelir (tek kaynak); burada yalnız gösterilir.
  */
+let iceKalan = null; // son dosyadan alınmayan satırlar: sayfa yeniden çizilince bir kez gösterilir
 async function tanimlarSayfasi(q) {
   const v = await api('/v1/tanimlar');
   const k = kisi();
@@ -1660,6 +1661,7 @@ async function tanimlarSayfasi(q) {
   const tip = tipler.includes(q.get('tip')) ? q.get('tip') : tipler[0];
   const turler = v.arizaTurleri.filter((t) => t.tip === tip);
   let liste = (v.kontrolListeleri[tip] || []).map((m) => ({ ...m }));
+  const ilkEmniyet = new Set(liste.filter((m) => m.emniyet).map((m) => m.kod));
   const satirlarYeri = el('ol', { class: 'liste tanim-liste' });
   const pasifYeri = el('div', {});
   const ciz = () => {
@@ -1682,38 +1684,65 @@ async function tanimlarSayfasi(q) {
     const kk = kisiZorunlu();
     if (!kk) return;
     try {
-      await api('/v1/tanimlar/kontrol', { method: 'POST', govde: { kisi: kk.kod, tip, liste: liste.map(({ kod, metin, renk, tur, emniyet, pasif }) => ({ kod, metin, renk, tur: tur || null, emniyet: !!emniyet, pasif: !!pasif })) } });
-      bildir(__('Kontrol listesi kaydedildi; yeni kontroller bu listeyle yapılır.'));
+      const d = await api('/v1/tanimlar/kontrol', { method: 'POST', govde: { kisi: kk.kod, tip, // Dokunulmayan emniyet işareti gönderilmez, sunucudaki kalır: ekran açıkken başkasının koyduğu işareti bu kayıt silmesin
+        liste: liste.map(({ kod, metin, renk, tur, emniyet, pasif }) => ({ kod, metin, renk, tur: tur || null, emniyet: kod && !!emniyet === ilkEmniyet.has(kod) ? undefined : !!emniyet, pasif: !!pasif })) } });
+      // Bu ekran açıkken başka biri madde eklediyse kaldırılmaz: aktif kalır ve söylenir (kaldırmak için "Kaldır")
+      const acik = (d.kapanacak?.maddeler ?? []).map((m) => __d(m.metin));
+      bildir(acik.length ? __('Kontrol listesi kaydedildi. Bu ekranda görünmeyen {0} madde aktif bırakıldı: {1}', [acik.length, acik.join('; ')]) : __('Kontrol listesi kaydedildi; yeni kontroller bu listeyle yapılır.'));
       S = await baslangicOku();
       tanimlarSayfasi(q);
     } catch (err) { bildir(err.message, 'hata'); }
   };
   // Excel'den al: önce dene (özet), sonra uygula
   const dosya = el('input', { type: 'file', accept: '.csv,text/csv', hidden: true });
-  const iceSonuc = el('div', {});
+  const iceSonuc = el('div', {}, iceKalan);
+  iceKalan = null;
   dosya.addEventListener('change', async () => {
     const f = dosya.files[0];
     if (!f) return;
     const kk = kisiZorunlu();
     if (!kk) return;
     dosya.value = '';
+    let satirMetni;
+    const sorunListesi = (l) => el('ul', {}, ...l.slice(0, 20).map((x) => el('li', {}, satirMetni(x))), l.length > 20 ? el('li', {}, __('… ve {0} satır daha', [l.length - 20])) : null);
     try {
       // Bayt olarak okunur: Türkçe Excel'in CSV'si Windows-1254'tür, File.text() Türkçe harfleri bozardı (ortak paket çözer).
-      const { metinCoz } = await import('./ice-aktarma.js');
+      const { metinCoz, kapanacakMetni, kodMetni, uyariMetni } = await import('./ice-aktarma.js');
+      satirMetni = (x) => __('{0}. satır: {1}', [x.satir, kodMetni(x.neden, window.DIL)]);
       const { metin } = metinCoz(new Uint8Array(await f.arrayBuffer()));
       const d = await api('/v1/tanimlar/kontrol/ice', { method: 'POST', govde: { kisi: kk.kod, csv: metin, dene: true } });
+      // Dosyada olmayan aktif maddeler tek tek gösterilir; kutu işaretlenmezse hiçbiri pasife alınmaz
+      const kap = d.kapanacak, onay = el('input', { type: 'checkbox', id: 'kapat-onay' }), emniyetOnay = el('input', { type: 'checkbox', id: 'emniyet-onay' });
+      const maddeListesi = (l) => el('ul', {}, ...l.map((m) => el('li', {}, `${__d(v.tipler[m.tip].ad)}: ${__d(m.metin)}`)));
+      const SUTUN = { renk: __('Renk'), emniyet: __('Emniyet'), tur: __('Arıza türü'), durum: __('Durum') }, eksik = d.eksikSutun.sutunlar.map((x) => SUTUN[x]).join(', ');
       iceSonuc.replaceChildren(el('div', { class: 'uyari-kutu', role: 'status' },
         el('p', {}, __('Dosya okundu. Uygularsan bu tiplerin listesi dosyadakiyle değişir (dosyada olmayan tipler aynı kalır):')),
         el('ul', {}, ...d.ozet.map((x) => el('li', {}, __('{0}: {1} aktif madde{2}', [__d(v.tipler[x.tip].ad), x.aktif, x.pasif ? __(', {0} pasif', [x.pasif]) : ''])))),
+        ...d.uyarilar.map((u) => el('p', {}, u.kod === 'alan-dolduruldu' ? __('{0} satırın sonu eksik (ilki {1}. satır), boş sayıldı: satır yarıda kesilmiş olabilir.', [u.sayi, u.ilk]) : uyariMetni(u, window.DIL))),
+        d.yakinAdlar.length ? el('div', { id: 'yakin-adlar' }, el('p', {}, __('Harfi farklı yazılmış ad kayıtlı olanla aynı sayıldı; değilse kodu yazılmalı:')), el('ul', {}, ...d.yakinAdlar.map((x) => el('li', {}, `${x.yazilan} → ${x.eslesen}`)))) : null,
+        eksik ? el('p', {}, __('Dosyada olmayan sütun: {0}. Var olan maddelerde bunlar değişmez.', [eksik]), d.eksikSutun.yeniVar ? ` ${__('Yeni maddeler beyaz, emniyet işaretsiz ve arıza türsüz eklenir.')}` : '') : null,
+        d.pasifKalan.length ? el('div', {}, el('p', {}, __('{0} madde kaldırılmış durumda; Durum sütunu olmadığı için öyle kalır:', [d.pasifKalan.length])), maddeListesi(d.pasifKalan)) : null,
+        d.emniyetKalkan.length ? el('div', { id: 'emniyet-kalkan' }, el('p', {}, __('{0} maddenin emniyet işareti kalkacak (dosyada "hayır" yazıyor):', [d.emniyetKalkan.length])), maddeListesi(d.emniyetKalkan)) : null,
+        d.emniyetSoru.length ? el('div', { id: 'emniyet-soru' }, el('p', {}, __('{0} emniyet maddesinin Emniyet hücresi boş:', [d.emniyetSoru.length])), maddeListesi(d.emniyetSoru),
+          el('label', {}, emniyetOnay, ' ', __('Bu {0} maddenin emniyet işareti kalksın (işaretlenmezse kalır)', [d.emniyetSoru.length]))) : null,
+        d.kodFarkli.length ? el('p', {}, __('{0} maddenin dosyadaki kodu farklı ama metni aynı: mevcut madde güncellenir, eski kodu korunur.', [d.kodFarkli.length])) : null,
+        d.engel ? el('div', { id: 'alinmayanlar' }, el('p', {}, __('Alınamayan ya da kuşkulu satır var; bu satırlar alınmaz ve dosya düzeltilene kadar hiçbir madde kapatılmaz. Öteki satırlar uygulanabilir:')), sorunListesi(d.engel.satirlar)) : null,
+        kap.sayi && !d.engel ? el('div', { id: 'kapanacaklar' }, el('p', {}, kapanacakMetni(kap, window.DIL)),
+          maddeListesi(kap.maddeler),
+          el('label', {}, onay, ' ', __('Bu {0} maddeyi pasife al (işaretlenmezse aktif kalır)', [kap.sayi]))) : null,
         el('div', { class: 'dugmeler' }, el('button', { type: 'button', class: 'dugme birincil', onclick: async () => {
           try {
-            await api('/v1/tanimlar/kontrol/ice', { method: 'POST', govde: { kisi: kk.kod, csv: metin } });
-            bildir(__('Excel\'den alınan liste uygulandı.'));
+            const r = await api('/v1/tanimlar/kontrol/ice', { method: 'POST', govde: { kisi: kk.kod, csv: metin, kapatOnay: onay.checked ? kap.kapanacak : [], emniyetOnay: emniyetOnay.checked ? d.emniyetSoru.map((m) => m.anahtar) : [] } });
+            const kalan = r.kapanacak.sayi - r.kapanacak.kapat.length;
+            bildir(kalan && !r.engel ? __('Excel\'den alınan liste uygulandı; onaylanmayan {0} madde aktif kaldı.', [kalan]) : __('Excel\'den alınan liste uygulandı.'));
+            // Alınmayan satırların listesi uygulandıktan sonra da ekranda kalır
+            iceKalan = r.engel ? el('div', { class: 'uyari-kutu', role: 'status', id: 'alinmayan-kaldi' }, el('p', {}, __('Dosyanın alınmayan satırları:')), sorunListesi(r.engel.satirlar)) : null;
             S = await baslangicOku();
             tanimlarSayfasi(q);
           } catch (err) { bildir(err.message, 'hata'); }
         } }, __('Uygula')), el('button', { type: 'button', class: 'dugme', onclick: () => iceSonuc.replaceChildren() }, __('Vazgeç')))));
-    } catch (err) { iceSonuc.replaceChildren(el('div', { class: 'uyari-kutu', role: 'alert' }, el('p', {}, __('Dosyada hata var, hiçbir şey değişmedi:')), el('p', {}, dosyaHatasi(err)))); }
+    } catch (err) { iceSonuc.replaceChildren(el('div', { class: 'uyari-kutu', role: 'alert' }, el('p', {}, __('Dosyada hata var, hiçbir şey değişmedi:')), el('p', {}, err.engel ? __('Dosyadan alınabilen satır yok. Hiçbir şey değişmedi.') : dosyaHatasi(err)),
+      err.engel ? sorunListesi(err.engel.satirlar) : null)); }
   });
   const tablo = (basliklar, satirlar) => el('div', { class: 'tablo-kap' }, el('table', { class: 'tablo' }, el('thead', {}, el('tr', {}, ...basliklar.map((b) => el('th', {}, b)))),
     el('tbody', {}, ...satirlar.map((r) => el('tr', {}, ...r.map((x) => el('td', {}, x ?? '')))))));
@@ -1732,10 +1761,16 @@ async function tanimlarSayfasi(q) {
         el('button', { type: 'button', class: 'dugme birincil', onclick: kaydet }, __('Kaydet')),
         v.ozel.includes(tip) ? el('button', { type: 'button', class: 'dugme', onclick: async () => {
           const kk = kisiZorunlu(); if (!kk) return;
-          try { await api('/v1/tanimlar/kontrol/varsayilan', { method: 'POST', govde: { kisi: kk.kod, tip } }); S = await baslangicOku(); bildir(__('Hazır listeye dönüldü.')); tanimlarSayfasi(q); } catch (err) { bildir(err.message, 'hata'); }
+          try {
+            // Hazır listede olmayan aktif maddeler tek tek gösterilir; onaylanmadan hiçbir şey değişmez
+            const { kapanacak: kap, emniyetSoru } = await api('/v1/tanimlar/kontrol/varsayilan', { method: 'POST', govde: { kisi: kk.kod, tip, dene: true } });
+            const satir = (l) => l.map((m) => `• ${__d(m.metin)}`);
+            const soru = [...(kap.sayi ? [__('Hazır listede olmayan {0} madde kaldırılacak:', [kap.sayi]), ...satir(kap.maddeler)] : []), ...(emniyetSoru.length ? [__('{0} maddenin emniyet işareti kalkacak:', [emniyetSoru.length]), ...satir(emniyetSoru)] : [])];
+            if (soru.length && !confirm(soru.join('\n'))) return;
+            await api('/v1/tanimlar/kontrol/varsayilan', { method: 'POST', govde: { kisi: kk.kod, tip, kapatOnay: kap.kapanacak, emniyetOnay: emniyetSoru.map((m) => m.anahtar) } }); S = await baslangicOku(); bildir(__('Hazır listeye dönüldü.')); tanimlarSayfasi(q); } catch (err) { bildir(err.message, 'hata'); }
         } }, __('Hazır listeye dön')) : null) : null),
     el('section', { class: 'grup' }, el('h2', {}, __('Excel ile')),
-      el('p', { class: 'ipucu' }, __('Bütün listeleri Excel\'e aktar, Excel\'de düzenle, "CSV UTF-8" olarak kaydedip geri al. Sütunlar: Tip, Kod, Madde, Renk, Emniyet, Arıza türü, Durum. Kod boşsa yeni madde sayılır.')),
+      el('p', { class: 'ipucu' }, __('Bütün listeleri Excel\'e aktar, Excel\'de düzenle, "CSV UTF-8" olarak kaydedip geri al. Sütunlar: Tip, Kod, Madde, Renk, Emniyet, Arıza türü, Durum. Kod boşsa aynı metinli madde aranır, yoksa yeni madde eklenir. Dosyada olmayan sütun var olan maddeyi değiştirmez.')),
       el('div', { class: 'dugmeler' }, el('a', { class: 'dugme kucuk', href: csvAdresi('/v1/disa/kontrol-listeleri.csv?'), download: '' }, __('Excel\'e aktar (CSV)')),
         sef ? [el('button', { type: 'button', class: 'dugme kucuk', onclick: () => dosya.click() }, __('Excel\'den al (CSV)')), dosya] : null),
       iceSonuc),
