@@ -4,6 +4,7 @@
 
 import '../../server/i18n.js';
 import { yuzde } from './bicim.js';
+import { haftaGunu, istanbulGunu } from './zaman.js';
 import { KONTROL_LISTELERI } from './kontrol-listeleri.js';
 const GUN_ADLARI = [__n('Pazar'), __n('Pazartesi'), __n('Salı'), __n('Çarşamba'), __n('Perşembe'), __n('Cuma'), __n('Cumartesi')];
 // Biçimleyiciler modül düzeyinde bir kez kurulur (çağrı başına Intl nesnesi yerel bellek biriktirir; tests/zaman.test.js).
@@ -51,7 +52,7 @@ export function a3Taslagi(g) {
   };
   const ekipman = say((k) => k.ekipman.kod);
   const vardiya = say((k) => __('{0}. vardiya', [k.vardiya]));
-  const gunler = say((k) => __d(GUN_ADLARI[new Date(Date.parse(k.baslangic) + 3 * 3600e3).getUTCDay()])); // Türkiye saatine göre gün
+  const gunler = say((k) => __d(GUN_ADLARI[haftaGunu(istanbulGunu(Date.parse(k.baslangic)))]));
   const cozen = say((k) => k.cozen?.ad ?? __('yazılmamış'));
   const ilgiliBulgular = g.bulgular.filter((b) => b.arizaTuru === g.tur || (b.tip && b.tip === g.turBilgi.tip));
   const gv = g.guvenilirlik;
