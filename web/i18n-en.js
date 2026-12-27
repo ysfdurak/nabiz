@@ -1106,5 +1106,7 @@ window.I18N_EN = {
  "emniyet \"evet\" ya da \"hayır\" olmalı": "safety must be \"yes\" or \"no\"",
  "durum \"aktif\" ya da \"pasif\" olmalı": "status must be \"active\" or \"inactive\"",
  "Harfi farklı yazılmış ad kayıtlı olanla aynı sayıldı; değilse kodu yazılmalı:": "A name spelled with different letters was taken as the registered one; if that is wrong, enter the code:",
- "\"{0}\" sütunu dosyada iki kez var ve içerikleri farklı; birini sil.": "The \"{0}\" column appears twice in the file with different contents; delete one of them."
+ "\"{0}\" ve \"{1}\" sütunları aynı bilgiyi farklı veriyor; birini sil.": "The \"{0}\" and \"{1}\" columns give the same information differently; delete one of them.",
+ "Excel'den alınan liste uygulandı; onaylanmayan {0} madde aktif kaldı.": "The list from Excel was applied; {0, plural, one {# unconfirmed item} other {# unconfirmed items}} stayed active.",
+ "Dosyanın alınmayan satırları:": "Rows of the file that were not imported:"
 };

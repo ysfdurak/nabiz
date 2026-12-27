@@ -175,9 +175,9 @@ const hedefRozeti = (t) => (t.durum !== 'acik' || !t.hedef ? null : t.gecikti ? 
 const ertelemeRozeti = (t) => (t.durum === 'acik' && t.erteleme ? rozet('turuncu', __('Ertelendi · ilk hedef {0}', [hedefGun(t.ilkHedef)])) : null);
 /** Sorumlu olabilecekler: kırmızıda teknisyen, beyazda operatör ve teknisyen (kurallar.js ile aynı). */
 const sorumlular = (renk) => aktifKisiler().filter((k) => (renk === 'kirmizi' ? k.rol === 'teknisyen' : ['operator', 'teknisyen'].includes(k.rol)));
-/** datetime-local alanının değeri, Türkiye saatiyle (sunucu da öyle okur). */
-const yerelAn = (kaymaMs = 0) => new Date(Date.now() + kaymaMs + 3 * 3600e3).toISOString().slice(0, 16);
-const bugunGun = () => OrtakZaman.trGunu();
+/** datetime-local alanının değeri, kurulumun saatiyle (sunucu da öyle okur). */
+const yerelAn = (kaymaMs = 0) => OrtakSaat.kurulumYerel(Date.now() + kaymaMs);
+const bugunGun = () => OrtakSaat.kurulumGunu();
 // Yüzde işareti Türkçede başta (%36), İngilizcede sonda (36%)
 const yuzdeIsareti = (n) => (window.DIL === 'en' ? `${n}%` : `%${n}`);
 const yuzde = (x) => (x == null ? '–' : yuzdeIsareti(Math.round(x * 100)));
@@ -596,7 +596,7 @@ function oeeHesabi(o, h = null) {
 }
 
 /** Türkiye günü (YYYY-AA-GG), n gün önce. */
-const trGunu = (n = 0) => OrtakZaman.gunEkle(OrtakZaman.trGunu(), -n);
+const trGunu = (n = 0) => OrtakZaman.gunEkle(OrtakSaat.kurulumGunu(), -n);
 
 /**
  * Ekipman OEE ayrıntısı (17 Aralık 2026 kör testi): tarih aralığı ve vardiya seçilir; o dönemin oranları, nasıl
@@ -1617,7 +1617,7 @@ async function pinSayfasi() {
     el('div', { class: 'tablo-kap' }, el('table', { class: 'tablo' }, el('thead', {}, el('tr', {}, ...[__('Kişi'), __('Kod'), __('Rol'), 'PIN', ''].map((b) => el('th', {}, b)))), el('tbody', {}, ...S.kisiler.map(satir)))),
     el('h2', {}, __('Son işlemler')),
     el('div', { class: 'tablo-kap' }, el('table', { class: 'tablo' }, el('thead', {}, el('tr', {}, ...[__('Zaman'), __('Kaydeden'), __('Kimin adına'), __('İşlem')].map((b) => el('th', {}, b)))),
-      el('tbody', {}, ...iz.iz.map((r) => el('tr', {}, el('td', {}, new Date(r.zaman).toLocaleString('tr-TR')), el('td', {}, r.kaydeden), el('td', {}, r.adina || '—'), el('td', {}, r.islem)))))));
+      el('tbody', {}, ...iz.iz.map((r) => el('tr', {}, el('td', {}, new Date(r.zaman).toLocaleString('tr-TR', { timeZone: OrtakSaat.saatDilimi() })), el('td', {}, r.kaydeden), el('td', {}, r.adina || '—'), el('td', {}, r.islem)))))));
 }
 
 let girisModuIpucu = null;
@@ -1652,6 +1652,7 @@ const dosyaHatasi = (err) => ({
  * Tanımlar (17 Aralık 2026 kör testi): kontrol maddeleri şefçe düzenlenir ve Excel'den (CSV) alınır. Ekipman, arıza
  * türü ve kişiler Arıza Defteri'nden gelir (tek kaynak); burada yalnız gösterilir.
  */
+let iceKalan = null; // son dosyadan alınmayan satırlar: sayfa yeniden çizilince bir kez gösterilir
 async function tanimlarSayfasi(q) {
   const v = await api('/v1/tanimlar');
   const k = kisi();
@@ -1694,7 +1695,8 @@ async function tanimlarSayfasi(q) {
   };
   // Excel'den al: önce dene (özet), sonra uygula
   const dosya = el('input', { type: 'file', accept: '.csv,text/csv', hidden: true });
-  const iceSonuc = el('div', {});
+  const iceSonuc = el('div', {}, iceKalan);
+  iceKalan = null;
   dosya.addEventListener('change', async () => {
     const f = dosya.files[0];
     if (!f) return;
@@ -1730,8 +1732,11 @@ async function tanimlarSayfasi(q) {
           el('label', {}, onay, ' ', __('Bu {0} maddeyi pasife al (işaretlenmezse aktif kalır)', [kap.sayi]))) : null,
         el('div', { class: 'dugmeler' }, el('button', { type: 'button', class: 'dugme birincil', onclick: async () => {
           try {
-            await api('/v1/tanimlar/kontrol/ice', { method: 'POST', govde: { kisi: kk.kod, csv: metin, kapatOnay: onay.checked ? kap.kapanacak : [], emniyetOnay: emniyetOnay.checked ? d.emniyetSoru.map((m) => m.anahtar) : [] } });
-            bildir(__('Excel\'den alınan liste uygulandı.'));
+            const r = await api('/v1/tanimlar/kontrol/ice', { method: 'POST', govde: { kisi: kk.kod, csv: metin, kapatOnay: onay.checked ? kap.kapanacak : [], emniyetOnay: emniyetOnay.checked ? d.emniyetSoru.map((m) => m.anahtar) : [] } });
+            const kalan = r.kapanacak.sayi - r.kapanacak.kapat.length;
+            bildir(kalan && !r.engel ? __('Excel\'den alınan liste uygulandı; onaylanmayan {0} madde aktif kaldı.', [kalan]) : __('Excel\'den alınan liste uygulandı.'));
+            // Alınmayan satırların listesi uygulandıktan sonra da ekranda kalır
+            iceKalan = r.engel ? el('div', { class: 'uyari-kutu', role: 'status', id: 'alinmayan-kaldi' }, el('p', {}, __('Dosyanın alınmayan satırları:')), sorunListesi(r.engel.satirlar)) : null;
             S = await baslangicOku();
             tanimlarSayfasi(q);
           } catch (err) { bildir(err.message, 'hata'); }

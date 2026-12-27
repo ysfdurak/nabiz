@@ -52,6 +52,21 @@ function depoKullanilabilirligi(l) {
 
 const kimlikBicimi = (v, onek) => typeof v === 'string' && new RegExp(`^${onek}-[0-9a-f]{12}$`).test(v);
 
+/** Kontrol listesi dosyasının sütunları ve eş adları. */
+const ALANLAR = { tip: ['type'], kod: ['code'], metin: ['madde', 'item'], renk: ['colour', 'color'], emniyet: ['safety'], tur: ['ariza_turu', 'failure_type'], durum: ['status'] };
+/** Aynı alana giden iki sütun, en az bir satırda çelişiyorsa başlıkları; yoksa null.  */
+function ciftSutun(t, alanlar) {
+  const duz = t.basliklar.map((b) => b.replace(/ \(\d+\)$/, ''));
+  for (const [alan, i] of Object.entries(t.eslesme)) {
+    const anahtarlar = new Set([alan, ...alanlar[alan]].map(baslikAnahtari));
+    for (let j = 0; j < duz.length; j++) {
+      if (j === i || Object.values(t.eslesme).includes(j) || !(duz[j] === duz[i] || anahtarlar.has(baslikAnahtari(duz[j])))) continue;
+      if (t.satirlar.some((x) => x.hucreler[i] !== x.hucreler[j] && (duz[j] === duz[i] || (x.hucreler[i] && x.hucreler[j])))) return [duz[i], duz[j]];
+    }
+  }
+  return null;
+}
+
 /**
  * @param {object} o
  * @param {ReturnType<import('./store.js').openStore>} o.store
@@ -782,17 +797,15 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
       // kapalı: şablon dışa aktarılan gerçek listedir, "Örnek koli…" diye başlayan madde atılmasın.
       let t;
       try {
-        t = tabloOku(g.csv, { ornekDenetimi: false, alanlar: { tip: ['type'], kod: ['code'], metin: ['madde', 'item'], renk: ['colour', 'color'], emniyet: ['safety'], tur: ['ariza_turu', 'failure_type'], durum: ['status'] } });
+        t = tabloOku(g.csv, { ornekDenetimi: false, alanlar: ALANLAR });
       } catch (err) {
         if (err instanceof IceAktarmaHatasi) throw new KuralHatasi(err.message);
         throw err;
       }
       if (t.eksik.includes('tip') || t.eksik.includes('metin')) throw new KuralHatasi(__('Başlıkta en az "Tip" ve "Madde" sütunları olmalı (Excel\'e aktar ile şablon alınabilir).'));
-      // Aynı başlık iki kez ve içerikleri farklıysa hangisinin geçerli olduğu bilinmez: ilki sessizce seçilmez
-      for (const i of Object.values(t.eslesme)) {
-        const j = t.basliklar.findIndex((b, x) => x > i && b.replace(/ \(\d+\)$/, '') === t.basliklar[i]);
-        if (j > 0 && t.satirlar.some((x) => x.hucreler[i] !== x.hucreler[j])) throw new KuralHatasi(__('"{0}" sütunu dosyada iki kez var ve içerikleri farklı; birini sil.', [t.basliklar[i]]));
-      }
+      // Aynı alan iki sütunda ("Emniyet" ve "Safety") ve içerikleri çelişiyorsa ilki sessizce seçilmez
+      const cift = ciftSutun(t, ALANLAR);
+      if (cift) throw new KuralHatasi(__('"{0}" ve "{1}" sütunları aynı bilgiyi farklı veriyor; birini sil.', cift));
       if (!t.satirlar.length && !yazmaEngeli(t)) throw new KuralHatasi(__('Dosyada başlık satırından sonra en az bir madde olmalı.'));
       const norm = (x) => baslikAnahtari(x);
       const tipler = ana().tipler;

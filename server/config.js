@@ -1,4 +1,5 @@
 // Ayarlar: hepsi ortam değişkeninden (.env.example). Hatalar toplu döner; sunucu eksik ayarla başlamaz.
+import { saatDilimiKur } from '../src/cekirdek/saat-dilimi.js';
 import { dirname, join, resolve } from 'node:path';
 import { kancaAyari } from './kanca.js';
 import { fileURLToPath } from 'node:url';
@@ -25,6 +26,7 @@ export const acilisHatalari = (config) => [...config.errors, ...(config.mod === 
 
 export function loadConfig(env = process.env) {
   const errors = [];
+  if (!saatDilimiKur(env.NABIZ_SAAT_DILIMI)) errors.push(`NABIZ_SAAT_DILIMI tanınmadı: ${env.NABIZ_SAAT_DILIMI}. Kıta/Şehir biçiminde yazın, ör. Europe/London.`);
   let appUrl = String(env.APP_URL || 'http://localhost:8080/').trim();
   if (!appUrl.endsWith('/')) appUrl += '/';
   try { new URL(appUrl); } catch { errors.push('APP_URL geçerli bir adres olmalı (ör. https://nabiz.ysfdurak.com/).'); }

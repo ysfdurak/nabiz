@@ -150,7 +150,8 @@ test('tip sütunundaki ad, harfleri indirgenince başka tipin koduna denk gelse 
       const d = ice(yazilan); assert.deepEqual([d.ozet.map((x) => x.tip), d.yakinAdlar], [[tip], []], yazilan);
     }
     assert.throws(() => ice('kil tasiyici'), /tip tanınmıyor/, 'iki tipe de uyan yazım seçilmez');
-    assert.throws(() => servis.kontrolCsvIce('ana', { kisi: 'K-EYILDIRIM', csv: 'Tip;Madde;Emniyet;Emniyet\r\nforklift;Ayna temiz;evet;hayır\r\n', dene: true }), /iki kez/);
+    assert.throws(() => servis.kontrolCsvIce('ana', { kisi: 'K-EYILDIRIM', csv: 'Tip;Madde;Emniyet;Emniyet\r\nforklift;Ayna temiz;evet;hayır\r\n', dene: true }), /"Emniyet" ve "Emniyet" sütunları/);
+    assert.throws(() => servis.kontrolCsvIce('ana', { kisi: 'K-EYILDIRIM', csv: 'Tip;Madde;Emniyet;Safety\r\nforklift;Ayna temiz;hayır;yes\r\n', dene: true }), /"Emniyet" ve "Safety" sütunları/);
     store.close();
   }
 });
