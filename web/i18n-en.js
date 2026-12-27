@@ -1087,10 +1087,12 @@ window.I18N_EN = {
  "Arıza Defteri'ne ulaşılamadı (bağlantı).": "Could not reach Arıza Defteri (connection failed).",
  "Nabız Analiz'e ulaşılamadı (zaman aşımı).": "Could not reach Nabız Analiz (timed out).",
  "Nabız Analiz'e ulaşılamadı (bağlantı).": "Could not reach Nabız Analiz (connection failed).",
- "Dosya listenin tamamı sayıldığı için eksik ya da kuşkulu okunan satırla kayıt yapılmaz. Hiçbir şey değişmedi.": "The file is treated as the full list, so nothing is saved while a row was read incompletely or doubtfully. Nothing changed.",
  "… ve {0} satır daha": "… and {0, plural, one {# more row} other {# more rows}}",
  "{0}: listede olmayan maddeler pasife alınmazsa 15 maddeyi geçiyor. Hiçbir şey değişmedi; kaldırılacak maddeler onaylanmalı.": "{0}: the list exceeds 15 items unless the items missing from the file are deactivated. Nothing changed; the items to remove must be confirmed.",
  "Bu {0} maddeyi pasife al (işaretlenmezse aktif kalır)": "Deactivate {0, plural, one {this item} other {these # items}} (left active if not ticked)",
  "Kontrol listesi kaydedildi. Bu ekranda görünmeyen {0} madde aktif bırakıldı: {1}": "Checklist saved. {0, plural, one {# item} other {# items}} not shown on this screen left active: {1}",
- "Hazır listede olmayan {0} madde kaldırılacak:": "{0, plural, one {# item} other {# items}} not in the built-in list will be removed:"
+ "Hazır listede olmayan {0} madde kaldırılacak:": "{0, plural, one {# item} other {# items}} not in the built-in list will be removed:",
+ "Dosyadan alınabilen satır yok. Hiçbir şey değişmedi.": "No row in the file could be read. Nothing changed.",
+ "Alınamayan ya da kuşkulu satır var; bu satırlar alınmaz ve dosya düzeltilene kadar hiçbir madde kapatılmaz. Öteki satırlar uygulanabilir:": "Some rows could not be read or are doubtful; they are not imported, and no item is deactivated until the file is corrected. The other rows can be applied:",
+ "{0} maddenin dosyadaki kodu farklı ama metni aynı: mevcut madde güncellenir, eski kodu korunur.": "{0, plural, one {# item has} other {# items have}} a different code in the file but the same text: the existing item is updated and keeps its code."
 };

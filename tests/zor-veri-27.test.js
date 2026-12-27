@@ -97,3 +97,16 @@ test('etiketler.csv akışla yazılır: sayfa sayfa üretilir, satır sayısı v
     assert.ok([...parcalar()].every((p) => p.length <= 500), 'bir parça en çok 500 satır');
   } finally { await new Promise((r) => { server.closeAllConnections(); server.close(r); }); }
 });
+
+test('6-07: olgunlukta gece 00:30 kapanışı Türkiye gününe yazılır (hedefi dün olan etiket zamanında sayılmaz)', () => {
+  const { store, servis } = kur(0, 'acik');
+  // Hedef 20 Aralık. 4'ü 20 Aralık 23:30'da (zamanında), 6'sı 21 Aralık 00:30'da kapandı (UTC günü hâlâ 20 Aralık): 4/10 = %40
+  store.ornekYukle('ana', { kontroller: Array.from({ length: 12 }, (_, i) => ({ ekipman: 'FL-01', kisi: OP, vardiya: 1, gun: '2026-12-10', baslangic: anMs('2026-12-10', 8) + i * 60_000, bitis: anMs('2026-12-10', 8) + i * 60_000 + 50_000, sonuc: [] })),
+    etiketler: Array.from({ length: 10 }, (_, i) => ({ id: `E-${String(i).padStart(12, '0')}`, ekipman: 'FL-01', renk: 'beyaz', aciklama: 'Kir', kisi: OP, olusturma: anMs('2026-12-18', 9), durus: 0, hedef: '2026-12-20', durum: 'kapali', kapatan: OP, kapanis: i < 4 ? anMs('2026-12-20', 23, 30) : anMs('2026-12-21', 0, 30) })) });
+  assert.match(servis.olgunluk('ana').tipler.find((t) => t.tip === 'forklift').adimlar[1].kanit, /Hedefinde kapanan beyaz etiket: %40 /);
+});
+
+test('6-01: hızlı istemcide de her parçadan sonra sıra başka isteklere verilir', () => {
+  const kaynak = readFileSync(new URL('../server/app.js', import.meta.url), 'utf8');
+  assert.match(kaynak, /if \(!res\.write\(yaz\(satirlar\)\)\) await bosalsin\(\); await siraVer\(\);/);
+});

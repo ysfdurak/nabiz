@@ -109,25 +109,29 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
    * eskilerle liste iki katına çıkıyordu (6 madde → 12). Önce birebir metin, sonra harf ve boşluk farkı yok sayılarak TEK aday;
    * kullanımda olan madde pasif olandan önce gelir, dosyada kodu yazılı madde aday değildir. Metin sütunundan başka bir şey
    * yazmayan satır (bos) maddenin rengini, emniyetini ve arıza türünü değiştirmez: yoksa fren maddesi sessizce beyaza dönerdi.
+   * Kodu listede olmayan ama metni KULLANIMDAKİ bir maddeyle aynı olan satır da o maddedir (6-05): eski kod korunur, `kodFarkli`ya
+   * yazılır ve ekranda söylenir. Yoksa onaysız uygulayınca madde iki kez aktif olurdu. alinmayan: dosyada olup okunamayan kodlar.
    */
-  function kodsuzEsle(liste, onceki) {
+  function kodsuzEsle(liste, onceki, { kodFarkli = [], alinmayan = [] } = {}) {
     if (!Array.isArray(liste)) return liste;
     const kodlu = (m) => typeof m?.kod === 'string' && m.kod.trim() !== '';
-    const kullanilan = new Set(liste.filter(kodlu).map((m) => m.kod.trim()));
+    const kullanilan = new Set([...liste.filter(kodlu).map((m) => m.kod.trim()), ...alinmayan]);
+    const mevcutKod = new Set(onceki.map((m) => m.kod));
     const sirali = [...onceki.filter((m) => !m.pasif), ...onceki.filter((m) => m.pasif)];
     const duz = (x) => String(x).trim().replace(/\s+/g, ' ');
-    const bul = (metin) => {
-      const aday = sirali.filter((m) => !kullanilan.has(m.kod));
+    const bul = (metin, yalnizAktif) => {
+      const aday = sirali.filter((m) => !kullanilan.has(m.kod) && !(yalnizAktif && m.pasif));
       const ayni = aday.find((m) => m.metin === duz(metin) || __d(m.metin) === duz(metin));
       if (ayni) return ayni;
       const yakin = aday.filter((m) => [m.metin, __d(m.metin)].some((x) => adAnahtari(x) === adAnahtari(metin)));
       return yakin.length === 1 ? yakin[0] : null;
     };
     return liste.map((m) => {
-      if (kodlu(m) || typeof m?.metin !== 'string') return m;
-      const e = bul(m.metin);
+      if (typeof m?.metin !== 'string' || (kodlu(m) && mevcutKod.has(m.kod.trim()))) return m;
+      const e = bul(m.metin, kodlu(m));
       if (!e) return m;
       kullanilan.add(e.kod);
+      if (kodlu(m)) kodFarkli.push({ kod: e.kod, dosyada: m.kod.trim(), metin: e.metin });
       return { ...m, kod: e.kod, ...(m.metin.trim() === __d(e.metin) ? { metin: e.metin } : {}),
         ...(m.bos?.renk ? { renk: e.renk } : {}), ...(m.bos?.emniyet ? { emniyet: e.emniyet === true } : {}), ...(m.bos?.tur ? { tur: e.tur ?? null } : {}) };
     });
@@ -729,21 +733,34 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
         if (err instanceof IceAktarmaHatasi) throw new KuralHatasi(err.message);
         throw err;
       }
-      const engel = yazmaEngeli(t);
-      if (engel) {
-        const kalan = engel.satirlar.length - 20;
-        throw new KuralHatasi([__('Dosya listenin tamamı sayıldığı için eksik ya da kuşkulu okunan satırla kayıt yapılmaz. Hiçbir şey değişmedi.'),
-          ...engel.satirlar.slice(0, 20).map((x) => __('{0}. satır: {1}', [x.satir, kodMetni(x.neden)])), ...(kalan > 0 ? [__('… ve {0} satır daha', [kalan])] : [])].join('\n'), { ek: { engel } });
-      }
       if (t.eksik.includes('tip') || t.eksik.includes('metin')) throw new KuralHatasi(__('Başlıkta en az "Tip" ve "Madde" sütunları olmalı (Excel\'e aktar ile şablon alınabilir).'));
-      if (!t.satirlar.length) throw new KuralHatasi(__('Dosyada başlık satırından sonra en az bir madde olmalı.'));
+      if (!t.satirlar.length && !yazmaEngeli(t)) throw new KuralHatasi(__('Dosyada başlık satırından sonra en az bir madde olmalı.'));
       const norm = (x) => baslikAnahtari(x);
       const tipler = ana().tipler;
       const tipBul = (x) => { const n = norm(x); return Object.keys(tipler).find((k) => k === n || norm(tipler[k].ad) === n || norm(__d(tipler[k].ad)) === n) ?? null; };
-      const evet = (x) => ['evet', 'e', 'yes', 'y', '1', 'true', 'x'].includes(norm(x));
+      const EVET = ['evet', 'e', 'yes', 'y', '1', 'true', 'x'], evet = (x) => EVET.includes(norm(x));
+      // Sonda eksik alan sağlamdır (6-04): Excel'in CSV'si 16 satırdan sonra sondaki boş hücrelerin ayracını yazmayabilir. Yalnız ortadan
+      // alanı düştüğü belli olan satır (madde yerinde renk ya da durum, emniyet yerinde başka söz) alınmaz.
+      const SABIT = ['kirmizi', 'red', 'beyaz', 'white', 'evet', 'hayir', 'yes', 'no', 'aktif', 'pasif', 'active', 'inactive'];
+      const kaymis = (r) => SABIT.includes(norm(r.metin)) || ana().arizaTurleri.some((x) => x.kod === r.metin) || (!!r.emniyet && ![...EVET, 'hayir', 'h', 'no', 'n', '0', 'false'].includes(norm(r.emniyet)));
+      const kisa = new Set(t.doldurulanlar);
+      // K1 (okuma kapısı): alınamayan ya da kuşkulu satır alınmaz ve dosya eksik okunduğu için HİÇBİR madde kapatılmaz (onay da
+      // yetmez). Sağlam satırların eklenmesi ve güncellenmesi durmaz.
+      const sorunlu = [...(yazmaEngeli(t)?.satirlar ?? []).filter((x) => x.neden !== 'dolduruldu'), ...t.satirlar.filter((x) => kisa.has(x.satir) && kaymis(x.kayit)).map((x) => ({ satir: x.satir, neden: 'alan-eksik' }))].sort((a, b) => a.satir - b.satir);
+      const engel = sorunlu.length ? { satirlar: sorunlu } : null, disarida = new Set(sorunlu.map((x) => x.satir));
+      const saglam = t.satirlar.filter((x) => !disarida.has(x.satir));
+      const uyarilar = t.uyarilar.filter((u) => u.kod === 'ayrac-belirsiz');
+      const doldurulan = t.doldurulanlar.filter((n) => !disarida.has(n));
+      if (doldurulan.length) uyarilar.push({ kod: 'alan-dolduruldu', sayi: doldurulan.length, ilk: doldurulan[0], beklenen: t.basliklar.length });
+      if (!saglam.length) {
+        throw new KuralHatasi([__('Dosyadan alınabilen satır yok. Hiçbir şey değişmedi.'), ...sorunlu.slice(0, 20).map((x) => __('{0}. satır: {1}', [x.satir, kodMetni(x.neden)]))].join('\n'), { ek: { engel } });
+      }
+      // Alınmayan satırın kodu (okunabiliyorsa): o madde başka satıra metniyle eşlenmez
+      const alinmayan = [...t.atlananlar.map((a) => a.hucreler?.[t.eslesme.kod]), ...t.satirlar.filter((x) => disarida.has(x.satir)).map((x) => x.kayit.kod)].filter(Boolean);
+      const kodFarkli = [];
       const gruplar = {};
       const hatalar = [];
-      for (const { satir: sira, kayit: r } of t.satirlar) {
+      for (const { satir: sira, kayit: r } of saglam) {
         const tip = tipBul(r.tip);
         if (!tip) { hatalar.push(__('{0}. satır: tip tanınmıyor ("{1}").', [sira, r.tip])); continue; }
         const rn = norm(r.renk);
@@ -753,20 +770,20 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
       }
       const sonuc = {};
       for (const [tip, ogeler] of Object.entries(gruplar)) {
-        const d = kontrolListesiDogrula(kodsuzEsle(ogeler.map((x) => x.m), listeTum(kum, tip)), { tip, turler: ana().arizaTurleri, onceki: listeTum(kum, tip) });
+        const d = kontrolListesiDogrula(kodsuzEsle(ogeler.map((x) => x.m), listeTum(kum, tip), { kodFarkli, alinmayan }), { tip, turler: ana().arizaTurleri, onceki: listeTum(kum, tip) });
         for (const h of d.hatalar) hatalar.push(h.sira ? __('{0}. satır: {1}', [ogeler[h.sira - 1].sira, tanimHataMetni([{ ...h, sira: 0 }])]) : `${__d(tipler[tip].ad)}: ${tanimHataMetni([h])}`);
         sonuc[tip] = d.liste;
       }
       if (hatalar.length) throw new KuralHatasi(hatalar.slice(0, 10).join(' '), { ek: { hatalar } });
       const { listeler, kapanacak } = kapatmaKapisi(kum, Object.fromEntries(Object.entries(gruplar).map(([tip, ogeler]) =>
-        [tip, { liste: sonuc[tip], gelen: sonuc[tip].slice(0, ogeler.length).map((m) => m.kod), satirlar: ogeler.map((x) => x.sira) }])), g.kapatOnay, { dene: g.dene });
-      // Denemenin özeti dosyadaki listeyi (hepsi onaylanırsa) sayar; yazarken onaylanmayan madde aktif kalır
+        [tip, { liste: sonuc[tip], gelen: sonuc[tip].slice(0, ogeler.length).map((m) => m.kod), satirlar: ogeler.map((x) => x.sira) }])), engel ? [] : g.kapatOnay, { dene: g.dene && !engel });
+      // Denemenin özeti dosyadaki listeyi (hepsi onaylanırsa; engel varsa hiçbiri kapanmadan) sayar; yazarken onaylanmayan madde aktif kalır
       Object.assign(sonuc, listeler);
       const ozet = Object.entries(sonuc).map(([tip, l]) => ({ tip, aktif: l.filter((m) => !m.pasif).length, pasif: l.filter((m) => m.pasif).length }));
-      if (g.dene) return { dene: true, ozet, kapanacak };
+      if (g.dene) return { dene: true, ozet, kapanacak, engel, uyarilar, kodFarkli };
       for (const [tip, l] of Object.entries(sonuc)) store.kontrolTanimYaz(kum, tip, l, kisi.kod, simdi());
       tanimOnbellek.delete(kum);
-      return { ...this.tanimlar(kum), ozet, kapanacak };
+      return { ...this.tanimlar(kum), ozet, kapanacak, engel, uyarilar, kodFarkli };
     },
 
     etiketDetay(kum, id) {

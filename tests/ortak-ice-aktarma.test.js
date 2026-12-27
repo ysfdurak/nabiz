@@ -103,25 +103,81 @@ async function besMadde() {
   return { ...x, oku };
 }
 
-test('tam liste: eksik ya da kuşkulu okunan satır varken hiçbir şey yazılmaz (4-01, 4-02, fazla alan, kısa satır)', async () => {
+test('tam liste: alınamayan ya da kuşkulu satır varken onayla da madde kapanmaz, o satır alınmaz; sağlam satırlar yazılır (4-01, 4-02)', async () => {
+  const bozuk = {
+    'tırnak sonraki satırı yutmuş, üç sütun': [csvYap(['fren;Fren tutuyor', 'korna;"Korna çalışıyor', 'catal;Çatal sağlam"', 'lastik;Lastik sağlam', 'ayna;Ayna temiz']), 3],
+    'tırnak sonraki satırı yutmuş, iki sütun': ['Tip;Madde\r\nforklift;Fren tutuyor\r\nforklift;"Korna çalışıyor\r\nforklift;Çatal sağlam"\r\nforklift;Lastik sağlam\r\nforklift;Ayna temiz', 3],
+    'fazla alan, son hücre boş': ['Tip;Kod;Madde;Renk\r\n' + [...LISTE.slice(0, 4), 'ayna;Ayna temiz'].map((x, i) => (i === 2 ? 'forklift;catal;Çatal; sağlam;' : `forklift;${x};beyaz`)).join('\r\n'), 4],
+    'ortadan madde düşmüş, satır kısa': ['Tip;Kod;Madde;Renk\r\n' + [...LISTE.slice(0, 4), 'ayna;Ayna temiz'].map((x, i) => (i === 3 ? 'forklift;lastik;beyaz' : `forklift;${x};beyaz`)).join('\r\n'), 5],
+  };
+  for (const [ad, [csv, satir]] of Object.entries(bozuk)) {
+    const { iste, ice, oku, kapat } = await besMadde();
+    try {
+      const d = await ice(csv, { dene: true });
+      assert.equal(d.durum, 200, `${ad}: ${d.metin}`);
+      assert.deepEqual(d.govde.engel.satirlar.map((x) => x.satir), [satir], ad);
+      assert.equal(d.govde.ozet[0].aktif, 6, `${ad}: önizleme kapanma göstermez (5 + yeni madde)`);
+      const r = await ice(csv, { kapatOnay: BES.map((k) => `forklift/${k}`) });
+      assert.equal(r.durum, 200, ad);
+      assert.deepEqual(r.govde.kapanacak.kapat, [], ad);
+      assert.deepEqual((await oku()).filter((k) => BES.includes(k)), BES, `${ad}: beş madde de aktif`);
+      const metinler = (await iste('/v1/tanimlar')).govde.kontrolListeleri.forklift.filter((m) => !m.pasif).map((m) => m.metin).sort();
+      assert.deepEqual(metinler, [...LISTE.map((x) => x.split(';')[1]), 'Ayna temiz'].sort(), `${ad}: bozuk satır yazılmadı, yeni madde eklendi`);
+    } finally { await kapat(); }
+  }
+  // Alınabilen satır yoksa hata; madde metni boş satırı uygulama zaten reddeder
   const { ice, oku, kapat } = await besMadde();
   try {
-    const bozuk = {
-      'tırnak sonraki satırı yutmuş, üç sütun': csvYap(['fren;Fren tutuyor', 'korna;"Korna çalışıyor', 'catal;Çatal sağlam"', 'lastik;Lastik sağlam', 'isik;Işık yanıyor']),
-      'tırnak sonraki satırı yutmuş, iki sütun': 'Tip;Madde\r\nforklift;Fren tutuyor\r\nforklift;"Korna çalışıyor\r\nforklift;Çatal sağlam"\r\nforklift;Lastik sağlam\r\nforklift;Işık yanıyor',
-      'fazla alan, son hücre boş': 'Tip;Kod;Madde;Renk\r\n' + LISTE.map((x, i) => (i === 2 ? 'forklift;catal;Çatal; sağlam;' : `forklift;${x};beyaz`)).join('\r\n'),
-      'ortadan alan düşmüş, satır kısa': 'Tip;Kod;Madde;Renk\r\n' + LISTE.map((x, i) => (i === 4 ? 'forklift;isik;beyaz' : `forklift;${x};beyaz`)).join('\r\n'),
-    };
-    for (const [ad, csv] of Object.entries(bozuk)) for (const ek of [{ dene: true }, {}, { kapatOnay: BES.map((k) => `forklift/${k}`) }]) {
-      const r = await ice(csv, ek);
-      assert.equal(r.durum, 400, `${ad} ${JSON.stringify(ek)}: ${r.metin}`);
-      assert.match(r.govde.hata, /Hiçbir şey değişmedi/, ad);
-      assert.ok(r.govde.engel.satirlar.length >= 1, ad);
-      assert.deepEqual(await oku(), BES, ad);
-    }
-    // Madde metni boş satır (4-03): uygulama satırı zaten reddeder, hiçbiri yazılmaz
+    const r = await ice('Tip;Kod;Madde;Renk\r\nforklift;fren;beyaz');
+    assert.equal(r.durum, 400);
+    assert.match(r.govde.hata, /alınabilen satır yok/);
     assert.equal((await ice(csvYap([...LISTE.slice(0, 4), 'isik;']), {})).durum, 400);
     assert.deepEqual(await oku(), BES);
+  } finally { await kapat(); }
+});
+
+const HAZIR = [
+  ['aku', 'Akü soketi, kablosu ve pabuçları sağlam (ezik, ısınma izi yok)', 'kirmizi', 'FL-AKU', false],
+  ['hidrolik', 'Zeminde ve silindirlerde yağ izi yok', 'kirmizi', 'FL-HID', false],
+  ['lastik', 'Lastiklerde kesik, parça kopması yok', 'kirmizi', 'FL-LAS', false],
+  ['fren', 'Fren ve park freni tutuyor', 'kirmizi', 'FL-FRN', true],
+  ['ikaz', 'Korna, far ve ikaz ışığı çalışıyor; ekranda hata kodu yok', 'beyaz', 'FL-SNS', false],
+  ['catal', 'Çatallarda çatlak, eğilme yok; zincir gergin', 'kirmizi', 'FL-CAT', true],
+];
+const forklift = async (iste) => (await iste('/v1/tanimlar')).govde.kontrolListeleri.forklift.map((m) => [m.kod, m.metin, m.renk, m.tur, !!m.emniyet, !!m.pasif]);
+const HAZIR_AKTIF = HAZIR.map((x) => [...x, false]);
+const hucreYaz = (x) => (x.includes(';') ? `"${x}"` : x);
+
+// 6-04 (altıncı tur): Excel'in CSV'si gibi: ilk 16 veri satırı tam, sonrakilerde sondaki boş hücrelerin ayracı yok. Beklenen: 25 madde.
+test('6-04: sondaki boş hücrelerin ayracı yazılmamış sağlam liste alınır, sayısı tek uyarıda söylenir; kapatma yine onaya bağlıdır', async () => {
+  const { iste, ice, kapat } = await kur();
+  try {
+    const satirlar = Array.from({ length: 25 }, (_, i) => `${i < 13 ? 'forklift' : 'strec'};m_${i};Madde ${String.fromCharCode(65 + i)} sağlam;${i % 2 ? 'kırmızı' : 'beyaz'};hayır${i < 16 ? ';;' : ''}`);
+    const csv = BAS + satirlar.join('\r\n') + '\r\n';
+    const d = await ice(csv, { dene: true });
+    assert.equal(d.durum, 200, d.metin);
+    assert.deepEqual([d.govde.engel, d.govde.uyarilar.map((u) => [u.kod, u.sayi, u.ilk]), d.govde.kodFarkli], [null, [['alan-dolduruldu', 9, 18]], []]);
+    assert.equal(d.govde.kapanacak.sayi, 10, 'hazır 6 forklift ve 4 streç maddesi listede yok');
+    // Onaysız: 13 + 6 = 19 madde sınırı (15) aşar, hiçbir şey değişmez. Onayla 25 madde.
+    assert.equal((await ice(csv)).durum, 400);
+    const r = await ice(csv, { kapatOnay: d.govde.kapanacak.kapanacak });
+    assert.equal(r.durum, 200, r.metin);
+    const l = Object.entries((await iste('/v1/tanimlar')).govde.kontrolListeleri).filter(([t]) => ['forklift', 'strec'].includes(t)).flatMap(([, x]) => x.filter((m) => !m.pasif));
+    assert.deepEqual(l.map((m) => [m.kod, m.renk]).sort(), Array.from({ length: 25 }, (_, i) => [`m_${i}`, i % 2 ? 'kirmizi' : 'beyaz']).sort());
+  } finally { await kapat(); }
+});
+
+test('6-05: kodu değişmiş, metni aynı liste maddeyi ikiye katlamaz; mevcut madde eşleşir ve söylenir', async () => {
+  const { iste, ice, kapat } = await kur();
+  try {
+    const csv = BAS + HAZIR.map(([kod, metin, renk, tur, em]) => `forklift;z_${kod};${hucreYaz(metin)};${renk};${em ? 'evet' : 'hayır'};${tur};aktif`).join('\r\n');
+    const d = await ice(csv, { dene: true });
+    assert.deepEqual([d.govde.kapanacak.sayi, d.govde.kodFarkli.length, d.govde.kodFarkli[0].dosyada, d.govde.kodFarkli[0].kod], [0, 6, 'z_aku', 'aku']);
+    assert.equal((await ice(csv)).durum, 200);
+    assert.deepEqual(await forklift(iste), HAZIR_AKTIF, 'altı madde, eski kodlarıyla');
+    // Dosyada kendi kodu da varsa eşleşmez: iki ayrı satır istenmiştir
+    const iki = await ice(BAS + `forklift;fren;Fren ve park freni tutuyor;kırmızı;evet;FL-FRN;aktif\r\nforklift;fren_yeni;Fren ve park freni tutuyor;beyaz;hayır;;aktif`, { dene: true });
+    assert.deepEqual([iki.govde.kodFarkli.length, iki.govde.ozet[0].aktif], [0, 2]);
   } finally { await kapat(); }
 });
 
@@ -149,18 +205,6 @@ test('tam liste: sağlam ama üç maddesi eksik dosya onaysız madde kapatmaz, e
 });
 
 // ---- 5-03 ve 5-04 (beşinci tur denetimi, 27 Aralık 2026). Beklenenler hazır forklift listesinden (src/cekirdek/kontrol-listeleri.js) elle yazıldı.
-const HAZIR = [
-  ['aku', 'Akü soketi, kablosu ve pabuçları sağlam (ezik, ısınma izi yok)', 'kirmizi', 'FL-AKU', false],
-  ['hidrolik', 'Zeminde ve silindirlerde yağ izi yok', 'kirmizi', 'FL-HID', false],
-  ['lastik', 'Lastiklerde kesik, parça kopması yok', 'kirmizi', 'FL-LAS', false],
-  ['fren', 'Fren ve park freni tutuyor', 'kirmizi', 'FL-FRN', true],
-  ['ikaz', 'Korna, far ve ikaz ışığı çalışıyor; ekranda hata kodu yok', 'beyaz', 'FL-SNS', false],
-  ['catal', 'Çatallarda çatlak, eğilme yok; zincir gergin', 'kirmizi', 'FL-CAT', true],
-];
-const forklift = async (iste) => (await iste('/v1/tanimlar')).govde.kontrolListeleri.forklift.map((m) => [m.kod, m.metin, m.renk, m.tur, !!m.emniyet, !!m.pasif]);
-const HAZIR_AKTIF = HAZIR.map((x) => [...x, false]);
-const hucreYaz = (x) => (x.includes(';') ? `"${x}"` : x);
-
 test('5-03: kodsuz listede aynı altı madde yine altı maddedir; soru çıkmaz, renk, emniyet ve arıza türü korunur', async () => {
   for (const yaz of [(x) => x, (x) => `  ${x.replace(' ', '   ')} `, (x) => x.toLocaleUpperCase('tr')]) {
     const { iste, ice, kapat } = await kur();

@@ -1700,9 +1700,10 @@ async function tanimlarSayfasi(q) {
     if (!kk) return;
     dosya.value = '';
     let satirMetni;
+    const sorunListesi = (l) => el('ul', {}, ...l.slice(0, 20).map((x) => el('li', {}, satirMetni(x))), l.length > 20 ? el('li', {}, __('… ve {0} satır daha', [l.length - 20])) : null);
     try {
       // Bayt olarak okunur: Türkçe Excel'in CSV'si Windows-1254'tür, File.text() Türkçe harfleri bozardı (ortak paket çözer).
-      const { metinCoz, kapanacakMetni, kodMetni } = await import('./ice-aktarma.js');
+      const { metinCoz, kapanacakMetni, kodMetni, uyariMetni } = await import('./ice-aktarma.js');
       satirMetni = (x) => __('{0}. satır: {1}', [x.satir, kodMetni(x.neden, window.DIL)]);
       const { metin } = metinCoz(new Uint8Array(await f.arrayBuffer()));
       const d = await api('/v1/tanimlar/kontrol/ice', { method: 'POST', govde: { kisi: kk.kod, csv: metin, dene: true } });
@@ -1711,7 +1712,10 @@ async function tanimlarSayfasi(q) {
       iceSonuc.replaceChildren(el('div', { class: 'uyari-kutu', role: 'status' },
         el('p', {}, __('Dosya okundu. Uygularsan bu tiplerin listesi dosyadakiyle değişir (dosyada olmayan tipler aynı kalır):')),
         el('ul', {}, ...d.ozet.map((x) => el('li', {}, __('{0}: {1} aktif madde{2}', [__d(v.tipler[x.tip].ad), x.aktif, x.pasif ? __(', {0} pasif', [x.pasif]) : ''])))),
-        kap.sayi ? el('div', { id: 'kapanacaklar' }, el('p', {}, kapanacakMetni(kap, window.DIL)),
+        ...d.uyarilar.map((u) => el('p', {}, uyariMetni(u, window.DIL))),
+        d.kodFarkli.length ? el('p', {}, __('{0} maddenin dosyadaki kodu farklı ama metni aynı: mevcut madde güncellenir, eski kodu korunur.', [d.kodFarkli.length])) : null,
+        d.engel ? el('div', { id: 'alinmayanlar' }, el('p', {}, __('Alınamayan ya da kuşkulu satır var; bu satırlar alınmaz ve dosya düzeltilene kadar hiçbir madde kapatılmaz. Öteki satırlar uygulanabilir:')), sorunListesi(d.engel.satirlar)) : null,
+        kap.sayi && !d.engel ? el('div', { id: 'kapanacaklar' }, el('p', {}, kapanacakMetni(kap, window.DIL)),
           el('ul', {}, ...kap.maddeler.map((m) => el('li', {}, `${__d(v.tipler[m.tip].ad)}: ${__d(m.metin)}`))),
           el('label', {}, onay, ' ', __('Bu {0} maddeyi pasife al (işaretlenmezse aktif kalır)', [kap.sayi]))) : null,
         el('div', { class: 'dugmeler' }, el('button', { type: 'button', class: 'dugme birincil', onclick: async () => {
@@ -1722,8 +1726,8 @@ async function tanimlarSayfasi(q) {
             tanimlarSayfasi(q);
           } catch (err) { bildir(err.message, 'hata'); }
         } }, __('Uygula')), el('button', { type: 'button', class: 'dugme', onclick: () => iceSonuc.replaceChildren() }, __('Vazgeç')))));
-    } catch (err) { iceSonuc.replaceChildren(el('div', { class: 'uyari-kutu', role: 'alert' }, el('p', {}, __('Dosyada hata var, hiçbir şey değişmedi:')), el('p', {}, err.engel ? __('Dosya listenin tamamı sayıldığı için eksik ya da kuşkulu okunan satırla kayıt yapılmaz. Hiçbir şey değişmedi.') : dosyaHatasi(err)),
-      err.engel ? el('ul', {}, ...err.engel.satirlar.slice(0, 20).map((x) => el('li', {}, satirMetni(x))), err.engel.satirlar.length > 20 ? el('li', {}, __('… ve {0} satır daha', [err.engel.satirlar.length - 20])) : null) : null)); }
+    } catch (err) { iceSonuc.replaceChildren(el('div', { class: 'uyari-kutu', role: 'alert' }, el('p', {}, __('Dosyada hata var, hiçbir şey değişmedi:')), el('p', {}, err.engel ? __('Dosyadan alınabilen satır yok. Hiçbir şey değişmedi.') : dosyaHatasi(err)),
+      err.engel ? sorunListesi(err.engel.satirlar) : null)); }
   });
   const tablo = (basliklar, satirlar) => el('div', { class: 'tablo-kap' }, el('table', { class: 'tablo' }, el('thead', {}, el('tr', {}, ...basliklar.map((b) => el('th', {}, b)))),
     el('tbody', {}, ...satirlar.map((r) => el('tr', {}, ...r.map((x) => el('td', {}, x ?? '')))))));

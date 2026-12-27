@@ -165,7 +165,7 @@ export function createApp({ config, store, ana: anaHam, ariza, analiz, log = () 
       res.write('\uFEFF' + yaz([basliklar]));
       for (const satirlar of parcalar) {
         if (res.destroyed) return;
-        if (!res.write(yaz(satirlar))) await bosalsin(); else await siraVer();
+        if (!res.write(yaz(satirlar))) await bosalsin(); await siraVer(); // hızlı istemcide drain aynı turda gelir: sıra her parçada verilir, yoksa /healthz bekler
       }
       res.end();
     } catch (err) {
