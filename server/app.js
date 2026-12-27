@@ -162,12 +162,20 @@ export function createApp({ config, store, ana: anaHam, ariza, analiz, log = () 
     res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="${dosyaAdi.replace(/[^A-Za-z0-9._-]/g, '-')}"`, 'cache-control': 'no-store' });
     if (req.method === 'HEAD') return void res.end();
     try {
-      res.write('\uFEFF' + yaz([basliklar]));
-      for (const satirlar of parcalar) {
-        if (res.destroyed) return;
-        if (!res.write(yaz(satirlar))) await bosalsin(); await siraVer(); // hızlı istemcide drain aynı turda gelir: sıra her parçada verilir, yoksa /healthz bekler
+      // Başlık ilk parçayla, son parça res.end ile gider: tek parçalık (küçük) dosya bir seferde biter
+      let bas = '\uFEFF' + yaz([basliklar]);
+      const oku = parcalar[Symbol.iterator]();
+      let a = oku.next();
+      while (!a.done) {
+        const satirlar = a.value;
+        a = oku.next();
+        const parca = bas + yaz(satirlar);
+        bas = '';
+        if (a.done) return void res.end(parca);
+        if (res.destroyed) return void oku.return?.();
+        if (!res.write(parca)) await bosalsin(); await siraVer(); // hızlı istemcide drain aynı turda gelir: sıra her parçada verilir, yoksa /healthz bekler
       }
-      res.end();
+      res.end(bas);
     } catch (err) {
       log(`Beklenmeyen hata: ${err?.stack || err}`);
       res.destroy(err);

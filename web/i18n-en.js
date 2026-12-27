@@ -1105,5 +1105,6 @@ window.I18N_EN = {
  "Bu {0} maddenin emniyet işareti kalksın (işaretlenmezse kalır)": "Remove the safety mark from {0, plural, one {this item} other {these # items}} (kept if not ticked)",
  "emniyet \"evet\" ya da \"hayır\" olmalı": "safety must be \"yes\" or \"no\"",
  "durum \"aktif\" ya da \"pasif\" olmalı": "status must be \"active\" or \"inactive\"",
- "Harfi farklı yazılmış ad kayıtlı olanla aynı sayıldı; değilse kodu yazılmalı:": "A name spelled with different letters was taken as the registered one; if that is wrong, enter the code:"
+ "Harfi farklı yazılmış ad kayıtlı olanla aynı sayıldı; değilse kodu yazılmalı:": "A name spelled with different letters was taken as the registered one; if that is wrong, enter the code:",
+ "\"{0}\" sütunu dosyada iki kez var ve içerikleri farklı; birini sil.": "The \"{0}\" column appears twice in the file with different contents; delete one of them."
 };

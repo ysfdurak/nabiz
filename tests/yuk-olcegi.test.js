@@ -76,7 +76,9 @@ test('çakışan duruş: süren ve bitmiş kayıtla, sınırda çakışma yok', 
 test('dolu kurum alanında (4.000 kontrol, 3.000 etiket) kart ve liste çabuk açılır', async (t) => {
   const { store, servis } = kur();
   doldur(store, rastgele(7), { kontrol: 4000, etiket: 3000, nokOrani: 0.02 });
-  const olc = async (fn) => { const s = []; for (let i = 0; i < 15; i++) { const t0 = performance.now(); await fn(i); s.push(performance.now() - t0); } return s.sort((a, b) => a - b)[7]; };
+  // Duvar saati değil işlemci süresi: yüklü makinede aynı kod 40 ms bekleyip düşüyordu (27 Aralık 2026). Boş makinede ikisi aynıdır.
+  const cpu = () => { const c = process.cpuUsage(); return (c.user + c.system) / 1000; };
+  const olc = async (fn) => { const s = []; for (let i = 0; i < 15; i++) { const t0 = cpu(); await fn(i); s.push(cpu() - t0); } return s.sort((a, b) => a - b)[7]; };
   const kart = await olc((i) => servis.ekipmanKarti('ana', ana.ekipmanlar[i % ana.ekipmanlar.length].kod)), liste = await olc(() => servis.ekipmanlar('ana'));
   t.diagnostic(`kart ${kart.toFixed(1)} ms, liste ${liste.toFixed(1)} ms`);
   assert.ok(kart < 20, `kart ${kart.toFixed(1)} ms`); // eski hesap aynı veride 44 ms

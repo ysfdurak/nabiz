@@ -1,7 +1,7 @@
 // Dosyanın ya da isteğin söylemediği alan var olan maddeyi değiştirmez (yarış, 27 Aralık 2026): `Tip;Kod;Madde` sütunlu dosya emniyet
 // işaretini, rengi ve arıza türünü sessizce siliyordu. Beklenen değerler elle yazılan KURUM listesinden gelir, koddan değil.
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -12,6 +12,7 @@ import { createApp } from '../server/app.js';
 import { loadConfig } from '../server/config.js';
 import { arizaDefteriIstemcisi } from '../server/entegrasyon.js';
 import { openStore } from '../server/store.js';
+import { servisOlustur } from '../server/servis.js';
 
 const kok = join(dirname(fileURLToPath(import.meta.url)), '..');
 // kod, metin, renk, emniyet, tür, pasif
@@ -136,4 +137,20 @@ test('K3: "KIL" ile "KİL" yazılan maddeler ayrıdır; yalnız biri kayıtlıys
     assert.deepEqual(await oku(), [[false, 'KİL fırça yerinde', 'beyaz', false], [true, 'KIL fırça yerinde', 'kirmizi', true]]);
     assert.deepEqual((await w.ice(dosya(['Tip', 'Madde'], [['', 'kıl FIRÇA yerinde']]), { dene: true })).yakinAdlar, [], 'yalnız büyük küçük harf farkı söylenmez');
   } finally { await w.kapat(); }
+});
+
+test('tip sütunundaki ad, harfleri indirgenince başka tipin koduna denk gelse de adın sahibi tipe yazılır', async () => {
+  for (const ters of [false, true]) {
+    const tipler = { kil_tasiyici: 'KIL taşıyıcı', arac_b: 'KİL taşıyıcı' }, ana = JSON.parse(readFileSync(join(kok, 'veri', 'ana-veriler.json'), 'utf8'));
+    const l = Object.entries(tipler).map(([k, ad]) => [k, { ...ana.tipler.forklift, ad }]);
+    ana.tipler = { ...ana.tipler, ...Object.fromEntries(ters ? l.reverse() : l) };
+    const store = openStore(join(mkdtempSync(join(tmpdir(), 'nabiz-tip-')), 'n.db')), servis = servisOlustur({ store, ana: () => ana, ariza: arizaDefteriIstemcisi({}), simdi: () => 0 });
+    const ice = (tip, ek) => servis.kontrolCsvIce('ana', { kisi: 'K-EYILDIRIM', csv: `Tip;Madde\r\n${tip};Ayna temiz\r\n`, dene: true, ...ek });
+    for (const [yazilan, tip] of [['KİL taşıyıcı', 'arac_b'], ['KIL taşıyıcı', 'kil_tasiyici'], ['kıl TAŞIYICI', 'kil_tasiyici'], ['kil_tasiyici', 'kil_tasiyici']]) {
+      const d = ice(yazilan); assert.deepEqual([d.ozet.map((x) => x.tip), d.yakinAdlar], [[tip], []], yazilan);
+    }
+    assert.throws(() => ice('kil tasiyici'), /tip tanınmıyor/, 'iki tipe de uyan yazım seçilmez');
+    assert.throws(() => servis.kontrolCsvIce('ana', { kisi: 'K-EYILDIRIM', csv: 'Tip;Madde;Emniyet;Emniyet\r\nforklift;Ayna temiz;evet;hayır\r\n', dene: true }), /iki kez/);
+    store.close();
+  }
 });

@@ -108,6 +108,6 @@ test('6-07: olgunlukta gece 00:30 kapanışı Türkiye gününe yazılır (hedef
 
 test('6-01: hızlı istemcide de her parçadan sonra sıra başka isteklere verilir', () => {
   const kaynak = readFileSync(new URL('../server/app.js', import.meta.url), 'utf8');
-  assert.match(kaynak, /if \(!res\.write\(yaz\(satirlar\)\)\) await bosalsin\(\); await siraVer\(\);/);
+  assert.match(kaynak, /if \(!res\.write\(parca\)\) await bosalsin\(\); await siraVer\(\);/);
 });
 

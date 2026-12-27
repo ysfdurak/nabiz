@@ -788,13 +788,22 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
         throw err;
       }
       if (t.eksik.includes('tip') || t.eksik.includes('metin')) throw new KuralHatasi(__('Başlıkta en az "Tip" ve "Madde" sütunları olmalı (Excel\'e aktar ile şablon alınabilir).'));
+      // Aynı başlık iki kez ve içerikleri farklıysa hangisinin geçerli olduğu bilinmez: ilki sessizce seçilmez
+      for (const i of Object.values(t.eslesme)) {
+        const j = t.basliklar.findIndex((b, x) => x > i && b.replace(/ \(\d+\)$/, '') === t.basliklar[i]);
+        if (j > 0 && t.satirlar.some((x) => x.hucreler[i] !== x.hucreler[j])) throw new KuralHatasi(__('"{0}" sütunu dosyada iki kez var ve içerikleri farklı; birini sil.', [t.basliklar[i]]));
+      }
       if (!t.satirlar.length && !yazmaEngeli(t)) throw new KuralHatasi(__('Dosyada başlık satırından sonra en az bir madde olmalı.'));
       const norm = (x) => baslikAnahtari(x);
       const tipler = ana().tipler;
       const yakinAdlar = [], tipBellek = new Map();
       const tipBul = (x) => {
         if (tipBellek.has(x)) return tipBellek.get(x);
-        const n = norm(x), { kayit, yakin } = Object.hasOwn(tipler, n) ? { kayit: n } : adEsle(Object.keys(tipler), x, (k) => [tipler[k].ad, __d(tipler[k].ad)]);
+        // Önce kodun kendisi, sonra ad. Adın harfleri indirgenince başka tipin koduna denk gelebilir ("KİL taşıyıcı" → kil_tasiyici,
+        // KIL taşıyıcının kodu): yalnız ad hiçbir tipe uymuyorsa kod sayılır ve önizlemede söylenir
+        const n = norm(x), ad = (k) => [tipler[k].ad, __d(tipler[k].ad)];
+        let { kayit, yakin, belirsiz } = Object.hasOwn(tipler, x.trim()) ? { kayit: x.trim() } : adEsle(Object.keys(tipler), x, ad);
+        if (!kayit && !belirsiz && Object.hasOwn(tipler, n)) { kayit = n; yakin = true; }
         if (kayit && yakin) yakinAdlar.push({ yazilan: x, eslesen: __d(tipler[kayit].ad) });
         tipBellek.set(x, kayit);
         return kayit;
