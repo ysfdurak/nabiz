@@ -386,7 +386,7 @@ export function createApp({ config, store, ana: anaHam, ariza, analiz, log = () 
         return json(res, 200, { kisi: hedef.kod, pin, not: __('PIN yalnız şimdi gösterilir; kişiye elden ilet.') });
       }
     }
-    if (path === '/v1/ekipman' && !yazma) return json(res, 200, servis.ekipmanlar(kum));
+    if (path === '/v1/ekipman' && !yazma) return json(res, 200, await servis.sirali('ekipmanlar', kum));
     let m = /^\/v1\/ekipman\/([A-Z0-9]{2,4}-[A-Z0-9]{1,6})$/.exec(path);
     if (m && !yazma) return json(res, 200, await servis.ekipmanKarti(kum, m[1]));
     if (path === '/v1/kontrol' && yazma) return json(res, 201, servis.kontrolKaydet(kum, await govde()));
@@ -438,11 +438,11 @@ export function createApp({ config, store, ana: anaHam, ariza, analiz, log = () 
       const okuyan = kisiGirisi && kum === 'ana' ? aktor : ana().kisiler.find((k) => k.kod === req.headers['x-nabiz-kisi'] && !k.pasif);
       const sefPin = ortakGiris && okuyan?.rol === 'sef' && sefDogrulamasi(req) !== okuyan.kod;
       const kisiOlcu = okuyan?.rol === 'sef' && !sefPin;
-      const govde = path === '/v1/ozet' ? servis.ozet(kum, q, { kisiOlcu }) : await servis.sabahOzeti(kum, { kisiOlcu });
+      const govde = path === '/v1/ozet' ? await servis.sirali('ozet', kum, q, { kisiOlcu }) : await servis.sabahOzeti(kum, { kisiOlcu });
       return json(res, 200, sefPin ? { ...govde, sefPin: true } : govde);
     }
     if (path === '/v1/bakim' && !yazma) return json(res, 200, await servis.bakimDurumu());
-    if (path === '/v1/olgunluk' && !yazma) return json(res, 200, servis.olgunluk(kum));
+    if (path === '/v1/olgunluk' && !yazma) return json(res, 200, await servis.sirali('olgunluk', kum));
     // V2
     if (path === '/v1/durus' && yazma) return json(res, 201, servis.durusKaydet(kum, await govde()));
     m = /^\/v1\/durus\/(D-[0-9a-f]{12})(\/bitir)?$/.exec(path);

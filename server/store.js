@@ -15,6 +15,7 @@
 //   oturum  : kurum modunda giriş oturumları (anahtarın kendisi değil, özeti)
 import { DatabaseSync } from 'node:sqlite';
 import { randomBytes } from 'node:crypto';
+import { ADIM } from './sira.js';
 
 const kimlik = (onek) => `${onek}-${randomBytes(6).toString('hex')}`;
 const ETIKET_SUTUNLARI = 'id, kum, ekipman, renk, madde, tur, aciklama, kisi, olusturma, durus, durum, kapatan, kapanis, kapatma_notu, foto, sorumlu, hedef, ariza_id, kontrol, cagrilan, asama, ret, '
@@ -42,12 +43,6 @@ const kontrolNesnesi = (s) => s && ({
 export const ETIKET_AZAMI = 20_000;
 /** limit → SQL: null sınırsız (özet, dışa aktarma); sayı verilirse 1 ile üst arasında. */
 const sinirSql = (limit, ust) => (limit == null ? -1 : Math.min(ust, Math.max(1, Math.trunc(limit) || 1)));
-/** "Bu kontrol, ekipmanının en az süresinden kısa mı" koşulu: aynı süreyi isteyen ekipmanlar tek kolda. */
-function hizliSql(enAzMs, varsayilanMs) {
-  const kollar = [...Map.groupBy(Object.entries(enAzMs), ([, ms]) => ms)];
-  return { sql: `bitis - baslangic < CASE ${kollar.map(() => 'WHEN ekipman IN (SELECT value FROM json_each(?)) THEN ?').join(' ')} ELSE ? END`.replace('CASE  ELSE ? END', '?'),
-    d: [...kollar.flatMap(([ms, l]) => [JSON.stringify(l.map(([kod]) => kod)), ms]), varsayilanMs] };
-}
 /** Etiket süzgeci → SQL koşulu; liste ve sayım aynı koşulu kullanır ki "200 / 432" tutsun. */
 function etiketKosulu(kum, { durum, renk, ekipman, bas, sorumlu, gecikenBugun } = {}) {
   const k = ['kum = ?'], d = [kum];
@@ -217,27 +212,12 @@ export function openStore(dosya) {
       return db.prepare(`SELECT * FROM kontrol WHERE ${k.join(' AND ')} ORDER BY baslangic DESC LIMIT ${sinirSql(limit, 100_000)}`).all(...d).map(kontrolNesnesi);
     },
     /**
-     * Dönem kontrolleri veritabanında gruplanır: ekipman × gün × vardiya başına adet ve hızlı yapılan (hizli). Özet ve olgunluk
-     * bütün kontrolü maddeleriyle belleğe alıyordu; 28 günde 100.000 kontrolde 320 MB'lık kap sınırına dayanıyordu (27 Aralık 2026).
-     * enAzMs: {ekipman kodu: ms}, bundan kısa süren kontrol hızlıdır; listede olmayan ekipman için varsayilanMs.
+     * Dönem kontrolleri TEK TEK, yeniden eskiye; bellekte biriktirilmez (Özet ve olgunluk sayar). Maddeler (JSON) yalnız sorunlu
+     * kontrolde gelir. Bütün kontrolü diziye almak 28 günde 100.000 kontrolde 320 MB'lık kap sınırına dayanıyordu (27 Aralık 2026);
+     * tek GROUP BY ise bitene kadar öteki istekleri bekletiyordu.
      */
-    kontrolDonemOzeti(kum, bas, enAzMs = {}, varsayilanMs = 0) {
-      const { sql, d } = hizliSql(enAzMs, varsayilanMs);
-      return db.prepare(`SELECT ekipman, gun, vardiya, COUNT(*) AS adet, SUM(${sql}) AS hizli FROM kontrol WHERE kum = ? AND baslangic >= ? GROUP BY ekipman, gun, vardiya`).all(...d, kum, bas);
-    },
-    /** Hızlı kontrol yapan kişiler, çoktan aza; eşitlikte son hızlı kontrolü yeni olan önce. */
-    hizliKontrolKisileri(kum, bas, enAzMs = {}, varsayilanMs = 0, limit = 3) {
-      const { sql, d } = hizliSql(enAzMs, varsayilanMs);
-      return db.prepare(`SELECT kisi, COUNT(*) AS adet FROM kontrol WHERE kum = ? AND baslangic >= ? AND ${sql} GROUP BY kisi ORDER BY adet DESC, MAX(baslangic) DESC LIMIT ?`).all(kum, bas, ...d, limit);
-    },
-    /** Dönemde "Sorun var" denen maddeler: Map("ekipman|madde" → adet), en yeni kontrolden eskiye. Satırlar tek tek okunur, biriktirilmez. */
-    sorunluMaddeler(kum, bas) {
-      const m = new Map();
-      for (const k of db.prepare('SELECT ekipman, sonuc FROM kontrol WHERE kum = ? AND baslangic >= ? AND nok_sayisi > 0 ORDER BY baslangic DESC, rowid DESC').iterate(kum, bas)) {
-        for (const s of JSON.parse(k.sonuc)) if (s.durum === 'nok') { const a = `${k.ekipman}|${s.madde}`; m.set(a, (m.get(a) || 0) + 1); }
-      }
-      return m;
-    },
+    kontrolAkisi: (kum, bas) => db.prepare(`SELECT ekipman, kisi, gun, vardiya, bitis - baslangic AS sure, CASE WHEN nok_sayisi > 0 THEN sonuc END AS sonucMetni
+      FROM kontrol INDEXED BY kontrol_zaman WHERE kum = ? AND baslangic >= ? ORDER BY baslangic DESC, rowid DESC`).iterate(kum, bas),
     /** Ekipman listesi için hafif sürüm: sonuç maddeleri (JSON) okunmaz, ayrıştırılmaz. */
     kontrolOzetleri: (kum, bas) => db.prepare('SELECT id, ekipman, kisi, gun, vardiya, baslangic, bitis, nok_sayisi FROM kontrol WHERE kum = ? AND baslangic >= ? ORDER BY baslangic DESC')
       .all(kum, bas).map((s) => ({ id: s.id, ekipman: s.ekipman, kisi: s.kisi, gun: s.gun, vardiya: s.vardiya, baslangic: s.baslangic, bitis: s.bitis, nokSayisi: s.nok_sayisi })),
@@ -251,20 +231,25 @@ export function openStore(dosya) {
      * (ekipman listesi, özet, kart) sorunlu ekipman başına iki sorgu atıyordu (sorgu bütçesi, 25 Aralık 2026). Her grup ekipman
      * başına sorgunun dizini ve sırasıyla gelir: kontroller kontrol_ekipman_zaman'dan başlangıcı yeniden eskiye, etiketler etiket_madde'den.
      */
-    sorunluToplu(kum, bas, ekipman = null) {
-      const grupla = (satirlar) => {
+    *sorunluToplu(kum, bas, ekipman = null) {
+      let okunan = 0;
+      const tek = new Map(); // sorunsuz kontrollerin maddeleri çoğunlukla aynı metindir: bir kez tutulur
+      const grupla = function* (satirlar) {
         const m = new Map();
-        for (const { _k, ...x } of satirlar) { const l = m.get(_k); if (l) l.push(x); else m.set(_k, [x]); }
+        for (const { _k, ...x } of satirlar) {
+          if (!(++okunan % ADIM)) yield;
+          if (x.sonucMetni && !x.nokSayisi) { const y = tek.get(x.sonucMetni); if (y) x.sonucMetni = y; else tek.set(x.sonucMetni, x.sonucMetni); }
+          const l = m.get(_k); if (l) l.push(x); else m.set(_k, [x]); }
         return m;
       };
       const sorunlu = this.sorunluEkipmanlar(kum, bas, ekipman);
-      const kontrol = grupla(db.prepare(`SELECT k.id, k.kisi, k.gun, k.vardiya, k.bitis, k.nok_sayisi AS nokSayisi, k.sonuc AS sonucMetni, k.ekipman AS _k
+      const kontrol = yield* grupla(db.prepare(`SELECT k.id, k.kisi, k.gun, k.vardiya, k.bitis, k.nok_sayisi AS nokSayisi, k.sonuc AS sonucMetni, k.ekipman AS _k
         FROM json_each(?) s CROSS JOIN kontrol k INDEXED BY kontrol_ekipman_zaman
-        ON k.kum = ? AND k.ekipman = s.value ->> '$.ekipman' AND k.baslangic >= s.value ->> '$.ilk'`).all(JSON.stringify(sorunlu), kum));
+        ON k.kum = ? AND k.ekipman = s.value ->> '$.ekipman' AND k.baslangic >= s.value ->> '$.ilk'`).iterate(JSON.stringify(sorunlu), kum));
       for (const [k, l] of kontrol) kontrol.set(k, l.reverse());
-      const madde = grupla(db.prepare(`SELECT e.madde, e.kontrol, e.durum, e.olusturma, e.kapanis, e.ekipman AS _k
+      const madde = yield* grupla(db.prepare(`SELECT e.madde, e.kontrol, e.durum, e.olusturma, e.kapanis, e.ekipman AS _k
         FROM json_each(?) s CROSS JOIN etiket e INDEXED BY etiket_madde ON e.kum = ? AND e.ekipman = s.value
-        WHERE e.madde IS NOT NULL AND (e.durum = 'acik' OR e.olusturma >= ?)`).all(JSON.stringify(sorunlu.map((x) => x.ekipman)), kum, bas));
+        WHERE e.madde IS NOT NULL AND (e.durum = 'acik' OR e.olusturma >= ?)`).iterate(JSON.stringify(sorunlu.map((x) => x.ekipman)), kum, bas));
       return sorunlu.map(({ ekipman: kod, ilk }) => ({ ekipman: kod, ilk, kontroller: kontrol.get(kod) ?? [], etiketler: madde.get(kod) ?? [] }));
     },
     /** Alandaki ilk kontrolün günü: uyumun paydası bundan önceki günleri saymaz. */
@@ -301,13 +286,12 @@ export function openStore(dosya) {
         (SELECT h.eski FROM hedef_iz h WHERE h.etiket = etiket.id ORDER BY h.id LIMIT 1) AS ilkHedef ${sql}`).all(...d);
     },
     /**
-     * Dönemde açılan etiketler, olgunluk ölçütlerinin baktığı alanlara göre gruplanmış (adet). Tarihler gruba girmez, yalnız ölçütün
-     * sorduğu cevap girer (zamaninda: hedef gününde kapandı; gecikti: açık ve hedefi geçti): gün gün gruplanınca 28 güne yayılmış
-     * 100.000 etiket yine on binlerce satır oluyordu (27 Aralık 2026). Kapanış günü Türkiye günüdür (UTC+3).
+     * Dönemde açılan etiketlerin olgunluk ölçütlerinin baktığı alanları, tek tek. Tarih yerine ölçütün sorduğu cevap gelir (zamaninda:
+     * hedef gününde kapandı; gecikti: açık ve hedefi geçti). Kapanış günü Türkiye günüdür (UTC+3).
      */
-    etiketOlgunlukSayimi: (kum, bas, bugun) => db.prepare(`SELECT ekipman, renk, madde, durum, (kontrol IS NOT NULL AND kontrol <> '') AS kontrol,
-      (hedef IS NULL OR hedef = '' OR date(kapanis / 1000, 'unixepoch', '+3 hours') <= hedef) AS zamaninda, (durum = 'acik' AND hedef <> '' AND hedef < ?) AS gecikti, COUNT(*) AS adet
-      FROM etiket WHERE kum = ? AND olusturma >= ? GROUP BY 1, 2, 3, 4, 5, 6, 7`).all(bugun, kum, bas),
+    olgunlukEtiketAkisi: (kum, bas, bugun) => db.prepare(`SELECT ekipman, renk, madde, durum, (kontrol IS NOT NULL AND kontrol <> '') AS kontrol,
+      (hedef IS NULL OR hedef = '' OR date(kapanis / 1000, 'unixepoch', '+3 hours') <= hedef) AS zamaninda, (durum = 'acik' AND hedef <> '' AND hedef < ?) AS gecikti
+      FROM etiket INDEXED BY etiket_zaman WHERE kum = ? AND olusturma >= ?`).iterate(bugun, kum, bas),
     /** Verilen kimliklerin etiketleri, verilen sırayla (arada silinen atlanır). +kum: sayfa kimlik diziniyle okunur, alanın bütün etiketleri taranmaz. */
     etiketSayfasi(kum, idler) {
       const m = new Map(db.prepare(`SELECT ${ETIKET_SUTUNLARI} FROM etiket WHERE id IN (SELECT value FROM json_each(?)) AND +kum = ?`).all(JSON.stringify(idler), kum).map((s) => [s.id, etiketNesnesi(s)]));

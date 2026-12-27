@@ -3,6 +3,7 @@
 import './i18n.js';
 import { KONTROL_LISTELERI, listeBul } from '../src/cekirdek/kontrol-listeleri.js';
 import { IceAktarmaHatasi, baslikAnahtari, kapanacaklar, kodMetni, tabloOku, yazmaEngeli } from '../web/ice-aktarma.js';
+import { ADIM, bitir, sirali } from './sira.js';
 import { ASAMALAR, BEKLEME_NEDENLERI, kontrolListesiDogrula, EMNIYET_IZLEME_GUN, RENKLER, asamaSureleri, atamaYetkisi, buVardiyaKontrolu, kontrolVardiyasi, etiketsizSorunlar, enAzKontrolMs, geciktiMi, kontrolUyumu, sorumluOlabilirMi, varsayilanHedef, vardiyaBul, yetkiliMi } from '../src/cekirdek/kurallar.js';
 import { anMs, gecerliGun, gunEkle, gunFarki, isoTr, istanbulGunu } from '../src/cekirdek/zaman.js';
 import { DUNYA_SINIFI, DURUS_KAYIPLARI, durusEkle, oeeRaporu, oeeTopla } from '../src/cekirdek/oee.js';
@@ -276,12 +277,14 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
     return l.map(({ sonucMetni, ...k }) => ({ ...k, sonuc: JSON.parse(sonucMetni) }));
   }
   /** Kontrolde işaretlenip etiketi açılmamış sorunlar: Map(ekipman → liste). Yalnız sorunlu kontrolü olan ekipman okunur. */
-  function etiketsizler(kum, yalniz = null) {
+  const etiketsizler = (kum, yalniz = null) => bitir(etiketsizlerUret(kum, yalniz));
+  function* etiketsizlerUret(kum, yalniz = null) {
     const an = simdi();
     const bas = an - EMNIYET_IZLEME_GUN * 86400e3;
     const sonuc = new Map();
     // Kontroller ve etiketler bütün sorunlu ekipman için tek seferde (store.sorunluToplu); eskiden ekipman başına iki sorgu
-    for (const { ekipman: kod, kontroller, etiketler } of store.sorunluToplu(kum, bas, yalniz)) {
+    for (const { ekipman: kod, kontroller, etiketler } of yield* store.sorunluToplu(kum, bas, yalniz)) {
+      yield;
       const l = etiketsizSorunlar({ kontroller: belirleyiciKontroller(kontroller), etiketler, liste: listeTum(kum, ekipmanBul(kod)?.tip), kisiBul, simdi: an });
       if (l.length) sonuc.set(kod, l.map(({ bitis, kisi, ...x }) => ({ ...x, kisiAd: kisiBul(kisi)?.ad ?? kisi, zaman: isoTr(bitis) })));
     }
@@ -299,6 +302,24 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
     for (const [kod, l] of etiketsiz) if (l.some((x) => x.emniyet)) ekle(kod, 'emniyet');
     return m;
   }
+  /**
+   * Dönem kontrollerini sayar: grup (ekipman × gün × vardiya başına adet ve hizli), hızlı kontrol yapan kişiler (son hızlı kontrolü
+   * yeni olan önce) ve sorunlu maddeler (en yeni kontrolden eskiye). enAzMs(ekipman): bundan kısa süren kontrol hızlıdır.
+   */
+  function* kontrolSay(kum, bas, enAzMs) {
+    const gruplar = new Map(), kisiler = new Map(), maddeler = new Map();
+    let n = 0;
+    for (const k of store.kontrolAkisi(kum, bas)) {
+      if (!(++n % ADIM)) yield;
+      const a = `${k.ekipman}|${k.gun}|${k.vardiya}`, hizli = k.sure < enAzMs(k.ekipman) ? 1 : 0;
+      const g = gruplar.get(a);
+      if (g) { g.adet++; g.hizli += hizli; } else gruplar.set(a, { ekipman: k.ekipman, gun: k.gun, vardiya: k.vardiya, adet: 1, hizli });
+      if (hizli) kisiler.set(k.kisi, (kisiler.get(k.kisi) || 0) + 1);
+      if (k.sonucMetni) for (const s of JSON.parse(k.sonucMetni)) if (s.durum === 'nok') { const m = `${k.ekipman}|${s.madde}`; maddeler.set(m, (maddeler.get(m) || 0) + 1); }
+    }
+    return { gruplar: [...gruplar.values()], kisiler: [...kisiler].map(([kisi, adet]) => ({ kisi, adet })).sort((a, b) => b.adet - a.adet), maddeler };
+  }
+  const enAzSure = (listeUzunlugu) => { const m = new Map(ana().ekipmanlar.map((e) => [e.kod, enAzKontrolMs(listeUzunlugu(e.tip) || 5)])), yok = enAzKontrolMs(5); return (kod) => m.get(kod) ?? yok; };
   /** Uyum dönemi: kayıt dönemden kısaysa (yeni kurulum, demo: 7 gün) ilk kontrolün gününe kısalır; yoksa uyum yanlış düşük çıkar. */
   function kayitliDonem(kum, gun, bugun) {
     const ilk = store.ilkKontrolGunu(kum) ?? bugun;
@@ -308,6 +329,11 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
   const kontrolGorunumu = (k) => k && ({ ...k, baslangic: isoTr(k.baslangic), bitis: isoTr(k.bitis), sureSn: Math.round((k.bitis - k.baslangic) / 1000), kisiAd: kisiBul(k.kisi)?.ad ?? k.kisi });
 
   return {
+    // Uzun hesaplar üreteçtir (…Uret). Eşzamanlı adları sonuna kadar koşar; HTTP ve MCP `sirali` ile koşar ve sıra verir.
+    ekipmanlar(...a) { return bitir(this.ekipmanlarUret(...a)); },
+    olgunluk(...a) { return bitir(this.olgunlukUret(...a)); },
+    ozet(...a) { return bitir(this.ozetUret(...a)); },
+    sirali(ad, ...a) { return sirali(this[`${ad}Uret`](...a)); },
     /** Arayüzün açılışta aldığı sabitler. */
     baslangic(kum) {
       const a = ana();
@@ -329,13 +355,13 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
     },
 
     /** Ekipman listesi: bu vardiyanın kontrolü yapıldı mı, açık etiketler. */
-    ekipmanlar(kum) {
+    *ekipmanlarUret(kum) {
       const an = simdi();
       const v = vardiyaBul(an);
       // Yalnız bu vardiyanın kontrolü yapıldı mı bakılır: sonuç maddeleri gerekmez (her istekte yüzlerce JSON ayrıştırması)
       const kontroller = store.kontrolOzetleri(kum, anMs(v.gun));
       const acik = store.acikOzet(kum);
-      const etiketsiz = etiketsizler(kum);
+      const etiketsiz = yield* etiketsizlerUret(kum);
       const duran = duranlar(kum, etiketsiz);
       return {
         vardiya: v,
@@ -1162,16 +1188,23 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
     },
 
     /** Otonom bakım olgunluğu (7 adım), tip başına; son 30 günün kontrol ve etiketlerinden. */
-    olgunluk(kum) {
+    *olgunlukUret(kum) {
       const an = simdi();
       const bugun = istanbulGunu(an);
       const gunSayisi = kayitliDonem(kum, 30, bugun);
       const bas = anMs(gunEkle(bugun, -(gunSayisi - 1)));
       const a = ana();
+      const { gruplar: kontroller } = yield* kontrolSay(kum, bas, enAzSure((tip) => listeBul(tip).length));
+      const etiketler = new Map(); // aynı cevapları veren etiketler tek satırda, adet ile
+      let n = 0;
+      for (const x of store.olgunlukEtiketAkisi(kum, bas, bugun)) {
+        if (!(++n % ADIM)) yield;
+        const k = `${x.ekipman}|${x.renk}|${x.madde}|${x.durum}|${x.kontrol}|${x.zamaninda}|${x.gecikti}`, g = etiketler.get(k);
+        if (g) g.adet++; else etiketler.set(k, { ...x, adet: 1, emniyet: emniyetMaddesi(kum, x) });
+      }
       return {
         donemGun: gunSayisi,
-        tipler: olgunluk({ kontroller: store.kontrolDonemOzeti(kum, bas, Object.fromEntries(a.ekipmanlar.map((e) => [e.kod, enAzKontrolMs(listeBul(e.tip).length || 5)])), enAzKontrolMs(5)),
-          etiketler: store.etiketOlgunlukSayimi(kum, bas, bugun).map((x) => ({ ...x, emniyet: emniyetMaddesi(kum, x) })),
+        tipler: olgunluk({ kontroller, etiketler: [...etiketler.values()],
           ekipmanlar: a.ekipmanlar, tipler: a.tipler, bugun, simdi: an, gunSayisi }),
       };
     },
@@ -1198,33 +1231,31 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
      * kisiOlcu: kişiyi değerlendiren bölümler ("hızlı kontrol yapan kişiler", sorumlu başına yük) yalnız şefe (ön test kararı
      * 18 Aralık 2026). Varsayılan kapalı: yeni bir çağıran (MCP gibi) kimliği bilinmeyen birine kişi kırılımı açmasın.
      */
-    ozet(kum, q = {}, { kisiOlcu = false } = {}) {
+    *ozetUret(kum, q = {}, { kisiOlcu = false } = {}) {
       const gunSayisi = [1, 7, 30].includes(Number(q.gun)) ? Number(q.gun) : 7;
       const an = simdi();
       const bugun = istanbulGunu(an);
       const bas = anMs(gunEkle(bugun, -(gunSayisi - 1)));
       const a = ana();
-      // Kontroller de veritabanında sayılır (ekipman, gün, vardiya); maddeleriyle yalnız sorunlu kontroller, tek tek okunur
-      const enAz = Object.fromEntries(a.ekipmanlar.map((e) => [e.kod, enAzKontrolMs(listeAktif(kum, e.tip).length || 5)]));
-      const kontroller = store.kontrolDonemOzeti(kum, bas, enAz, enAzKontrolMs(5));
+      const { gruplar: kontroller, kisiler: hizliKisiler, maddeler } = yield* kontrolSay(kum, bas, enAzSure((tip) => listeAktif(kum, tip).length));
       const uyumGun = kayitliDonem(kum, gunSayisi, bugun);
       const uyum = kontrolUyumu(kontroller, a.ekipmanlar, a.tipler, { bugun, simdi: an, gunSayisi: uyumGun });
       const bugunUyum = kontrolUyumu(kontroller, a.ekipmanlar, a.tipler, { bugun, simdi: an, gunSayisi: 1 });
       // Dönem etiketi ve kapanma süresi veritabanında sayılır: sınırlı listeden sayılınca 20.001. etikette eksik çıkıyordu (K2)
       const donem = new Map(store.etiketDonemOzeti(kum, bas).map((x) => [x.renk, x]));
-      const acik = store.acikEtiketAlanlari(kum);
+      yield;
+      const acik = store.acikEtiketAlanlari(kum); yield;
       // Ekranda gösterilen birkaç etiket: üç liste tek sorguda okunur
       const enEski = acik.slice().sort((x, y) => x.olusturma - y.olusturma).slice(0, 5);
       const ertelenen = acik.filter((e) => e.erteleme).sort((x, y) => x.ilkHedef.localeCompare(y.ilkHedef)).slice(0, 10);
       const geciken = acik.filter((e) => geciktiMi(e, bugun)).sort((x, y) => x.hedef.localeCompare(y.hedef)).slice(0, 10);
       const tam = new Map(store.etiketSayfasi(kum, [...new Set([...enEski, ...ertelenen, ...geciken].map((e) => e.id))]).map((e) => [e.id, etiketGorunumu(e)]));
       const tamOku = (l) => l.map((e) => tam.get(e.id)).filter(Boolean);
-      const etiketsiz = etiketsizler(kum);
+      const etiketsiz = yield* etiketsizlerUret(kum); yield;
       const kapanmaSaat = (renk) => {
         const x = donem.get(renk);
         return x?.kapali ? Math.round((x.ortKapanmaMs / 3600e3) * 10) / 10 : null;
       };
-      const maddeler = store.sorunluMaddeler(kum, bas);
       return {
         donemGun: gunSayisi,
         /** Uyumun hesaplandığı gün sayısı: kontrol kaydı dönemden kısaysa kaydın başladığı günden bugüne. */
@@ -1234,7 +1265,7 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
         hizliKontrol: (() => {
           const topla = (alan) => kontroller.reduce((n, k) => n + k[alan], 0), adet = topla('hizli'), hepsi = topla('adet');
           return { adet, oran: hepsi ? adet / hepsi : null,
-            ...(kisiOlcu ? { kisiler: store.hizliKontrolKisileri(kum, bas, enAz, enAzKontrolMs(5)).map((x) => ({ kod: x.kisi, ad: kisiBul(x.kisi)?.ad ?? x.kisi, adet: x.adet })) } : {}) };
+            ...(kisiOlcu ? { kisiler: hizliKisiler.slice(0, 3).map((x) => ({ kod: x.kisi, ad: kisiBul(x.kisi)?.ad ?? x.kisi, adet: x.adet })) } : {}) };
         })(),
         bugunUyum: { oran: bugunUyum.oran, eksik: bugunUyum.ekipmanlar.filter((x) => x.eksik.length).map((x) => ({ kod: x.kod, vardiyalar: x.eksik })) },
         ekipmanUyum: uyum.ekipmanlar.map(({ kod, beklenen, yapilan }) => ({ kod, ad: ekipmanBul(kod)?.ad, beklenen, yapilan, oran: beklenen ? yapilan / beklenen : null })),

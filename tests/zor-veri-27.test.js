@@ -111,16 +111,3 @@ test('6-01: hızlı istemcide de her parçadan sonra sıra başka isteklere veri
   assert.match(kaynak, /if \(!res\.write\(yaz\(satirlar\)\)\) await bosalsin\(\); await siraVer\(\);/);
 });
 
-test('kontroller veritabanında sayılır: uyum satırı, hızlı kontrol ve kişi sırası elle sayılanla aynı; sorunlu maddeler en yeniden eskiye', () => {
-  const store = openStore(join(mkdtempSync(join(tmpdir(), 'nabiz-grup-')), 'n.db'));
-  const G = Date.parse('2026-12-21T08:05:00+03:00'), SN = 1000;
-  const ekle = (ekipman, kisi, dk, sn, nok = []) => store.kontrolEkle('ana', { ekipman, kisi, gun: '2026-12-21', vardiya: 1, baslangic: G + dk * 60 * SN, bitis: G + dk * 60 * SN + sn * SN,
-    sonuc: ['a', 'b', 'c'].map((madde) => ({ madde, durum: nok.includes(madde) ? 'nok' : 'ok' })) });
-  // En az süre: FL-01 18 sn, KV-01 30 sn, listede olmayan ekipman 24 sn. Tam sınırdaki kontrol hızlı değildir.
-  ekle('FL-01', 'K-1', 0, 17, ['a']); ekle('FL-01', 'K-1', 5, 18); ekle('KV-01', 'K-2', 10, 29, ['b']); ekle('KV-01', 'K-2', 15, 30, ['b', 'c']); ekle('ESKI-1', 'K-3', 20, 23); ekle('ESKI-1', 'K-3', 25, 24);
-  const enAz = { 'FL-01': 18 * SN, 'KV-01': 30 * SN };
-  assert.deepEqual(store.kontrolDonemOzeti('ana', G, enAz, 24 * SN).map((x) => [x.ekipman, x.gun, x.vardiya, x.adet, x.hizli]), [['ESKI-1', '2026-12-21', 1, 2, 1], ['FL-01', '2026-12-21', 1, 2, 1], ['KV-01', '2026-12-21', 1, 2, 1]]);
-  assert.deepEqual(store.hizliKontrolKisileri('ana', G, enAz, 24 * SN).map((x) => [x.kisi, x.adet]), [['K-3', 1], ['K-2', 1], ['K-1', 1]], 'eşitlikte son hızlı kontrolü yeni olan önce');
-  assert.deepEqual([...store.sorunluMaddeler('ana', G)], [['KV-01|b', 2], ['KV-01|c', 1], ['FL-01|a', 1]]);
-  store.close();
-});

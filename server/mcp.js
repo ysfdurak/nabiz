@@ -30,7 +30,7 @@ export function createMcpHandler({ servis, demo = true, log = () => {} }) {
   const KUM = 'ana';
   const ARACLAR = [
     ['ekipman_durumu', 'Bu vardiyada her ekipmanın kontrolü yapıldı mı, sorunlu madde sayısı ve açık kırmızı/beyaz etiketleri.', {},
-      () => servis.ekipmanlar(KUM)],
+      () => servis.sirali('ekipmanlar', KUM)],
     ['etiketleri_listele', `Etiketler (açıklarda geciken önce, sonra yeniden eskiye; kapalılarda son kapanan önce): sorumlu, hedef tarih ve gecikme dahil. Filtreler isteğe bağlı; "geciken" ile yalnız hedefi geçmiş açık etiketler. Varsayılan ${LISTE_VARSAYILAN} etiket döner (limit ile en çok ${LISTE_AZAMI}); "toplam" süzgece uyan hepsinin sayısı; "kesildi": true ise daha fazlası var: filtre (durum, ekipman, sorumlu) ekle. Sayı için tpm_ozeti daha uygundur.`, {
       durum: z.enum(['acik', 'kapali']).optional().describe('acik ya da kapali. Boşsa ikisi birden (açıklar önce).'),
       renk: z.enum(['kirmizi', 'beyaz']).optional().describe('kirmizi = bakım ekibi gerekir, beyaz = operatör giderir.'),
@@ -52,7 +52,7 @@ export function createMcpHandler({ servis, demo = true, log = () => {} }) {
     }, (a) => servis.ekipmanKarti(KUM, a.kod)],
     ['tpm_ozeti', 'Kontrol uyumu (bugün ve dönem), eksik kontroller, açık ve geciken etiketler, ortalama kapanma süresi, en sık sorunlu maddeler. Kişi kırılımı (hızlı kontrol yapan kişiler, sorumlu başına yük) yalnız mühendislik yöneticisinin ekranındadır; MCP\'de kimlik olmadığı için verilmez.', {
       gun: z.union([z.literal(1), z.literal(7), z.literal(30)]).optional().describe('Dönem: 1, 7 ya da 30 gün. Varsayılan 7.'),
-    }, (a) => servis.ozet(KUM, { gun: a.gun })],
+    }, (a) => servis.sirali('ozet', KUM, { gun: a.gun })],
     ['oee_ve_kayiplar', 'OEE (kullanılabilirlik × performans × kalite) depo, tip, ekipman ve gün bazında; 6 büyük kayıp; arıza Pareto\'su. Veri Arıza Defteri\'nden (sentetik).', {
       gun: z.union([z.literal(7), z.literal(30), z.literal(90)]).optional().describe('Dönem: 7, 30 ya da 90 gün. Varsayılan 30.'),
     }, (a) => servis.kayipAnalizi(KUM, { gun: a.gun })],
@@ -72,7 +72,7 @@ export function createMcpHandler({ servis, demo = true, log = () => {} }) {
       const r = await servis.bakimDurumu();
       return { ...r, satirlar: r.satirlar.filter((x) => (!a.durum || x.durum === a.durum) && (!a.tip || x.tip === a.tip)) };
     }],
-    ['otonom_bakim_olgunlugu', 'Otonom bakımın 7 adımı, ekipman tipi başına: hangi adımda olduğu ve her adımın kanıtı (son 30 günün kontrol ve etiketlerinden). 5-7. adımlar ölçülmüyor.', {}, () => servis.olgunluk(KUM)],
+    ['otonom_bakim_olgunlugu', 'Otonom bakımın 7 adımı, ekipman tipi başına: hangi adımda olduğu ve her adımın kanıtı (son 30 günün kontrol ve etiketlerinden). 5-7. adımlar ölçülmüyor.', {}, () => servis.sirali('olgunluk', KUM)],
   ];
 
   function buildServer() {
