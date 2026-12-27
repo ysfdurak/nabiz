@@ -74,8 +74,9 @@ test('çakışan duruş: süren ve bitmiş kayıtla, sınırda çakışma yok', 
   store.close();
 });
 
-// Sınırlar, bugünkü oranın yaklaşık iki katı (tests/olcum.mjs)
-const KART = 1.7, LISTE = 13;
+// Sınırlar iki ortamda da tutmalı (27 Aralık 2026): bugünkü oranlar Node.js 26 CI'da 0,49 ve 4,0, Node.js 22 yüklü makinede en çok 0,93 ve 7,3;
+// üç katı ikisinde de sınırı aşar (tests/olcum.mjs)
+const KART = 1.35, LISTE = 10.5;
 test('dolu kurum alanında (4.000 kontrol, 3.000 etiket) kart ve liste çabuk açılır', async (t) => {
   const { store, servis } = kur();
   doldur(store, rastgele(7), { kontrol: 4000, etiket: 3000, nokOrani: 0.02 });
