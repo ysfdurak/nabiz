@@ -1221,8 +1221,10 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
       const { gruplar: kontroller } = yield* kontrolSay(kum, bas, enAzSure((tip) => listeBul(tip).length));
       const etiketler = new Map(); // aynı cevapları veren etiketler tek satırda, adet ile
       let n = 0;
-      for (const x of store.olgunlukEtiketAkisi(kum, bas, bugun)) {
+      for (const { hedef, kapanis, ...x } of store.olgunlukEtiketAkisi(kum, bas)) {
         if (!(++n % ADIM)) yield;
+        // Tarih yerine ölçütün sorduğu cevap: hedef gününde mi kapandı, açık ve hedefi geçti mi (gün gün gruplamak on binlerce satırdı)
+        x.zamaninda = !hedef || (x.durum === 'kapali' && istanbulGunu(kapanis) <= hedef); x.gecikti = geciktiMi({ durum: x.durum, hedef }, bugun);
         const k = `${x.ekipman}|${x.renk}|${x.madde}|${x.durum}|${x.kontrol}|${x.zamaninda}|${x.gecikti}`, g = etiketler.get(k);
         if (g) g.adet++; else etiketler.set(k, { ...x, adet: 1, emniyet: emniyetMaddesi(kum, x) });
       }

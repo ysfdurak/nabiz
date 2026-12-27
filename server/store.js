@@ -285,13 +285,9 @@ export function openStore(dosya) {
       return db.prepare(`SELECT id, renk, durum, hedef, sorumlu, olusturma, (SELECT COUNT(*) FROM hedef_iz h WHERE h.etiket = etiket.id AND h.yeni > h.eski) AS erteleme,
         (SELECT h.eski FROM hedef_iz h WHERE h.etiket = etiket.id ORDER BY h.id LIMIT 1) AS ilkHedef ${sql}`).all(...d);
     },
-    /**
-     * Dönemde açılan etiketlerin olgunluk ölçütlerinin baktığı alanları, tek tek. Tarih yerine ölçütün sorduğu cevap gelir (zamaninda:
-     * hedef gününde kapandı; gecikti: açık ve hedefi geçti). Kapanış günü Türkiye günüdür (UTC+3).
-     */
-    olgunlukEtiketAkisi: (kum, bas, bugun) => db.prepare(`SELECT ekipman, renk, madde, durum, (kontrol IS NOT NULL AND kontrol <> '') AS kontrol,
-      (hedef IS NULL OR hedef = '' OR date(kapanis / 1000, 'unixepoch', '+3 hours') <= hedef) AS zamaninda, (durum = 'acik' AND hedef <> '' AND hedef < ?) AS gecikti
-      FROM etiket INDEXED BY etiket_zaman WHERE kum = ? AND olusturma >= ?`).iterate(bugun, kum, bas),
+    /** Dönemde açılan etiketlerin olgunluk ölçütlerinin baktığı alanları, tek tek (gün hesabı çağıranda: saat dilimi SQL'e yazılmaz). */
+    olgunlukEtiketAkisi: (kum, bas) => db.prepare(`SELECT ekipman, renk, madde, durum, (kontrol IS NOT NULL AND kontrol <> '') AS kontrol, hedef, kapanis
+      FROM etiket INDEXED BY etiket_zaman WHERE kum = ? AND olusturma >= ?`).iterate(kum, bas),
     /** Verilen kimliklerin etiketleri, verilen sırayla (arada silinen atlanır). +kum: sayfa kimlik diziniyle okunur, alanın bütün etiketleri taranmaz. */
     etiketSayfasi(kum, idler) {
       const m = new Map(db.prepare(`SELECT ${ETIKET_SUTUNLARI} FROM etiket WHERE id IN (SELECT value FROM json_each(?)) AND +kum = ?`).all(JSON.stringify(idler), kum).map((s) => [s.id, etiketNesnesi(s)]));
