@@ -182,6 +182,7 @@
   "Çatal hasarı / yükte hasar",
   "Ön gerdirme ayarlandı",
   "Güç yasası süreci (Crow-AMSAA), bakım döngüsü başına minimal onarım; β için %90 profil olabilirlik aralığı. Bakım aralığı: periyodik bakım + minimal onarım maliyet oranı (Barlow-Hunter), maliyet birimi duruş dakikası; plansız duruş planlıdan {0} kat pahalı sayılır.",
+  "Güç yasası süreci (Crow-AMSAA), bakım döngüsü başına minimal onarım; β için %90 aralık (profil olabilirlik ve Crow koşullu aralığının birleşimi; ekipmanlar farklı hızda bozulsa da geçerli). Bakım aralığı: periyodik bakım + minimal onarım maliyet oranı (Barlow-Hunter), maliyet birimi duruş dakikası; plansız duruş planlıdan {0} kat pahalı sayılır.",
   "{0} Öneri üst sınırda ({1} gün): bu bir en iyi değer değil, sınırdır. Aralığı kademeli uzatıp arızayı izleyin."
  ]
 }
