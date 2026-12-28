@@ -11,6 +11,8 @@ Docker Engine 24+ ve Compose olan bir Linux sunucu; 2 çekirdek, 2 GB bellek. İ
 ([Arıza Defteri](https://github.com/ysfdurak/ariza-defteri/releases), [Nabız](https://github.com/ysfdurak/nabiz/releases),
 [Nabız Analiz](https://github.com/ysfdurak/nabiz-analiz/releases)) `docker load` ile yükleyin; compose onları kullanır.
 Arıza Defteri 0.7.0 ve Nabız 0.4.0 ya da sonrası gerekir (Nabız Analiz: 24 Aralık 2026 ve sonrası).
+Saat dilimini değiştirecekseniz (`SAAT_DILIMI`) Nabız Analiz 0.2.0 ya da sonrası gerekir: 0.1.1 bu ayarı tanımaz, uyarı vermeden Türkiye saatini kullanır.
+Adı büyük ve küçük harfiyle yazın: `Europe/Berlin` çalışır, `europe/berlin` yazılırsa Nabız Analiz açılmaz.
 
 ## 2. Kurulum
 
@@ -77,4 +79,4 @@ yedekleri `node tools/yedek.mjs geri-yukle` ile yükleyin. Eski anahtarları `.e
 
 **English:** one kit for all three apps. Run `bash kur.sh`: it asks for two addresses, generates the keys, starts the services
 on one network and checks that they reach each other. Then add an HTTPS reverse proxy, open Setup in Arıza Defteri and
-create the engineering manager's PIN.
+create the engineering manager's PIN. To change the time zone (`SAAT_DILIMI`), Nabız Analiz 0.2.0 or later is required (0.1.1 silently uses Turkish time); type the name with its exact upper and lower case, e.g. `Europe/Berlin`.
