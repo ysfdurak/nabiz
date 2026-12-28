@@ -101,5 +101,6 @@ export function oeeRaporu(satirlar, tipler, ekipmanlar) {
   return { depo: oeeTopla(satirlar, tipler), tip, ekipman, gun };
 }
 
-/** Dünya sınıfı OEE kıyası (Nakajima): %85 (A %90 × Pf %95 × K %99,9). Depo ekipmanı için yol gösterici, hedef değil. */
-export const DUNYA_SINIFI = { oee: 0.85, kullanilabilirlik: 0.9, performans: 0.95, kalite: 0.999 };
+/** Dünya sınıfı OEE kıyası (Nakajima, Introduction to TPM, 1988): A %90, Pf %95 ve K %99'un üstü, birlikte yaklaşık %85.
+ * Depo ekipmanı için yol gösterici, hedef değil. Kalite burada %99,9 yazıyordu; o sayı ikincil kaynaklardan geliyordu. */
+export const DUNYA_SINIFI = { oee: 0.85, kullanilabilirlik: 0.9, performans: 0.95, kalite: 0.99 };
