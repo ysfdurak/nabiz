@@ -15,6 +15,11 @@ Referans: Vorne Industries, "Calculating OEE" (oee.com). 8 saatlik vardiya, 60 d
 | Kalite | %97,80 | %97,8 |
 | OEE | %74,79 | %74,8 |
 
+İkinci örnek (29 Aralık 2026, [iotellect.com](https://blog.iotellect.com/how-to-calculate-oee-formula-worked-examples-and-common-mistakes/)):
+hızları farklı iki makine. Dolum %67,60, kolileme %48,00; birlikte %62,70. Üçü de Nabız'da aynı. Düz ortalama %57,80 verirdi.
+
+**Dünya sınıfı eşiği:** Nakajima'nın kitabında kalite için %99'un üstü yazar; kodda %99,9 duruyordu, %99 yapıldı. Ekrandaki %85 değişmedi.
+
 Test: `tests/oee-referans.test.js`. Aynı testte:
 
 - **Toplama kuralı:** iki vardiyanın OEE'si oranların ortalaması değil, süre ve adet toplamından hesaplanır; yanlış yolun

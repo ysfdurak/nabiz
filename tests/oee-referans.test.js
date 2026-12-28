@@ -5,7 +5,7 @@
 // Kalite %97,80, OEE %74,79. Aynı tanım ISO 22400-2'nin "Availability × Effectiveness × Quality ratio"sudur.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { oeeRaporu, oeeTopla } from '../src/cekirdek/oee.js';
+import { DUNYA_SINIFI, oeeRaporu, oeeTopla } from '../src/cekirdek/oee.js';
 
 const TIP = { test: { idealHiz: 3600 } };   // 60 adet/dk = 3600 adet/saat
 
@@ -39,4 +39,21 @@ test('performans %100\'ü geçerse kırpılmaz, uyarı döner (ideal hız yanlı
   assert.equal(r.uyari, 'performans_100_ustu');
   const rapor = oeeRaporu([{ tip: 'test', ekipman: 'X-1', gun: '2026-12-01', planli_dk: 420, durus_dk: 47, uretilen: 25000, hatali: 0 }], TIP, [{ kod: 'X-1', ad: 'X', tip: 'test' }]);
   assert.equal(rapor.ekipman[0].uyari, 'performans_100_ustu');
+});
+
+test('iki farklı makine (iotellect.com): %67,60 ve %48,00; birlikte %62,70, düz ortalama (%57,80) değil', () => {
+  // Dolum: 450 dk planlı, 22 + 28 + 10 dk duruş, 1 sn/adet, 18.720 adet, 468 hatalı. Kolileme: 150 dk, 40 + 20 dk, 2 sn/adet, 2.250 / 90.
+  const T = { dolum: { idealHiz: 3600 }, koli: { idealHiz: 1800 } };
+  const dolum = { tip: 'dolum', planli_dk: 450, durus_dk: 60, uretilen: 18720, hatali: 468 };
+  const koli = { tip: 'koli', planli_dk: 150, durus_dk: 60, uretilen: 2250, hatali: 90 };
+  const d = oeeTopla([dolum], T), k = oeeTopla([koli], T);
+  assert.deepEqual([d.kullanilabilirlik, d.performans, d.kalite, d.oee], [0.867, 0.8, 0.975, 0.676]);
+  assert.deepEqual([k.kullanilabilirlik, k.performans, k.kalite, k.oee], [0.6, 0.833, 0.96, 0.48]);
+  assert.equal(oeeTopla([dolum, koli], T).oee, 0.627);
+});
+
+test('dünya sınıfı eşikleri Nakajima\'nın verdiği gibi: %90 × %95 × %99, birlikte yaklaşık %85', () => {
+  const D = DUNYA_SINIFI;
+  assert.deepEqual([D.kullanilabilirlik, D.performans, D.kalite], [0.9, 0.95, 0.99]);
+  assert.ok(Math.abs(D.kullanilabilirlik * D.performans * D.kalite - D.oee) < 0.005);
 });
