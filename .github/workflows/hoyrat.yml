@@ -38,7 +38,7 @@ jobs:
           git clone -q --depth 1 https://github.com/ysfdurak/nabiz-analiz ../nabiz-analiz
           (cd ../ariza-defteri && npm ci --omit=dev)
           python -m venv ../analiz-venv && ../analiz-venv/bin/pip install -q --require-hashes -r ../nabiz-analiz/requirements.txt
-          pip install 'playwright==1.*' && python3 -m playwright install --with-deps chromium
+          pip install 'playwright==1.*' && python3 -m playwright install chromium
       - name: Ekranları hoyratça kullan
         env:
           PYTHONUNBUFFERED: '1'
