@@ -1,7 +1,7 @@
 """Rol × ekran okuma yetkisi testi: her rol, uygulamanın her ekranını açar; ekranın açılışta yaptığı okuma istekleri
 401/403/404/5xx almamalı.
 
-Kaynak: ysfdurak.com/sablonlar/kurum-paketi/yuk/rol_ekran.py (sürüm 1, 25 Aralık 2026).
+Kaynak: ysfdurak.com/sablonlar/kurum-paketi/yuk/rol_ekran.py (sürüm 2, 25 Aralık 2026: rol başına ekran listesi).
 
 Neden? Nabız kurumda şef PIN'ini girmeden Özet'i açınca ekran /v1/ozet ve /v1/sabah-ozeti'ni isteyip 403 alıyor, sonra
 kırılımsız yeniden istiyordu (18 Aralık'tan beri). Kullanıcı bir şey görmüyordu ama her açılış konsola hata yazdı; gece yük
@@ -18,7 +18,16 @@ Girdi:
                                                         eklenip teste girmezse test kırmızı)
        "ekranlar": {"ozet": "#/ozet",                   doğrudan adres
                     "etiket": {"kaynak": "#/etiketler", "baglanti": "a[href^='#/etiket/']"},   ilk bağlantının adresi
-                    "giris": "atla: giriş ekranı, oturum açıkken açılmaz"}}                    gerekçeli atlama
+                    "raporlar": {"menu": ["Raporlar"]},  adresi olmayan (durumla gezilen) uygulamada senaryonun
+                                                         menu(sayfa, *adlar) yardımcısıyla menüden açılır
+                    "giris": "atla: giriş ekranı, oturum açıkken açılmaz"},                    gerekçeli atlama
+       "roller": {"calisan": ["bildir", "takip"]}}      isteğe bağlı: rolün menüsünden açılan ekranlar. Yazılmayan rol
+                                                        bütün ekranları dener. Rolün menüsünde olmayan ekranın 403'ü
+                                                        doğru davranıştır (ör. çalışanın Pano'su); denenmez.
+       "menu_ogeleri": {"secici": "nav a[href^='#/']", "oznitelik": "href"}}
+                                                        isteğe bağlı: girişten sonra rolün menüsündeki öğeler okunur;
+                                                        değeri (ekran adı ya da adresi) rolün listesinde olmayan öğe
+                                                        kırmızıdır (menüye giren ekran testten sessizce kaçmasın).
 Kurum kipinin giriş bilgisi senaryonun okuduğu ortam değişkeniyle verilir. Rol kısıtlı durumlar (ör. PIN'siz şef) için o
 değişken verilmez: en dar yetkili hâliyle her ekran denenir.
 
@@ -54,6 +63,37 @@ def eksik_ekranlar(ayar: dict, kok: Path) -> list[str]:
     return sorted(set(re.findall(y["desen"], metin)) - set(ayar["ekranlar"]))
 
 
+def rol_listesi_hatalari(ayar: dict, roller) -> list[str]:
+    """'roller' içindeki rol ve ekran adları gerçek mi (yazım hatası bir ekranı sessizce testten düşürmesin)."""
+    h = []
+    for rol, adlar in (ayar.get("roller") or {}).items():
+        if rol not in roller:
+            h.append(f"'roller' içinde senaryoda olmayan rol: {rol}")
+        for ad in adlar:
+            if ad not in ayar["ekranlar"]:
+                h.append(f"'roller.{rol}' içinde ekranlar'da olmayan ekran: {ad}")
+    return h
+
+
+def rolun_ekranlari(ayar: dict, rol: str) -> list[str]:
+    """Rolün deneyeceği ekranlar ('atla:' olanlar hariç)."""
+    adlar = (ayar.get("roller") or {}).get(rol) or list(ayar["ekranlar"])
+    return [a for a in adlar if a in ayar["ekranlar"] and not (isinstance(ayar["ekranlar"][a], str) and ayar["ekranlar"][a].startswith("atla:"))]
+
+
+def yonlendirildi(hedef: str, son: str) -> bool:
+    """Ekran başka adrese döndü mü (yetkisiz ekranı ana sayfaya çeviren uygulamada test sessizce yeşil kalmasın).
+    Sorgu kısmı (?…) karşılaştırılmaz: uygulama süzgeç ekleyebilir."""
+    return son.split("?")[0].rstrip("/") != hedef.split("?")[0].rstrip("/")
+
+
+def menude_olup_denenmeyen(ayar: dict, rol: str, degerler: list[str]) -> list[str]:
+    """Rolün menüsünde görünen ama rolün listesinde olmayan öğeler (değer ekran adı ya da ekranın adresi olabilir)."""
+    liste = rolun_ekranlari(ayar, rol)
+    adresler = {ayar["ekranlar"][a] for a in liste if isinstance(ayar["ekranlar"][a], str)}
+    return sorted({d for d in degerler if d and d not in liste and d not in adresler})
+
+
 def reddedilen(durum: int, yontem: str, yol: str, api: str) -> bool:
     """Okuma isteği reddi: API önekli GET'te 4xx ya da herhangi bir istekte 5xx."""
     return durum >= 500 or (yontem == "GET" and yol.startswith(api) and 400 <= durum < 500)
@@ -85,6 +125,7 @@ def main() -> int:
     hatalar: list[str] = []
     for e in eksik_ekranlar(ayar, Path.cwd()):
         hatalar.append(f"yönlendiricide '{e}' ekranı var, {g.ekranlar} içinde yok: örnek adresini ya da 'atla: <gerekçe>' ekle")
+    hatalar += rol_listesi_hatalari(ayar, sen.ROLLER)
     deneme = 0
     with sync_playwright() as p:
         tarayici = p.chromium.launch()
@@ -116,11 +157,26 @@ def main() -> int:
             for y in sorted(set(reddler)):
                 hatalar.append(f"{rol}/basla: okuma isteği reddedildi: {y}")
             reddler.clear()
-            for ad, hedef in ayar["ekranlar"].items():
-                if isinstance(hedef, str) and hedef.startswith("atla:"):
-                    continue
+            mo = ayar.get("menu_ogeleri")
+            if mo:
+                degerler = sayfa.eval_on_selector_all(mo["secici"], "(es, a) => es.map(e => e.getAttribute(a))", mo["oznitelik"])
+                for d in menude_olup_denenmeyen(ayar, rol, degerler):
+                    hatalar.append(f"{rol}: menüde '{d}' var, 'roller.{rol}' listesinde yok (ekran denenmiyor)")
+            for ad in rolun_ekranlari(ayar, rol):
+                hedef = ayar["ekranlar"][ad]
                 deneme += 1
                 try:
+                    if isinstance(hedef, dict) and "menu" in hedef:
+                        if not hasattr(sen, "menu"):
+                            raise RuntimeError("'menu' türü ekran için senaryoda menu(sayfa, *adlar) yok")
+                        sen.menu(sayfa, *hedef["menu"])
+                        sakin_bekle(sayfa, bekleyen)
+                        for y in sorted(set(reddler)):
+                            hatalar.append(f"{rol}/{ad}: okuma isteği reddedildi: {y}")
+                        if not reddler:
+                            print(f"tamam  {rol}/{ad}")
+                        reddler.clear()
+                        continue
                     if isinstance(hedef, dict):
                         sayfa.goto(kok + "/" + hedef["kaynak"])
                         sakin_bekle(sayfa, bekleyen)
@@ -134,10 +190,12 @@ def main() -> int:
                     else:
                         sayfa.goto(adres)
                     sakin_bekle(sayfa, bekleyen)
+                    if yonlendirildi(adres, sayfa.url):
+                        reddler.append(f"ekran açılmadı, {sayfa.url[len(kok):]} adresine döndü (rol bu ekranı göremiyorsa 'roller' listesinden çıkar)")
                 except Exception as e:  # noqa: BLE001
                     hatalar.append(f"{rol}/{ad}: ekran açılamadı: {str(e).splitlines()[0][:160]}")
                 for y in sorted(set(reddler)):
-                    hatalar.append(f"{rol}/{ad}: okuma isteği reddedildi: {y}")
+                    hatalar.append(f"{rol}/{ad}: {y if y.startswith('ekran açılmadı') else 'okuma isteği reddedildi: ' + y}")
                 if not reddler:
                     print(f"tamam  {rol}/{ad}")
                 reddler.clear()
