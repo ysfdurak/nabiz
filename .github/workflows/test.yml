@@ -52,7 +52,7 @@ jobs:
       # Ekran testleri (ysfdurak.com/sablonlar/ekran-testleri): her deneme yeni deneme alanı açar, bu yüzden ayrı sunucu ve geniş sınır.
       - name: Ekran testleri (aynı sayı her ekranda aynı mı, TR/EN, geçersiz giriş, taslak, rastgele kullanım)
         run: |
-          python3 -m playwright install --with-deps chromium
+          python3 -m playwright install chromium
           MOD=demo DATA_DIR=./tmp/ekran PORT=8082 APP_URL=http://localhost:8082/ ARIZA_DEFTERI_URL=http://localhost:8091 ANALIZ_URL=http://localhost:8093 \
             DAKIKALIK_ISTEK=1000 IP_GUNLUK_ALAN=1000 DEMO_AZAMI_ALAN=1000 npm start > ekran.log 2>&1 &
           for i in $(seq 1 60); do curl -fs http://localhost:8082/healthz && break; sleep 1; done
