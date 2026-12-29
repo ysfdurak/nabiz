@@ -1770,7 +1770,7 @@ async function tanimlarSayfasi(q) {
             await api('/v1/tanimlar/kontrol/varsayilan', { method: 'POST', govde: { kisi: kk.kod, tip, kapatOnay: kap.kapanacak, emniyetOnay: emniyetSoru.map((m) => m.anahtar) } }); S = await baslangicOku(); bildir(__('Hazır listeye dönüldü.')); tanimlarSayfasi(q); } catch (err) { bildir(err.message, 'hata'); }
         } }, __('Hazır listeye dön')) : null) : null),
     el('section', { class: 'grup' }, el('h2', {}, __('Excel ile')),
-      el('p', { class: 'ipucu' }, __('Bütün listeleri Excel\'e aktar, Excel\'de düzenle, "CSV UTF-8" olarak kaydedip geri al. Sütunlar: Tip, Kod, Madde, Renk, Emniyet, Arıza türü, Durum. Kod boşsa aynı metinli madde aranır, yoksa yeni madde eklenir. Dosyada olmayan sütun var olan maddeyi değiştirmez.')),
+      el('p', { class: 'ipucu' }, __('Bütün listeleri Excel\'e aktar (CSV), Excel\'de düzenle, "CSV UTF-8" olarak kaydedip geri al. Sütunlar: Tip, Kod, Madde, Renk, Emniyet, Arıza türü, Durum. Kod boşsa aynı metinli madde aranır, yoksa yeni madde eklenir. Dosyada olmayan sütun var olan maddeyi değiştirmez.')),
       el('div', { class: 'dugmeler' }, el('a', { class: 'dugme kucuk', href: csvAdresi('/v1/disa/kontrol-listeleri.csv?'), download: '' }, __('Excel\'e aktar (CSV)')),
         sef ? [el('button', { type: 'button', class: 'dugme kucuk', onclick: () => dosya.click() }, __('Excel\'den al (CSV)')), dosya] : null),
       iceSonuc),

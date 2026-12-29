@@ -802,7 +802,7 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
         if (err instanceof IceAktarmaHatasi) throw new KuralHatasi(err.message);
         throw err;
       }
-      if (t.eksik.includes('tip') || t.eksik.includes('metin')) throw new KuralHatasi(__('Başlıkta en az "Tip" ve "Madde" sütunları olmalı (Excel\'e aktar ile şablon alınabilir).'));
+      if (t.eksik.includes('tip') || t.eksik.includes('metin')) throw new KuralHatasi(__('Başlıkta en az "Tip" ve "Madde" sütunları olmalı (Excel\'e aktar (CSV) ile şablon alınabilir).'));
       // Aynı alan iki sütunda ("Emniyet" ve "Safety") ve içerikleri çelişiyorsa ilki sessizce seçilmez
       const cift = ciftSutun(t, ALANLAR);
       if (cift) throw new KuralHatasi(__('"{0}" ve "{1}" sütunları aynı bilgiyi farklı veriyor; birini sil.', cift));
