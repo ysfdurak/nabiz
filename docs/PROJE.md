@@ -534,3 +534,11 @@ Cevaplar (önce kendin dene): Hayır, benzetim olarak saklanır · Hayır, 403; 
 | 04.12.2026 | Ajan bulguları: Türkçe bağlantı iletisi (kuyruk tanımaya devam eder), kalıcı hata bildirimi |
 | 9 Aralık 2026 | İngilizce sürüm anahtar tabanlı çeviriye geçti (`__()` + katalog, sunucuda istek dili, harici veri katalogda); bkz. 8c |
 | 22 Aralık 2026 | Kontrol listesi CSV'si ortak çatının içe aktarma paketiyle okunur (`web/ice-aktarma.js`, elle değişmez): Türkçe Excel'in Windows-1254 dosyası bozulmaz, hata Excel satır numarasını söyler, .xlsx seçilirse ne yapılacağı yazılır. `tests/ortak-ice-aktarma.test.js` |
+
+## Bozma testi (31 Aralık 2026)
+
+Testlerin yeşil olması, kuralın korunduğunu göstermez. Bozma testi `tests/bozma.json`'daki 50 iş kuralını kodda tek tek bilerek bozar; testler
+kırmızı olmazsa o kural korumasızdır. İlk koşuda 9 kural korumasız çıktı, testleri `tests/kural-sinirlari.test.js` dosyasında. Uygulama kodunda hata çıkmadı.
+
+- Her hafta koşar (`.github/workflows/bozma.yml`); kural listesi değişince PR'da da koşar. Kod değişip listedeki satır uymaz olursa PR'da uyarır.
+- Yeni bir iş kuralı eklenince listeye satırı da eklenir. Araç ve yazım: [araclar/bozma](https://github.com/ysfdurak/ysfdurak.com/blob/main/araclar/bozma/README.md).
