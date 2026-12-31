@@ -1113,15 +1113,19 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
       const tip = u.tipler[e.tip] ?? {};
       // Kayıt listesi duruş dakikasıyla aynı kuralı izler (1 Ocak 2027): arıza bir kez, başladığı vardiyada sayılır; dakikası sürdüğü
       // her vardiyaya kesiştiği kadar yazılır. Önceden yalnız başladığı vardiyada aranıyordu: "duruş 480 dk" altında liste boştu.
-      const pencere = { bas: Math.min(anMs(bas), ...VARDIYALAR.map((v) => anMs(bas) + v.basSaat * 3_600_000)), bit: Math.min(anMs(gunEkle(bit, 1)), simdi()) };
+      // Pencere de duruş kartınındır: seçilen günlerin vardiyaları (23:00'te başlayan gece bittiği güne aittir). Vardiya dışı saat ve
+      // ekipmanın çalışmadığı vardiya karta girmediği için listeye de dakika yazmaz.
+      const satirVar = new Set(satirlar.map((s) => `${s.gun}|${s.vardiya}`)), calisir = u.tipler[e.tip]?.vardiyalar;
+      const sayilir = (v) => v.gun >= bas && v.gun <= bit && (!vardiya || v.no === vardiya)
+        && (satirVar.has(`${v.gun}|${v.no}`) || (calismaGunu(v.gun) && (!calisir || calisir.includes(v.no))));
       const kayitlar = [...k.kayitlar,
         ...yerel.map((d) => ({ id: d.id, tur: { kod: d.tur, ad: a.arizaTurleri.find((t) => t.kod === d.tur)?.ad ?? d.tur },
           kayip: { kod: d.kayip }, vardiya: vardiyaBul(d.baslangic).no, baslangic: isoTr(d.baslangic), bitis: isoTr(d.bitis), sure_dk: Math.round((d.bitis - d.baslangic) / 60_000), yerel: true }))]
         .map((x) => {
           const b = Date.parse(x.baslangic), s = x.bitis ? Date.parse(x.bitis) : x.sure_dk != null ? b + x.sure_dk * 60_000 : simdi(); // süren kayıt: şu ana kadar
-          const ilk = Math.max(b, pencere.bas), son = Math.min(s, pencere.bit);
-          const ms = son <= ilk ? 0 : !vardiya ? son - ilk : araliktakiVardiyalar(ilk, son).reduce((t, v) => t + (v.no === vardiya ? v.ortakMs : 0), 0);
-          return { ...x, basladi: b >= pencere.bas && (!vardiya || x.vardiya === vardiya), dilimDk: Math.round(ms / 60_000) };
+          const ms = araliktakiVardiyalar(Math.max(b, anMs(gunEkle(bas, -1))), Math.min(s, simdi(), anMs(gunEkle(bit, 2)))).reduce((t, v) => t + (sayilir(v) ? v.ortakMs : 0), 0);
+          const { gun } = vardiyaBul(b);
+          return { ...x, basladi: gun >= bas && gun <= bit && (!vardiya || x.vardiya === vardiya), dilimDk: Math.round(ms / 60_000) };
         }).filter((x) => x.basladi || x.dilimDk > 0);
       const turler = new Map();
       for (const x of kayitlar) {
@@ -1145,7 +1149,8 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
         turler: [...turler.values()].sort((x, y) => y.sureDk - x.sureDk),
         kayitlar: kayitlar.sort((x, y) => String(y.baslangic).localeCompare(String(x.baslangic))).slice(0, 50),
         kayitSayisi: kayitlar.length,
-        kayitKesildi: !!k.devamiVar,
+        // Yeniden eskiye gelir: en eskisi dönemden önceyse kesilen yalnız geriye bakış kısmıdır
+        kayitKesildi: !!k.devamiVar && !k.kayitlar.some((x) => vardiyaBul(Date.parse(x.baslangic)).gun < bas),
         kontrol: { toplam: kontroller.length, sorunlu: kontroller.filter((x) => x.sonuc.some((m) => m.durum === 'nok')).length },
       };
     },
