@@ -293,6 +293,8 @@ window.I18N_EN = {
  "Bağlantı gelince kendiliğinden gönderilecek; açılış saati şimdiki an olarak yazılır. Bu sayfayı kapatabilirsin.": "It will be sent automatically when the connection is back; the opening time is recorded as now. You can close this page.",
  "Bağlantı gelince kendiliğinden gönderilecek; kontrolün saati telefonda bitirdiğin an olarak yazılır. Bu sayfayı kapatabilirsin.": "It will be sent automatically when the connection is back; the check time is recorded as the moment you finished on the phone. You can close this page.",
  "Bağlantı yok, kaydedilmedi. Bağlantı gelince tekrar dene; yazdıkların silinmedi.": "No connection, not saved. Try again when the connection is back; what you typed was kept.",
+ "Sunucudan beklenmeyen bir yanıt geldi: araya ağın giriş sayfası girmiş olabilir. Sayfayı yenile.": "The server sent an unexpected reply: a network sign-in page may be in the way. Reload the page.",
+ "Sunucudan beklenmeyen bir yanıt geldi, kaydedilmedi: araya ağın giriş sayfası girmiş olabilir. Ağa giriş yapıp tekrar dene; yazdıkların silinmedi.": "The server sent an unexpected reply, so nothing was saved: a network sign-in page may be in the way. Sign in to the network and try again; what you typed is still here.",
  "Bağlantı yok: etiket telefonda saklandı": "No connection: the tag is kept on the phone",
  "Bağlantı yok, telefonun deposu da dolu ya da kapalı: kayıt saklanamadı. Bu sayfayı kapatma; bağlantı gelince yeniden gönder.": "No connection, and the phone's storage is full or turned off: the record could not be saved. Keep this page open and send it again when the connection is back.",
  "Bağlantı yok: kontrol telefonda saklandı": "No connection: check saved on the phone",
