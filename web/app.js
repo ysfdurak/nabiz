@@ -263,6 +263,8 @@ const bildirimKapat = () => { clearTimeout(bildir.z); $('bildirim').classList.ad
 // (Kullanıcı gibi deneyen ajan, ortak gece yük testi, Aralık 2026.)
 const BAGLANTI_OKU = __('Sunucuya ulaşılamıyor. İnternet bağlantını kontrol et; bağlantı gelince sayfayı yenile.');
 const BAGLANTI_YAZ = __('Bağlantı yok, kaydedilmedi. Bağlantı gelince tekrar dene; yazdıkların silinmedi.');
+const YANIT_OKU = __('Sunucudan beklenmeyen bir yanıt geldi: araya ağın giriş sayfası girmiş olabilir. Sayfayı yenile.');
+const YANIT_YAZ = __('Sunucudan beklenmeyen bir yanıt geldi, kaydedilmedi: araya ağın giriş sayfası girmiş olabilir. Ağa giriş yapıp tekrar dene; yazdıkların silinmedi.');
 // istek: önceden başlatılmış yanıt sözü (açılışta i18n-yukle.js /v1/baslangic'i app.js'i beklemeden ister); yanıt aynı yoldan işlenir.
 async function api(yol, { method = 'GET', govde, ham, tur, ekransiz = false, istek = null } = {}) {
   const ayar = { method, headers: { Accept: 'application/json' } };
@@ -284,7 +286,14 @@ async function api(yol, { method = 'GET', govde, ham, tur, ekransiz = false, ist
     if (bayat()) return bekle();
     const h = new Error(method === 'GET' ? BAGLANTI_OKU : BAGLANTI_YAZ); h.durum = 0; h.ag = true; h.cause = e; throw h;
   }
-  const v = await y.json().catch(() => ({}));
+  // 200 durumuyla JSON olmayan yanıt: araya ağın giriş ya da vekil sayfası girmiş, istek sunucuya ulaşmamış. Ağ hatası sayılır;
+  // yoksa bekleyen kontrol "gönderildi" denip telefondan siliniyordu (1 Ocak 2027).
+  let v;
+  try { v = await y.json(); } catch (e) {
+    if (bayat()) return bekle();
+    if (y.ok) { const h = new Error(method === 'GET' ? YANIT_OKU : YANIT_YAZ); h.durum = 0; h.ag = true; h.cause = e; throw h; }
+    v = {};
+  }
   if (bayat()) return bekle();
   if (y.status === 401 && v.kod === 'alan_yok') { location.reload(); throw new Error(v.hata); }
   if (!y.ok) { const h = new Error(v.hata || __('İstek başarısız.')); h.kod = v.kod; h.durum = y.status; h.girisModu = v.girisModu; h.benzer = v.benzer; h.engel = v.engel; throw h; }
