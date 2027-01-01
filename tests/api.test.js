@@ -632,6 +632,25 @@ test('tanımlar (17 Aralık 2026): kontrol listesini mühendislik yöneticisi de
   } finally { await kapat(); }
 });
 
+test('Hazır listeye dönmek, kurumun daha önce kaldırdığı kendi maddesini silmez (kör test 1 Ocak 2027)', async () => {
+  const { tarayici, kapat } = await kur();
+  try {
+    const a = tarayici();
+    const sef = { kisi: 'K-EYILDIRIM', tip: 'strec' };
+    const hazir = (await a('/v1/baslangic')).govde.kontrolListeleri.strec.map(({ kod, metin, renk, tur }) => ({ kod, metin, renk, tur }));
+    const ekle = await a('/v1/tanimlar/kontrol', { json: { ...sef, liste: [...hazir, { metin: 'Film kesici bıçağı keskin', renk: 'beyaz' }] } });
+    const madde = ekle.govde.kontrolListeleri.strec.find((m) => m.metin === 'Film kesici bıçağı keskin');
+    const e = await a('/v1/etiket', { json: { ekipman: 'ST-01', renk: 'beyaz', madde: madde.kod, aciklama: 'Bıçak körelmiş', kisi: 'K-O01' } });
+    assert.equal(e.durum, 201);
+    await a('/v1/tanimlar/kontrol', { json: { ...sef, liste: [...hazir, { ...madde, pasif: true }] } });
+    const v = await a('/v1/tanimlar/kontrol/varsayilan', { json: sef });
+    assert.equal(v.durum, 200);
+    assert.equal(v.govde.kontrolListeleri.strec.find((m) => m.kod === madde.kod)?.pasif, true, 'madde "Kaldırılan maddeler"de kalır');
+    assert.equal(v.govde.kontrolListeleri.strec.filter((m) => !m.pasif).length, hazir.length);
+    assert.equal((await a(`/v1/etiket/${e.govde.id}`)).govde.maddeMetni, 'Film kesici bıçağı keskin', 'eski etiket madde metnini göstermeye devam eder');
+  } finally { await kapat(); }
+});
+
 test('Arıza Defteri Tanımlar (17 Aralık 2026): pasif ekipman ve kişi yeni işlemde kullanılmaz; listesi olmayan yeni tipte kontrol açılmaz', async () => {
   const { tarayici, kapat } = await kur({}, { anaSuz: (a) => {
     a.ekipmanlar.find((e) => e.kod === 'FL-02').pasif = true;
