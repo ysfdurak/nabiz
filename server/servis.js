@@ -7,7 +7,7 @@ import { ADIM, bitir, sirali } from './sira.js';
 import { ASAMALAR, BEKLEME_NEDENLERI, kontrolListesiDogrula, EMNIYET_IZLEME_GUN, RENKLER, asamaSureleri, atamaYetkisi, buVardiyaKontrolu, kontrolVardiyasi, etiketsizSorunlar, enAzKontrolMs, geciktiMi, kontrolUyumu, sorumluOlabilirMi, varsayilanHedef, vardiyaBul, yetkiliMi } from '../src/cekirdek/kurallar.js';
 import { anMs, gecerliGun, gunEkle, gunFarki, isoTr, istanbulGunu } from '../src/cekirdek/zaman.js';
 import { DUNYA_SINIFI, DURUS_KAYIPLARI, durusEkle, oeeRaporu, oeeTopla } from '../src/cekirdek/oee.js';
-import { VARDIYALAR, calismaGunu } from '../src/cekirdek/vardiya.js';
+import { VARDIYALAR, araliktakiVardiyalar, calismaGunu } from '../src/cekirdek/vardiya.js';
 import { a3Taslagi } from '../src/cekirdek/a3.js';
 import { sabahOzeti } from '../src/cekirdek/sabah-ozeti.js';
 import { bakimTablosu, bakimTakvimi, ekipmanSapmalari } from '../src/cekirdek/bakim.js';
@@ -25,6 +25,8 @@ export class KuralHatasi extends Error {
   }
 }
 
+// Seçilen dönemden önce başlayıp dönemde süren arıza da listelenir: Arıza Defteri kaydı başladığı güne göre verdiğinden bu kadar gün öncesi de istenir.
+const ONCEKI_GUN = 60;
 const METIN_SINIRI = 300;
 const evetHayir = (x) => (x ? __('evet') : __('hayır'));
 /** Etiket listesinde bir seferde gelen satır; devamı "atla" ile istenir. */
@@ -1097,25 +1099,39 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
       if (vardiya != null && ![1, 2, 3].includes(vardiya)) throw new KuralHatasi(__('Vardiya 1, 2 ya da 3 olmalı.'));
       const [u, k] = await dis(() => Promise.all([
         onbellekli(`uretim:${kod}:${geri}`, 60_000, () => ariza.uretim(geri, kod)),
-        onbellekli(`arizalar:${kod}:${bas}:${bit}`, 60_000, () => ariza.arizalarDonem(kod, bas, bit)),
+        onbellekli(`arizalar:${kod}:${bas}:${bit}`, 60_000, () => ariza.arizalarDonem(kod, gunEkle(bas, -ONCEKI_GUN), bit)),
       ]));
       const a = ana();
       const aralikta = (s) => s.ekipman === kod && s.gun >= bas && s.gun <= bit;
       let satirlar = u.satirlar.filter(aralikta);
       // Gönderilmeyen alanda (deneme alanı) elle girilen bitmiş duruşlar da OEE'ye girer (Kayıp ekranıyla aynı kural)
       const yerel = kum === 'ana' && ariza.yazabilir ? []
-        : store.duruslar(kum, { ekipman: kod, bas: anMs(bas), limit: null }).filter((d) => d.bitis && d.kayip !== 'planli' && d.baslangic < anMs(gunEkle(bit, 1)));
+        : store.duruslar(kum, { ekipman: kod, bas: anMs(gunEkle(bas, -ONCEKI_GUN)), limit: null }).filter((d) => d.bitis && d.kayip !== 'planli' && d.baslangic < anMs(gunEkle(bit, 1)));
       if (yerel.length) satirlar = durusEkle(satirlar, yerel, { ekipmanlar: a.ekipmanlar, tipler: a.tipler, simdi: simdi() }).filter(aralikta);
       const secili = vardiya ? satirlar.filter((s) => s.vardiya === vardiya) : satirlar;
       const ozet = oeeTopla(secili, u.tipler);
       const tip = u.tipler[e.tip] ?? {};
-      const kayitlar = [...k.kayitlar.filter((x) => !vardiya || x.vardiya === vardiya),
-        ...yerel.filter((d) => !vardiya || vardiyaBul(d.baslangic).no === vardiya).map((d) => ({ id: d.id, tur: { kod: d.tur, ad: a.arizaTurleri.find((t) => t.kod === d.tur)?.ad ?? d.tur },
-          kayip: { kod: d.kayip }, vardiya: vardiyaBul(d.baslangic).no, baslangic: isoTr(d.baslangic), sure_dk: Math.round((d.bitis - d.baslangic) / 60_000), yerel: true }))];
+      // Kayıt listesi duruş dakikasıyla aynı kuralı izler (1 Ocak 2027): arıza bir kez, başladığı vardiyada sayılır; dakikası sürdüğü
+      // her vardiyaya kesiştiği kadar yazılır. Önceden yalnız başladığı vardiyada aranıyordu: "duruş 480 dk" altında liste boştu.
+      // Pencere de duruş kartınındır: seçilen günlerin vardiyaları (23:00'te başlayan gece bittiği güne aittir). Vardiya dışı saat ve
+      // ekipmanın çalışmadığı vardiya karta girmediği için listeye de dakika yazmaz.
+      const satirVar = new Set(satirlar.map((s) => `${s.gun}|${s.vardiya}`)), calisir = u.tipler[e.tip]?.vardiyalar;
+      const sayilir = (v) => v.gun >= bas && v.gun <= bit && (!vardiya || v.no === vardiya)
+        && (satirVar.has(`${v.gun}|${v.no}`) || (calismaGunu(v.gun) && (!calisir || calisir.includes(v.no))));
+      const kayitlar = [...k.kayitlar,
+        ...yerel.map((d) => ({ id: d.id, tur: { kod: d.tur, ad: a.arizaTurleri.find((t) => t.kod === d.tur)?.ad ?? d.tur },
+          kayip: { kod: d.kayip }, vardiya: vardiyaBul(d.baslangic).no, baslangic: isoTr(d.baslangic), bitis: isoTr(d.bitis), sure_dk: Math.round((d.bitis - d.baslangic) / 60_000), yerel: true }))]
+        .map((x) => {
+          const b = Date.parse(x.baslangic), s = x.bitis ? Date.parse(x.bitis) : x.sure_dk != null ? b + x.sure_dk * 60_000 : simdi(); // süren kayıt: şu ana kadar
+          const ms = araliktakiVardiyalar(Math.max(b, anMs(gunEkle(bas, -1))), Math.min(s, simdi(), anMs(gunEkle(bit, 2)))).reduce((t, v) => t + (sayilir(v) ? v.ortakMs : 0), 0);
+          const { gun } = vardiyaBul(b);
+          return { ...x, basladi: gun >= bas && gun <= bit && (!vardiya || x.vardiya === vardiya), dilimDk: Math.round(ms / 60_000) };
+        }).filter((x) => x.basladi || x.dilimDk > 0);
       const turler = new Map();
       for (const x of kayitlar) {
-        const t = turler.get(x.tur.kod) ?? { kod: x.tur.kod, ad: x.tur.ad, kayip: x.kayip.kod, adet: 0, sureDk: 0 };
-        t.adet++; t.sureDk += x.sure_dk ?? 0;
+        const t = turler.get(x.tur.kod) ?? { kod: x.tur.kod, ad: x.tur.ad, kayip: x.kayip.kod, adet: 0, sureDk: 0, oncedenDk: 0 };
+        if (x.basladi) t.adet++; else t.oncedenDk += x.dilimDk;
+        t.sureDk += x.dilimDk;
         turler.set(x.tur.kod, t);
       }
       const kontroller = store.kontroller(kum, { ekipman: kod, bas: anMs(bas) })
@@ -1133,7 +1149,8 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
         turler: [...turler.values()].sort((x, y) => y.sureDk - x.sureDk),
         kayitlar: kayitlar.sort((x, y) => String(y.baslangic).localeCompare(String(x.baslangic))).slice(0, 50),
         kayitSayisi: kayitlar.length,
-        kayitKesildi: !!k.devamiVar,
+        // Yeniden eskiye gelir: en eskisi dönemden önceyse kesilen yalnız geriye bakış kısmıdır
+        kayitKesildi: !!k.devamiVar && !k.kayitlar.some((x) => vardiyaBul(Date.parse(x.baslangic)).gun < bas),
         kontrol: { toplam: kontroller.length, sorunlu: kontroller.filter((x) => x.sonuc.some((m) => m.durum === 'nok')).length },
       };
     },

@@ -643,7 +643,8 @@ async function oeeEkipmanSayfasi(kod, q) {
         el('tbody', {}, ...v.vardiyalar.map((x) => el('tr', {}, el('td', {}, el('a', { href: adres(v.bas, v.bit, x.no), 'aria-current': x.no === v.vardiya ? 'true' : null }, __('{0}. vardiya', [x.no]))),
           el('td', { class: 'sag' }, yuzde1(x.oee)), el('td', { class: 'sag' }, yuzde1(x.kullanilabilirlik)), el('td', { class: 'sag' }, yuzde1(x.performans)), el('td', { class: 'sag' }, yuzde1(x.kalite)), el('td', { class: 'sag' }, saatDk(x.durusDk)))))))) : null,
     el('section', { class: 'grup' }, el('h2', {}, __('Bu dönemin arıza ve duruşları')),
-      durusTur.length ? el('ul', { class: 'liste sade' }, ...durusTur.map((t) => el('li', {}, el('a', { href: `#/a3/${t.kod}` }, el('strong', {}, t.kod), ' ', __d(t.ad)), ' · ', __('{0} kez · {1}', [t.adet, saatDk(t.sureDk)]))))
+      durusTur.length ? el('ul', { class: 'liste sade' }, ...durusTur.map((t) => el('li', {}, el('a', { href: `#/a3/${t.kod}` }, el('strong', {}, t.kod), ' ', __d(t.ad)), ' · ', t.adet ? __('{0} kez · {1}', [t.adet, saatDk(t.sureDk)]) : saatDk(t.sureDk),
+          t.oncedenDk ? el('span', { class: 'soluk' }, ` · ${__('{0} önceden başlayan kayıttan', [saatDk(t.oncedenDk)])}`) : null)))
         : el('p', { class: 'soluk' }, __('Bu dönemde arıza ya da duruş kaydı yok.')),
       v.kayitlar.length ? el('details', {}, el('summary', {}, __('Kayıtlar ({0})', [v.kayitSayisi])),
         el('ul', { class: 'liste sade' }, ...v.kayitlar.map((x) => el('li', {}, `${String(x.baslangic).slice(0, 16).replace('T', ' ')} · `, vardiyaAd(x.vardiya), ' · ', el('strong', {}, x.tur.kod), ' ', __d(x.tur.ad), ` · ${saatDk(x.sure_dk)}`, x.yerel ? el('span', { class: 'soluk' }, ` · ${__('burada kaydedildi')}`) : null))),

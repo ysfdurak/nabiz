@@ -62,6 +62,7 @@ window.I18N_EN = {
  "Vardiya": "Shift",
  "Bu dönemin arıza ve duruşları": "Failures and stops in this period",
  "{0} kez · {1}": "{0} times · {1}",
+ "{0} önceden başlayan kayıttan": "{0} from a record that started earlier",
  "Bu dönemde arıza ya da duruş kaydı yok.": "No failure or stop records in this period.",
  "Kayıtlar ({0})": "Records ({0})",
  "burada kaydedildi": "recorded here",
