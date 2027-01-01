@@ -59,6 +59,7 @@ jobs:
           python3 tests/ekran/ekran_testleri.py --adres http://localhost:8082/ --ayar tests/ekran/ekran.json
           python3 tests/tarayici/buyuk_liste_test.py "$(which google-chrome)" http://localhost:8082/   # kesilen liste, bakım kaydı olmayan kurum (günlük alan sınırı geniş sunucuda)
           python3 tests/tarayici/ara_sayfa_test.py "$(which google-chrome)" http://localhost:8082/   # araya giren 200 HTML sayfası: bekleyen kontrol silinmez
+          python3 tests/tarayici/iki_sekme_test.py "$(which google-chrome)" http://localhost:8082/   # bayat sekme atamayı ve madde metnini geri almaz
           python3 tests/ekran/kayma_testi.py http://localhost:8082/   # açılışta düzen kayması (yavaş ağ, telefon ve bilgisayar)
       # Gece yük testi ve kullanıcı gibi deneyen ajan tests/yuk/senaryo.py ile girer. Arayüz değişip senaryo eski kalınca
       # adımlar her gece 30 sn bekleyip düşüyordu (19 Aralık 2026: kırmızı etiketin zorunlu sorusu, "Mühendislik yöneticisi" unvanı).

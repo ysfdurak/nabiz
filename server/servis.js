@@ -27,6 +27,7 @@ export class KuralHatasi extends Error {
 
 // Seçilen dönemden önce başlayıp dönemde süren arıza da listelenir: Arıza Defteri kaydı başladığı güne göre verdiğinden bu kadar gün öncesi de istenir.
 const ONCEKI_GUN = 60;
+const PARETO_SINIRI = 10;
 const METIN_SINIRI = 300;
 const evetHayir = (x) => (x ? __('evet') : __('hayır'));
 /** Etiket listesinde bir seferde gelen satır; devamı "atla" ile istenir. */
@@ -40,7 +41,8 @@ function metin(v, ad, { zorunlu = false, sinir = METIN_SINIRI } = {}) {
   }
   if (typeof v !== 'string') throw new KuralHatasi(__('{0} metin olmalı.', [ad]));
   const t = v.trim();
-  if (zorunlu && !t) throw new KuralHatasi(__('{0} gerekli.', [ad]));
+  // Yapıştırılan sıfır genişlikli boşluk da boştur: açıklaması görünmeyen etiket açılıyordu (1 Ocak 2027)
+  if (zorunlu && !t.replace(/[\p{DI}\s]/gu, '')) throw new KuralHatasi(__('{0} gerekli.', [ad]));
   if (t.length > sinir) throw new KuralHatasi(__('{0} en fazla {1} karakter olabilir.', [ad, sinir]));
   if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(t)) throw new KuralHatasi(__('{0} geçersiz karakter içeriyor.', [ad]));
   return t || null;
@@ -51,6 +53,15 @@ function depoKullanilabilirligi(l) {
   const p = l.reduce((t, e) => t + (e.planliDk || 0), 0), d = l.reduce((t, e) => t + (e.planliSuredeDurusDk || 0), 0);
   return p > 0 ? { oran: 1 - d / p, planliDk: Math.round(p), durusDk: Math.round(d) } : null;
 }
+
+/** Planlı bakım kayıtları (Arıza Defteri biçimi) → birleştirilmiş, sıralı [bas, bit) aralıkları; süren bakım şu ana kadardır. */
+function bakimAraliklari(kayitlar, an) {
+  const l = kayitlar.filter((x) => x.kayip.kod === 'planli').map((x) => [Date.parse(x.baslangic), x.bitis ? Date.parse(x.bitis) : an]).sort((a, b) => a[0] - b[0]);
+  const sonuc = [];
+  for (const [b, s] of l) { const son = sonuc.at(-1); if (son && b <= son[1]) son[1] = Math.max(son[1], s); else sonuc.push([b, s]); }
+  return sonuc;
+}
+const ortakMs = (araliklar, bas, bit) => araliklar.reduce((t, [b, s]) => t + Math.max(0, Math.min(s, bit) - Math.max(b, bas)), 0);
 
 const kimlikBicimi = (v, onek) => typeof v === 'string' && new RegExp(`^${onek}-[0-9a-f]{12}$`).test(v);
 
@@ -1066,7 +1077,9 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
           oee,
           dunyaSinifi: DUNYA_SINIFI,
           kayiplar: kayiplar.sort((x, y) => y.sureDk - x.sureDk),
-          pareto: pareto.slice(0, 10),
+          pareto: pareto.slice(0, PARETO_SINIRI),
+          /** Listede gösterilmeyen türler: tür sayısı, süre ve kayıt toplamı (kümülatif pay bütün türlere göredir). */
+          paretoDiger: pareto.length > PARETO_SINIRI ? pareto.slice(PARETO_SINIRI).reduce((t, p) => ({ tur: t.tur + 1, durusDk: t.durusDk + p.durusDk, adet: t.adet + p.adet }), { tur: 0, durusDk: 0, adet: 0 }) : null,
           ekipmanlar: o.ekipmanlar.map(({ kod, ad, arizaSayisi, durusDk, mttrDk, mtbfSaat, kullanilabilirlik }) => ({ kod, ad, arizaSayisi, durusDk, mttrDk, mtbfSaat, kullanilabilirlik: kullanilabilirlik ?? null })),
         };
       };
@@ -1099,14 +1112,14 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
       if (vardiya != null && ![1, 2, 3].includes(vardiya)) throw new KuralHatasi(__('Vardiya 1, 2 ya da 3 olmalı.'));
       const [u, k] = await dis(() => Promise.all([
         onbellekli(`uretim:${kod}:${geri}`, 60_000, () => ariza.uretim(geri, kod)),
-        onbellekli(`arizalar:${kod}:${bas}:${bit}`, 60_000, () => ariza.arizalarDonem(kod, gunEkle(bas, -ONCEKI_GUN), bit)),
+        onbellekli(`arizalar:${kod}:${bas}:${bit}`, 60_000, () => ariza.arizalarDonem(kod, gunEkle(bas, -ONCEKI_GUN), gunEkle(bit, 1))), // +1: gece yarısını aşan vardiyanın 00:30'daki arızası son güne aittir
       ]));
       const a = ana();
       const aralikta = (s) => s.ekipman === kod && s.gun >= bas && s.gun <= bit;
       let satirlar = u.satirlar.filter(aralikta);
       // Gönderilmeyen alanda (deneme alanı) elle girilen bitmiş duruşlar da OEE'ye girer (Kayıp ekranıyla aynı kural)
       const yerel = kum === 'ana' && ariza.yazabilir ? []
-        : store.duruslar(kum, { ekipman: kod, bas: anMs(gunEkle(bas, -ONCEKI_GUN)), limit: null }).filter((d) => d.bitis && d.kayip !== 'planli' && d.baslangic < anMs(gunEkle(bit, 1)));
+        : store.duruslar(kum, { ekipman: kod, bas: anMs(gunEkle(bas, -ONCEKI_GUN)), limit: null }).filter((d) => d.bitis && d.kayip !== 'planli' && d.baslangic < anMs(gunEkle(bit, 2)));
       if (yerel.length) satirlar = durusEkle(satirlar, yerel, { ekipmanlar: a.ekipmanlar, tipler: a.tipler, simdi: simdi() }).filter(aralikta);
       const secili = vardiya ? satirlar.filter((s) => s.vardiya === vardiya) : satirlar;
       const ozet = oeeTopla(secili, u.tipler);
@@ -1118,12 +1131,14 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
       const satirVar = new Set(satirlar.map((s) => `${s.gun}|${s.vardiya}`)), calisir = u.tipler[e.tip]?.vardiyalar;
       const sayilir = (v) => v.gun >= bas && v.gun <= bit && (!vardiya || v.no === vardiya)
         && (satirVar.has(`${v.gun}|${v.no}`) || (calismaGunu(v.gun) && (!calisir || calisir.includes(v.no))));
+      // Planlı bakım sürerken geçen duruş, Arıza Defteri'nin durus_dk'sı gibi sayılmaz: bakım planlı süreden zaten düşülmüştür
+      const bakimlar = bakimAraliklari(k.kayitlar, simdi());
       const kayitlar = [...k.kayitlar,
         ...yerel.map((d) => ({ id: d.id, tur: { kod: d.tur, ad: a.arizaTurleri.find((t) => t.kod === d.tur)?.ad ?? d.tur },
           kayip: { kod: d.kayip }, vardiya: vardiyaBul(d.baslangic).no, baslangic: isoTr(d.baslangic), bitis: isoTr(d.bitis), sure_dk: Math.round((d.bitis - d.baslangic) / 60_000), yerel: true }))]
         .map((x) => {
           const b = Date.parse(x.baslangic), s = x.bitis ? Date.parse(x.bitis) : x.sure_dk != null ? b + x.sure_dk * 60_000 : simdi(); // süren kayıt: şu ana kadar
-          const ms = araliktakiVardiyalar(Math.max(b, anMs(gunEkle(bas, -1))), Math.min(s, simdi(), anMs(gunEkle(bit, 2)))).reduce((t, v) => t + (sayilir(v) ? v.ortakMs : 0), 0);
+          const ms = araliktakiVardiyalar(Math.max(b, anMs(gunEkle(bas, -1))), Math.min(s, simdi(), anMs(gunEkle(bit, 2)))).reduce((t, v) => t + (sayilir(v) ? v.ortakMs - (x.kayip.kod === 'planli' ? 0 : ortakMs(bakimlar, Math.max(b, v.bas), Math.min(s, simdi(), v.bit))) : 0), 0);
           const { gun } = vardiyaBul(b);
           return { ...x, basladi: gun >= bas && gun <= bit && (!vardiya || x.vardiya === vardiya), dilimDk: Math.round(ms / 60_000) };
         }).filter((x) => x.basladi || x.dilimDk > 0);

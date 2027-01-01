@@ -685,12 +685,15 @@ function kayipUretimsiz(v, gun) {
       duranlar.some((x) => x.adet) ? el('ul', { class: 'liste sade cubuklu' }, ...duranlar.map((x) => el('li', {}, el('span', {}, x.ad), cubuk(x.sureDk / enBuyuk), el('span', { class: 'sag' }, __('{0} · {1} kayıt', [saatDk(x.sureDk), x.adet]))))) : el('p', { class: 'soluk' }, __('Bu dönemde arıza ya da duruş kaydı yok.'))),
     v.pareto.length ? el('section', { class: 'grup' }, el('h2', {}, __('Pareto: en çok süre kaybettiren türler')),
       el('ol', { class: 'liste pareto' }, ...v.pareto.map((p) => el('li', {}, el('a', { class: 'satir', href: `#/a3/${p.kod}` }, el('span', { class: 'satir-ana' }, el('strong', {}, p.kod), ' ', p.ad), cubuk(p.durusDk / (v.pareto[0].durusDk || 1)),
-        el('span', { class: 'satir-yan soluk' }, __('{0} · {1} kez · kümülatif {2}', [saatDk(p.durusDk), p.adet, yuzde(p.kumulatif)]))))))) : null,
+        el('span', { class: 'satir-yan soluk' }, __('{0} · {1} kez · kümülatif {2}', [saatDk(p.durusDk), p.adet, yuzde(p.kumulatif)])))))), paretoDigeri(v)) : null,
     el('section', { class: 'grup' }, el('h2', {}, __('Ekipman (en düşük kullanılabilirlikten)')),
       el('div', { class: 'tablo-kap' }, el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, __('Ekipman')), el('th', { class: 'sag' }, __('Kullanılabilirlik')), el('th', { class: 'sag' }, __('Arıza')), el('th', { class: 'sag' }, __('Duruş')))),
         el('tbody', {}, ...satirlar.map((x) => el('tr', {}, el('td', {}, el('a', { href: `#/e/${x.kod}` }, x.kod)), el('td', { class: 'sag' }, x.kullanilabilirlik == null ? '–' : yuzde1(x.kullanilabilirlik)), el('td', { class: 'sag' }, String(x.arizaSayisi)), el('td', { class: 'sag' }, saatDk(x.durusDk)))))))),
   );
 }
+
+/** Pareto'nun kesilen kısmı: liste ilk 10 türü gösterir, kalanı tek satırda söylenir. */
+const paretoDigeri = ({ paretoDiger: x }) => (x ? el('p', { class: 'soluk kucuk-yazi pareto-diger' }, __('Diğer {0} tür: {1} · {2} kez', [x.tur, saatDk(x.durusDk), x.adet])) : null);
 
 async function kayipSayfasi(q) {
   const gun = q.get('gun') || '30';
@@ -744,7 +747,7 @@ async function kayipSayfasi(q) {
       el('ol', { class: 'liste pareto' }, ...v.pareto.map((p) => el('li', {}, el('a', { class: 'satir', href: `#/a3/${p.kod}` },
         el('span', { class: 'satir-ana' }, el('strong', {}, p.kod), ' ', p.ad),
         cubuk(p.durusDk / paretoEnBuyuk),
-        el('span', { class: 'satir-yan soluk' }, __('{0} · {1} kez · kümülatif {2}', [saatDk(p.durusDk), p.adet, yuzde(p.kumulatif)]))))))),
+        el('span', { class: 'satir-yan soluk' }, __('{0} · {1} kez · kümülatif {2}', [saatDk(p.durusDk), p.adet, yuzde(p.kumulatif)])))))), paretoDigeri(v)),
     el('section', { class: 'grup' }, el('h2', {}, __('Ekipman OEE (en düşükten)')),
       el('div', { class: 'tablo-kap' }, el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, __('Ekipman')), el('th', { class: 'sag' }, 'OEE'), el('th', { class: 'sag' }, __('Kullanılabilirlik')), el('th', { class: 'sag' }, __('Performans')), el('th', { class: 'sag' }, __('Kalite')))),
         el('tbody', {}, ...v.oee.ekipman.map((x) => el('tr', {}, el('td', {}, el('a', { href: `#/oee/${x.kod}?bas=${trGunu(Number(gun) - 1)}&bit=${trGunu()}` }, x.kod)),
@@ -1384,13 +1387,17 @@ async function etiketSayfasi(id) {
   const ataSecenek = k && k.rol !== 'sef' && !t.sorumlu ? sorumlular(t.renk).filter((x) => x.kod === k.kod) : sorumlular(t.renk);
   const ataSorumlu = el('select', { 'aria-label': __('Sorumlu') }, el('option', { value: '' }, __('Atanmadı')),
     ...ataSecenek.map((x) => el('option', { value: x.kod, selected: x.kod === t.sorumlu }, `${x.ad} (${ROL[x.rol]})`)));
+  const ilkSorumlu = ataSorumlu.value;
   const ataHedef = el('input', { type: 'date', value: t.hedef || '', min: bugunGun(), 'aria-label': __('Hedef tarih') });
   const ataForm = t.durum === 'acik' ? el('form', { class: 'form ata', onsubmit: async (ev) => {
     ev.preventDefault();
     const kk = kisiZorunlu();
     if (!kk) return;
+    // Yalnız değişen gider: bayat ekrandan hedef tarihi değiştirmek, öteki sekmede yapılan atamayı siliyordu (1 Ocak 2027)
+    const degisen = { ...(ataSorumlu.value !== ilkSorumlu ? { sorumlu: ataSorumlu.value || null } : {}), ...(ataHedef.value && ataHedef.value !== t.hedef ? { hedefTarih: ataHedef.value } : {}) };
+    if (!Object.keys(degisen).length) { bildir(__('Değişen bir şey yok.')); return; }
     try {
-      await api(`/v1/etiket/${t.id}/ata`, { method: 'POST', govde: { kisi: kk.kod, sorumlu: ataSorumlu.value || null, ...(ataHedef.value && ataHedef.value !== t.hedef ? { hedefTarih: ataHedef.value } : {}) } });
+      await api(`/v1/etiket/${t.id}/ata`, { method: 'POST', govde: { kisi: kk.kod, ...degisen } });
       bildir(__('Sorumlu ve hedef kaydedildi.'));
       etiketSayfasi(id);
     } catch (err) { bildir(err.message, 'hata'); }
@@ -1671,7 +1678,7 @@ async function tanimlarSayfasi(q) {
   const tip = tipler.includes(q.get('tip')) ? q.get('tip') : tipler[0];
   const turler = v.arizaTurleri.filter((t) => t.tip === tip);
   let liste = (v.kontrolListeleri[tip] || []).map((m) => ({ ...m }));
-  const ilkEmniyet = new Set(liste.filter((m) => m.emniyet).map((m) => m.kod));
+  const ilkHal = new Map(liste.map((m) => [m.kod, { ...m }])); // ekran açılırkenki maddeler
   const satirlarYeri = el('ol', { class: 'liste tanim-liste' });
   const pasifYeri = el('div', {});
   const ciz = () => {
@@ -1694,8 +1701,11 @@ async function tanimlarSayfasi(q) {
     const kk = kisiZorunlu();
     if (!kk) return;
     try {
-      const d = await api('/v1/tanimlar/kontrol', { method: 'POST', govde: { kisi: kk.kod, tip, // Dokunulmayan emniyet işareti gönderilmez, sunucudaki kalır: ekran açıkken başkasının koyduğu işareti bu kayıt silmesin
-        liste: liste.map(({ kod, metin, renk, tur, emniyet, pasif }) => ({ kod, metin, renk, tur: tur || null, emniyet: kod && !!emniyet === ilkEmniyet.has(kod) ? undefined : !!emniyet, pasif: !!pasif })) } });
+      const d = await api('/v1/tanimlar/kontrol', { method: 'POST', govde: { kisi: kk.kod, tip, // Dokunulmayan alan gönderilmez, sunucudaki kalır: ekran açıkken başkasının değiştirdiği metni, rengi, türü ya da emniyet işaretini bu kayıt geri almasın
+        liste: liste.map(({ kod, metin, renk, tur, emniyet, pasif }) => {
+          const e = ilkHal.get(kod), g = { metin, renk, tur: tur || null, emniyet: !!emniyet, pasif: !!pasif };
+          return !e ? { kod, ...g } : { kod, ...(metin !== e.metin ? { metin } : {}), ...(renk !== e.renk ? { renk } : {}), ...(g.tur !== (e.tur || null) ? { tur: g.tur } : {}), ...(g.emniyet !== !!e.emniyet ? { emniyet: g.emniyet } : {}), ...(g.pasif !== !!e.pasif ? { pasif: g.pasif } : {}) };
+        }) } });
       // Bu ekran açıkken başka biri madde eklediyse kaldırılmaz: aktif kalır ve söylenir (kaldırmak için "Kaldır")
       const acik = (d.kapanacak?.maddeler ?? []).map((m) => __d(m.metin));
       bildir(acik.length ? __('Kontrol listesi kaydedildi. Bu ekranda görünmeyen {0} madde aktif bırakıldı: {1}', [acik.length, acik.join('; ')]) : __('Kontrol listesi kaydedildi; yeni kontroller bu listeyle yapılır.'));

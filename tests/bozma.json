@@ -1,7 +1,7 @@
 {
  "_aciklama": "Bozma testi (ysfdurak.com/araclar/bozma): her satır bir iş kuralı; kural bozulunca testler kırmızı olmalı.",
  "komut": "npm test",
- "hizli": "node --disable-warning=ExperimentalWarning --test tests/oee-vardiya.test.js tests/ana-veri-hazir.test.js tests/api.test.js tests/cok-goz.test.js tests/csv.test.js tests/denetim-24.test.js tests/dizin.test.js tests/durum-belgesi.test.js tests/ek-karar-19.test.js tests/entegrasyon.test.js tests/erisilebilirlik.test.js tests/gercek-ip.test.js tests/geri-bildirim.test.js tests/karar-19.test.js tests/katalog-sayi.test.js tests/kip.test.js tests/kurallar.test.js tests/kuruma-hazir.test.js tests/oee-referans.test.js tests/ornek.test.js tests/ortak-ice-aktarma.test.js tests/sabah-ozeti.test.js tests/sira.test.js tests/soylenmeyen-alan.test.js tests/statik.test.js tests/surum-gecisi.test.js tests/tur2.test.js tests/v2.test.js tests/yeniden-ac.test.js tests/yuk-tohum.test.js",
+ "hizli": "node --disable-warning=ExperimentalWarning --test tests/oee-vardiya.test.js tests/sayilar-ocak-2027.test.js tests/ana-veri-hazir.test.js tests/api.test.js tests/cok-goz.test.js tests/csv.test.js tests/denetim-24.test.js tests/dizin.test.js tests/durum-belgesi.test.js tests/ek-karar-19.test.js tests/entegrasyon.test.js tests/erisilebilirlik.test.js tests/gercek-ip.test.js tests/geri-bildirim.test.js tests/karar-19.test.js tests/katalog-sayi.test.js tests/kip.test.js tests/kurallar.test.js tests/kuruma-hazir.test.js tests/oee-referans.test.js tests/ornek.test.js tests/ortak-ice-aktarma.test.js tests/sabah-ozeti.test.js tests/sira.test.js tests/soylenmeyen-alan.test.js tests/statik.test.js tests/surum-gecisi.test.js tests/tur2.test.js tests/v2.test.js tests/yeniden-ac.test.js tests/yuk-tohum.test.js",
  "rastgele": {
   "kaynak": [
    "server/servis.js",
@@ -9,6 +9,11 @@
   ]
  },
  "kurallar": [
+  {"id": "oee-gece-tasan", "dosya": "server/servis.js", "eski": "gunEkle(bas, -ONCEKI_GUN), gunEkle(bit, 1))", "yeni": "gunEkle(bas, -ONCEKI_GUN), bit)", "kural": "Gece yarısını aşan vardiyanın ertesi sabahki arızası son güne aittir"},
+  {"id": "oee-bakimda", "dosya": "server/servis.js", "eski": "x.kayip.kod === 'planli' ? 0 :", "yeni": "true ? 0 :", "kural": "Planlı bakım sırasındaki arıza listeye duruş dakikası yazmaz"},
+  {"id": "pareto-diger", "dosya": "server/servis.js", "eski": "pareto.length > PARETO_SINIRI ?", "yeni": "pareto.length > 999 ?", "kural": "Pareto'nun gösterilmeyen türleri söylenir"},
+  {"id": "gorunmez-metin", "dosya": "server/servis.js", "eski": "!t.replace(/[\\p{DI}\\s]/gu, '')", "yeni": "!t", "kural": "Görünmez karakterden oluşan açıklama boş sayılır"},
+  {"id": "liste-metin-korunur", "dosya": "src/cekirdek/kurallar.js", "eski": "eskiler.get(m.kod.trim())?.metin : m?.metin;", "yeni": "undefined : m?.metin;", "kural": "Gönderilmeyen madde metni eskisini korur"},
   {"id": "devir-15dk", "dosya": "src/cekirdek/kurallar.js", "eski": "s.bas - ms <= DEVIR_ERKEN_DK * 60_000", "yeni": "s.bas - ms < DEVIR_ERKEN_DK * 60_000", "kural": "Vardiyadan tam 15 dakika önce başlayan kontrol devir kontrolüdür"},
   {"id": "devir-kendi-vardiyasi", "dosya": "src/cekirdek/kurallar.js", "eski": "(!v.no || kisiVardiya === s.no)", "yeni": "true", "kural": "Gece operatörünün çıkış turu sonraki vardiyaya yazılmaz"},
   {"id": "kapat-sorumlu", "dosya": "src/cekirdek/kurallar.js", "eski": "if (etiket?.sorumlu) return kisi.kod === etiket.sorumlu;", "yeni": "", "kural": "Sorumlusu olan etiketi başkası kapatamaz"},

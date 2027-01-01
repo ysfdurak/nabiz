@@ -224,8 +224,10 @@ export function kontrolListesiDogrula(yeni, { tip, turler = [], onceki = [] }) {
   const dolu = new Set([...onceki.map((m) => m.kod), ...yeni.map((m) => (typeof m?.kod === 'string' ? m.kod.trim() : ''))]);
   yeni.forEach((m, i) => {
     const sira = i + 1;
-    const metin = typeof m?.metin === 'string' ? m.metin.trim().replace(/\s+/g, ' ') : '';
-    if (metin.length < 3 || metin.length > 160) { hatalar.push({ sira, alan: 'metin' }); return; }
+    // Kodu verilen maddede gönderilmeyen metin de eskisini korur: bayat ekran, başkasının düzelttiği maddeyi geri almasın (1 Ocak 2027)
+    const ham = m?.metin === undefined && typeof m?.kod === 'string' ? eskiler.get(m.kod.trim())?.metin : m?.metin;
+    const metin = typeof ham === 'string' ? ham.trim().replace(/\s+/g, ' ') : '';
+    if (metin.replace(/\p{DI}/gu, '').length < 3 || metin.length > 160) { hatalar.push({ sira, alan: 'metin' }); return; }
     let kod = typeof m.kod === 'string' && m.kod.trim() ? m.kod.trim() : kodYap(metin);
     if (!/^[a-z0-9_]{2,20}$/.test(kod)) { hatalar.push({ sira, alan: 'kod' }); return; }
     const kodVerildi = typeof m.kod === 'string' && m.kod.trim() !== '';
