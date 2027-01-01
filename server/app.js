@@ -16,6 +16,7 @@ import { csv, csvGonder, hucre } from './csv.js';
 import { kancaOlustur } from './kanca.js';
 import { istanbulGunu } from '../src/cekirdek/zaman.js';
 import { ayrilisSuzgeci } from '../src/cekirdek/kurallar.js';
+import { SEF_ONEK } from './store.js';
 import { anahtarBul, sunulanAnahtar } from './ortak-mcp.js';
 import { statikSunucu } from './statik.js';
 
@@ -29,7 +30,6 @@ const OTURUM_CEREZI = 'nabiz_oturum';
 // Ortak girişli kurumda (GIRIS=site) şefin kendi PIN'iyle açtığı kısa doğrulama: kişi bazlı bölümler (kullanıcı kararı 18 Aralık 2026)
 const SEF_CEREZI = 'nabiz_sef';
 const SEF_DAKIKA = 15;
-const SEF_ONEK = 'sef:';
 const PIN_BICIMI = /^\d{6,8}$/;
 
 /** PIN özeti: scrypt (yavaş, tuzlu). Kişi kodu tuzun parçası: aynı PIN iki kişide aynı özeti vermez. */
@@ -357,6 +357,8 @@ export function createApp({ config, store, ana: anaHam, ariza, analiz, log = () 
     const aktor = kum === 'ana' && kisiGirisi ? ana().kisiler.find((k) => k.kod === oturum(req)?.kisi) ?? null : null;
     if (kum === 'ana' && kisiGirisi && !aktor) throw new KuralHatasi(__('Oturumdaki kişi artık listede yok; yeniden giriş yap.'), { durum: 401, kod: 'giris' });
     // Oturum açıkken pasife alınan kişi (ayrıldı) 12 saatlik oturumla okumaya ve onay/ret gibi aşama işlerine devam ediyordu
+    // Oturum satırı da silinir: yalnız reddedilince kişi yeniden etkinleşince eski çerez yine geçiyordu (1 Ocak 2027)
+    if (aktor?.pasif) store.oturumlariKapat(aktor.kod);
     if (aktor?.pasif) throw new KuralHatasi(__('Bu kişi pasife alınmış; oturum kapandı.'), { durum: 401, kod: 'giris', girisModu: config.girisModu });
     const sefMi = aktor?.rol === 'sef';
     const ortakGiris = config.mod === 'kurum' && !kisiGirisi && kum === 'ana';
@@ -577,6 +579,7 @@ export function createApp({ config, store, ana: anaHam, ariza, analiz, log = () 
     const silinen = store.kumTemizle(an - config.demoSaat * 3600e3);
     if (silinen) log(`${silinen} deneme alanı silindi.`);
     store.oturumTemizle(an);
+    store.oturumAyikla(ana().kisiler); // ayrılış günü geçen kişi (liste okunamasa da)
     store.sayacTemizle(istanbulGunu(an - 2 * 86400e3));
     for (const [k, v] of pencere) if (an - v.bas > v.sure) pencere.delete(k);
     for (const [k, v] of hatalar) if (an - v.bas > v.sure) hatalar.delete(k);
