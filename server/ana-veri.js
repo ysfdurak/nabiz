@@ -5,9 +5,11 @@
 import './i18n.js';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { ayrilisSuzgeci } from '../src/cekirdek/kurallar.js';
 import { takvimKur } from '../src/cekirdek/vardiya.js';
+import { istanbulGunu } from '../src/cekirdek/zaman.js';
 
-export function anaVeriKaynagi({ store, ariza, kok, kurum = false, log = () => {} }) {
+export function anaVeriKaynagi({ store, ariza, kok, kurum = false, log = () => {}, simdi = Date.now }) {
   const hazir = JSON.parse(readFileSync(join(kok, 'veri', 'ana-veriler.json'), 'utf8'));
   // Kurumda gömülü kopyanın hayali ekipmanı ve kişileri hiç görünmez: Arıza Defteri okunana kadar listeler boştur (NB-08).
   const gomulu = kurum ? { ...hazir, ekipmanlar: [], arizaTurleri: [], kisiler: [], tipler: {} } : hazir;
@@ -23,6 +25,14 @@ export function anaVeriKaynagi({ store, ariza, kok, kurum = false, log = () => {
   const vardiyaUygula = () => takvimKur({ vardiyalar: guncel.vardiyalar, ...guncel.takvim });
   vardiyaUygula();
 
+  // Pasife alınan kişinin oturumu, kendisi istek yapmasa da burada kapanır (1 Ocak 2027). Yeni liste yerine geçmeden önceki liste de
+  // bakılır: kişi, Nabız onu kapalı gördükten sonra yeniden etkinleştiyse de eski oturumu kalmaz.
+  const suzulu = ayrilisSuzgeci(() => guncel, () => istanbulGunu(simdi()));
+  const oturumlariAyikla = () => {
+    const n = store.oturumAyikla(suzulu().kisiler);
+    if (n) log(`Etkin olmayan ${n} kişinin oturumu kapatıldı.`);
+  };
+
   // Yeni kurumda listeler boş olabilir: o zaman boş gösterilir. Boş liste "bozuk" sayılınca kurum, demonun kurgusal
   // forkliftlerini ve kişilerini görüyordu (24 Aralık 2026).
   const gecerli = (v) => v && Array.isArray(v.ekipmanlar) && Array.isArray(v.kisiler) && v.tipler && typeof v.tipler === 'object';
@@ -37,7 +47,9 @@ export function anaVeriKaynagi({ store, ariza, kok, kurum = false, log = () => {
       try {
         const v = await ariza.anaVeriler();
         if (!gecerli(v)) throw new Error(__('beklenmeyen biçim'));
+        oturumlariAyikla();
         guncel = v;
+        oturumlariAyikla();
         okundu = true;
         vardiyaUygula();
         kaynak = 'Arıza Defteri';
