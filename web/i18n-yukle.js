@@ -9,7 +9,7 @@
 //    önce geldiği için onlardan önce ve sırayla çalışır (i18n.js kataloğu kat() ile her çeviride okur).
 //    Dil kuralı i18n.js ile aynı: ?lang → localStorage "dil" → Türkçe. Dil düğmesi sayfayı yeniden yükler (dilDegistir).
 // 2) Defer betikler ilk boyamadan sonra çalışır: İngilizce açılışta index.html'deki hazır Türkçe metinler bir an görünmesin
-//    diye gövde ayrıştırılınca (readystatechange → interactive, defer betiklerden önce) küçük sözlükle çevrilir. i18n.js
+//    diye ayrıştırma sürerken her karenin başında ve gövde ayrıştırılınca (defer betiklerden önce) küçük sözlükle çevrilir. i18n.js
 //    bunları zaten çevrilmiş sayar (katalogdaki metinle aynı). Sözlük katalogla aynı olmalı ve index.html'deki her hazır
 //    metni kapsamalı (tests/acilis.test.js).
 // 3) İlk ekranın verisi (/v1/baslangic) app.js inip çalışmayı beklemeden burada istenir; app.js basla() bu yanıtı kullanır
@@ -51,19 +51,25 @@
   }
   if (dil !== 'en') return;
   document.write('<script src="i18n-en.js" defer><\/script>');
-  // Gövde henüz yok: hazır metinler gövde ayrıştırılınca, ilk boyamadan önce çevrilir
-  document.addEventListener('readystatechange', function cevir() {
-    document.removeEventListener('readystatechange', cevir);
-    var c = function (v) { return Object.prototype.hasOwnProperty.call(ACILIS_EN, v) && ACILIS_EN[v] ? ACILIS_EN[v] : v; };
+  // Gövde henüz yok. Hazır metinler her karenin başında (requestAnimationFrame, boyamadan önce) ve ayrıştırma bitince çevrilir:
+  // Chrome gövdeyi ayrıştırma bitmeden de boyayabilir; yalnız readystatechange'i beklemek Zimmet ve Arıza Defteri'nde İngilizce
+  // açılışların bir kısmında ilk kareyi Türkçe gösterdi (1 Ocak 2027). Çeviri tekrar edilebilir: çevrilmiş metin anahtar değildir.
+  var c = function (v) { return Object.prototype.hasOwnProperty.call(ACILIS_EN, v) && ACILIS_EN[v] ? ACILIS_EN[v] : v; };
+  function cevir() {
+    document.documentElement.lang = 'en';
     document.querySelectorAll('[data-i18n],[data-i18n-attr]').forEach(function (e) {
-      if (e.hasAttribute('data-i18n')) e.textContent = c(e.textContent.trim());
+      if (e.hasAttribute('data-i18n')) { var t = e.textContent.trim(), y = c(t); if (y !== t) e.textContent = y; }
       (e.getAttribute('data-i18n-attr') || '').split(/\s+/).forEach(function (n) {
-        var v = n && e.getAttribute(n); if (v) e.setAttribute(n, c(v));
+        var v = n && e.getAttribute(n); if (v && c(v) !== v) e.setAttribute(n, c(v));
       });
     });
     // Dil düğmesi öbür dili gösterir (app.js aynısını yapar)
     var d = document.getElementById('dil');
-    if (d) { d.textContent = 'Türkçe'; d.lang = 'tr'; }
-    document.documentElement.lang = 'en';
+    if (d && d.textContent !== 'Türkçe') { d.textContent = 'Türkçe'; d.lang = 'tr'; }
+  }
+  requestAnimationFrame(function kare() { cevir(); if (document.readyState === 'loading') requestAnimationFrame(kare); });
+  document.addEventListener('readystatechange', function son() {
+    document.removeEventListener('readystatechange', son);
+    cevir();
   });
 })();
