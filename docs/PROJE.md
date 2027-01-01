@@ -448,6 +448,27 @@ yalnız bakım tarihi bilinen ekipman için kurulur; bir kısmı biliniyorsa "Ba
 - 🧪 **Burada bir test daha yapalım:** sunucuda güncelleme kurulduktan sonra `docker exec nabiz printenv MOD` → `demo`. `.env`'de satır hiç olmasa da böyle çıkmalı.
 - 💡 **Şöyle daha iyi olur:** yeni bir kip ya da "kapalıysa güvensiz" bir ayar eklenirken aynı soru sorulur: ayar unutulursa ne olur? Cevap "sessizce açık kalır" ise varsayılan konmaz.
 
+## 8g. Telefonda açılış: sırayla inen betikler (1 Ocak 2027)
+
+**Sorun.** Telefonda, yavaş ağda ilk boyama ve ilk ekran geç geliyordu. Yerel Lighthouse ölçümü (gerçek kısıtlama, `--throttling-method=devtools`) Türkçede LCP 3,7 sn, İngilizcede 4,8 sn buldu; ilk boyama 3,5 ve 4,4 sn. Aynı sorun aynı gün Zimmet'te 5,1 sn olarak bulunmuştu.
+
+**Kök neden.** `<head>`'deki `i18n.js`, `ortak-arayuz.js`, `ortak-zaman.js`, `saat-dilimi.js` ve İngilizcede katalog (`i18n-en.js`) engelleyen betikti. Sayfadaki `<meta http-equiv="Content-Security-Policy">` Chrome'un önden tarayıcısını (preload scanner) kapatır: her betik bir öncekinin çalışması bitince istenir, her biri bir gidiş-dönüş (yavaş 4G'de ~580 ms). İsteklerin başlama anları bunu gösteriyordu: üç ortak çatı dosyası 1,4 / 2,0 / 2,6 sn'de, İngilizcede katalogdan sonra 2,3 / 2,9 / 3,5 sn'de. `app.js`, `i18n.js` ve stilin 21 Aralık'ta eklenen ön yüklemesi bu üçünü kapsamıyordu.
+
+**Karar.** Adaylar ölçüldü (iki ölçüm ortalaması, yerelde):
+
+| Deneme | LCP TR | İlk boyama TR | LCP EN | İlk boyama EN |
+| --- | --- | --- | --- | --- |
+| Önceki hâli | 3661 ms | 3472 ms | 4808 ms | 4364 ms |
+| Öteki betikler `defer`, katalog `defer` (**seçilen**) | 2259 ms | 1489 ms | 2636 ms | 1598 ms |
+| Seçilene ek üç ortak dosyaya `<link rel="preload">` | 2863 ms | 2164 ms | 3070 ms | 2054 ms |
+| Seçilen, var olan ön yüklemeler de çıkınca | 3153 ms | 2217 ms | 3015 ms | 2163 ms |
+
+CSP meta satırı bilerek duruyor (dosya başka yerden sunulursa korur). `web/i18n-yukle.js` `<head>`'de engelleyen tek betik: kataloğu yalnız İngilizce açılışta `defer` ile yazar (etiket `i18n.js` ve `app.js`'ten önce geldiği için onlardan önce çalışır) ve `/v1/baslangic`'i erken istemeye devam eder. Defer betikler ilk boyamadan sonra çalıştığı için İngilizce açılışta `index.html`'deki hazır metinler gövde ayrıştırılınca küçük bir sözlükle (`ACILIS_EN`) çevrilir; dil düğmesi de "Türkçe" olur. İlk karede metnin İngilizce olduğu Playwright ile `requestAnimationFrame` içinde okunarak denendi. Var olan üç ön yükleme kaldı: çıkınca stil, engelleyen yükleyiciyi bekliyor ve ilk boyama geç kalıyor.
+
+**Test.** `tests/acilis.test.js`: `<head>`'de engelleyen tek betik `i18n-yukle.js` ve sırası; katalog sayfada doğrudan istenmez, yükleyici onu `defer` ile yazar; sözlük `index.html`'deki her hazır metni kapsar ve katalogla aynıdır. Eski sayfada üç test de kırmızı (denendi).
+
+- 💡 **Şöyle daha iyi olur:** `<head>`'e yeni bir betik eklenirken `defer` yazılır. Engelleyen betik ancak ilk boyamadan önce çalışması gerekiyorsa eklenir ve nedeni yanına yazılır. `index.html`'e yeni hazır metin (`data-i18n`) eklenince `ACILIS_EN`'e de girer (test söyler).
+
 ## 9. Mülakat soruları
 
 1. **Neden kontrol listesi bu kadar kısa?** Personel işten çekilemiyor. 2 dakikayı geçen form doldurulmaz ya da ezbere "tamam" basılır. Az ama gözle görülebilen maddeler seçtim.
@@ -512,6 +533,7 @@ Cevaplar (önce kendin dene): Hayır, benzetim olarak saklanır · Hayır, 403; 
 | Yayınlanmadı | Ekipman OEE: gece yarısını aşan akşam vardiyasında son günün 00:30'daki arızası listede de görünür (duruşta vardı). Planlı bakım sırasında yazılan arıza, Arıza Defteri'nin duruş hesabı gibi, listeye dakika yazmaz. Bu iki kuralın kartla eşleşmesi için önce Arıza Defteri güncellenir. |
 | Yayınlanmadı | Yalnız görünmez karakterden (ör. yapıştırılan sıfır genişlikli boşluk) oluşan açıklama, not ya da madde boş sayılır. |
 | Yayınlanmadı | Kişi girişinde pasife alınan, ayrılan ya da listeden çıkan kişinin açık oturumu silinir; yeniden etkinleşince PIN'iyle yeniden girer. Kişi istek yapmasa da liste yenilenirken (5 dakikada bir) kapanır. Ortak girişte mühendislik yöneticisinin PIN doğrulaması da kişi pasife alınınca ya da PIN'i yenilenince düşer (`tests/pasif-oturum.test.js`). |
+| 2027-01-01 | Yayınlanmadı: telefonda açılış (yerel Lighthouse, gerçek kısıtlama) TR LCP 3,7 → 2,3 sn, EN 4,8 → 2,6 sn: `<head>`'deki betikler `defer`, İngilizce katalog `defer` ile yalnız İngilizcede, hazır metinler ilk boyamadan önce çevrilir (`web/i18n-yukle.js`, bkz. 8g). `tests/acilis.test.js` |
 | Yayınlanmadı | Araya ağın giriş ya da vekil sayfası girip 200 dönünce telefonda bekleyen kontrol ve etiket "gönderildi" denip silinmez, duruş "kaydedildi" görünmez: JSON olmayan yanıt ağ hatası sayılır (`tests/tarayici/ara_sayfa_test.py`). |
 | 2027-01-01 | Ekipman OEE'de vardiya seçilince önceki vardiyada başlayan arıza da listelenir: bir kez, başladığı vardiyada sayılır; dakikası sürdüğü vardiyalara payı kadar yazılır (`tests/oee-vardiya.test.js`). Örnek üretim verisi duruşu başladığı vardiyaya yazıyordu; Arıza Defteri'nin örnek veri sürümü 8 ile demoda da iki sayı tutar; yalnız üst üste binen iki kayıtta kart süreyi bir kez, liste iki kez sayar. |
 | 2026-12-28 | 0.6.0: kurumun saat dilimi ayarlanır: `NABIZ_SAAT_DILIMI` (ör. `Europe/London`; boşsa Türkiye), bakım setinde üç uygulama için tek `SAAT_DILIMI`; tanınmayan ad yazılırsa sunucu başlamaz. Nabız Analiz 0.2.0 ve sonrası gerekir: 0.1.1 bu ayarı tanımaz (bkz. `DURUM.md`). Özet, sabah özeti, olgunluk ve `etiketler.csv` bütün kayıttan hesaplanır (sessiz 20.000 sınırı kalktı), dosya akışla yazılır. Bilinçli sınırlar: etiket ekranı 200'er, MCP 200, OEE kayıt listesi 50; toplam hep söylenir. Kontrol listesi Excel'den, düzenleyiciden ya da hazır listeye dönüşle değişince kapanacak maddeler ve kaybolacak emniyet işareti sorulur; dosyada olmayan sütun kayıtlı değeri silmez. 0.5.2 veritabanı ek adım olmadan açılır, kayıt değişmez. Arıza Defteri 0.9.0 önce yayımlanır. |
