@@ -884,5 +884,76 @@
    "sayfa": "#/etiketler",
    "indir": "a[href*='etiketler.csv']"
   }
- ]
+ ],
+ "zaman": {
+  "_aciklama": "Zaman matrisi (tests/ekran/zaman_matrisi.py, şablon ysfdurak.com/sablonlar/ekran-testleri): saate bağlı ekranlar 38 anda (gece yarısı, vardiya değişimleri, yılbaşı, ay sonu, Pazar/Pazartesi, UTC cihaz, boş dönem). Sunucu tests/ekran/zaman-sunucu.js: her istekte X-Test-Saat başlığı o isteğin simdi()'si olur; her anda yeni deneme alanı o anda üretilmiş örnek geçmişle açılır. Vardiyalar Arıza Defteri'nin varsayılan takvimi (src/cekirdek/vardiya.js: 08-16, 16-24, 00-08); takvim değişirse burası da değişir.",
+  "ekranlar": [
+   "#/",
+   {
+    "ad": "şef #/ozet",
+    "sayfa": "#/ozet",
+    "adimlar": [
+     {
+      "js": "async () => { const t = await (await fetch('/v1/baslangic')).json(); localStorage.setItem('nabiz_kisi', t.kisiler.find(k => k.rol === 'sef').kod); window.dispatchEvent(new HashChangeEvent('hashchange')) }"
+     },
+     {
+      "bekle": 700
+     },
+     {
+      "ac_hepsi": 1
+     }
+    ]
+   },
+   "#/etiketler",
+   {
+    "ad": "operatör #/e/FL-02",
+    "sayfa": "#/e/FL-02",
+    "adimlar": [
+     {
+      "js": "async () => { const t = await (await fetch('/v1/baslangic')).json(); localStorage.setItem('nabiz_kisi', t.kisiler.find(k => k.rol === 'operator').kod); window.dispatchEvent(new HashChangeEvent('hashchange')) }"
+     },
+     {
+      "bekle": 700
+     },
+     {
+      "ac_hepsi": 1
+     }
+    ]
+   },
+   {
+    "ad": "operatör #/kontrol/FL-06",
+    "sayfa": "#/kontrol/FL-06",
+    "adimlar": [
+     {
+      "js": "async () => { const t = await (await fetch('/v1/baslangic')).json(); localStorage.setItem('nabiz_kisi', t.kisiler.find(k => k.rol === 'operator').kod); window.dispatchEvent(new HashChangeEvent('hashchange')) }"
+     },
+     {
+      "bekle": 700
+     },
+     {
+      "ac_hepsi": 1
+     }
+    ]
+   },
+   "#/oee/FL-01",
+   "#/kayip",
+   {
+    "sayfa": "#/bakim",
+    "adimlar": [
+     {
+      "ac_hepsi": 1
+     }
+    ]
+   }
+  ],
+  "vardiyalar": [
+   "08:00",
+   "16:00",
+   "00:00"
+  ],
+  "sunucu": {
+   "baslik": "X-Test-Saat",
+   "adres": "http://localhost:8095/__test/saat?an={iso}&uret={uret}"
+  }
+ }
 }

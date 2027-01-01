@@ -81,3 +81,38 @@ jobs:
       - name: Hata olursa servis kayıtları
         if: failure()
         run: tail -n 40 sunucu.log ekran.log kurum.log ../ariza.log ../analiz.log || true
+
+  # Zaman matrisi (1 Ocak 2027, ysfdurak.com#887 karar 8; şablon ysfdurak.com/sablonlar/ekran-testleri/zaman_matrisi.py): PR testleri
+  # tek saatte koşuyordu; vardiya, gece yarısı, yılbaşı, ay sonu ve "bugün" hesapları sunucuda. Nabız tests/ekran/zaman-sunucu.js ile
+  # her istekte X-Test-Saat başlığının saatinde; Arıza Defteri kendi tests/ekran/sunucu.js'iyle aynı ana alınır (/__test/saat, her
+  # anda o ana üretilmiş veri). Arıza Defteri'nin saati tek olduğu için anlar sırayla denenir (~9 dk): ayrı iş, öteki işle paralel.
+  # Arıza Defteri gerçek saatte kalınca bakım ekranı "-186 gün" gösteriyordu (veri başka günün): iki sunucu aynı anda olmalı.
+  zaman-matrisi:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+          cache: npm
+      - name: Bağımlılıkları kur (kilit dosyasına sadık)
+        run: npm ci
+      - name: Arıza Defteri deposunu al
+        run: git clone --depth 1 https://github.com/ysfdurak/ariza-defteri ../ariza-defteri && (cd ../ariza-defteri && npm ci --omit=dev)
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - name: Playwright kur
+        run: pip install playwright==1.* && python3 -m playwright install chromium
+      - name: Zaman matrisi (38 an; gece yarısı, vardiya değişimleri, yılbaşı, ay sonu, UTC cihaz, boş dönem)
+        run: |
+          (cd ../ariza-defteri && PORT=8095 node --disable-warning=ExperimentalWarning tests/ekran/sunucu.js > ../ariza-zaman.log 2>&1 &)
+          for i in $(seq 1 120); do curl -fs http://localhost:8095/healthz && break; sleep 1; done
+          MOD=demo DATA_DIR=./tmp/zaman PORT=8083 APP_URL=http://localhost:8083/ ARIZA_DEFTERI_URL=http://localhost:8095 \
+            DAKIKALIK_ISTEK=5000 IP_GUNLUK_ALAN=5000 DEMO_AZAMI_ALAN=5000 node tests/ekran/zaman-sunucu.js > zaman.log 2>&1 &
+          for i in $(seq 1 60); do curl -fs http://localhost:8083/healthz && break; sleep 1; done
+          python3 tests/ekran/zaman_matrisi.py --adres http://localhost:8083/ --ayar tests/ekran/ekran.json
+      - name: Hata olursa servis kayıtları
+        if: failure()
+        run: tail -n 40 zaman.log ../ariza-zaman.log || true
