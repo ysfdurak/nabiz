@@ -528,6 +528,7 @@ Cevaplar (önce kendin dene): Hayır, benzetim olarak saklanır · Hayır, 403; 
 
 | Tarih | Değişiklik |
 | --- | --- |
+| Yayınlanmadı | Kişi girişinde pasife alınan, ayrılan ya da listeden çıkan kişinin açık oturumu silinir; yeniden etkinleşince PIN'iyle yeniden girer. Kişi istek yapmasa da liste yenilenirken (5 dakikada bir) kapanır. Ortak girişte mühendislik yöneticisinin PIN doğrulaması da kişi pasife alınınca ya da PIN'i yenilenince düşer (`tests/pasif-oturum.test.js`). |
 | 2027-01-01 | Yayınlanmadı: telefonda açılış (yerel Lighthouse, gerçek kısıtlama) TR LCP 3,7 → 2,3 sn, EN 4,8 → 2,6 sn: `<head>`'deki betikler `defer`, İngilizce katalog `defer` ile yalnız İngilizcede, hazır metinler ilk boyamadan önce çevrilir (`web/i18n-yukle.js`, bkz. 8g). `tests/acilis.test.js` |
 | Yayınlanmadı | Araya ağın giriş ya da vekil sayfası girip 200 dönünce telefonda bekleyen kontrol ve etiket "gönderildi" denip silinmez, duruş "kaydedildi" görünmez: JSON olmayan yanıt ağ hatası sayılır (`tests/tarayici/ara_sayfa_test.py`). |
 | 2027-01-01 | Ekipman OEE'de vardiya seçilince önceki vardiyada başlayan arıza da listelenir: bir kez, başladığı vardiyada sayılır; dakikası sürdüğü vardiyalara payı kadar yazılır (`tests/oee-vardiya.test.js`). Örnek üretim verisi duruşu başladığı vardiyaya yazdığı için demoda vardiya sınırını aşan arızada iki sayı ayrışabilir. |

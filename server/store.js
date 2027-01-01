@@ -64,6 +64,9 @@ function etiketSorgusu(kum, { oncelikBugun, ...suzgec } = {}) {
   return { sql: `FROM etiket WHERE ${k.join(' AND ')} ORDER BY ${sira}olusturma DESC, id`, d };
 }
 
+/** Ortak girişte şefin PIN'le açtığı doğrulama, oturum tablosunda bu önekle durur. */
+export const SEF_ONEK = 'sef:';
+
 export function openStore(dosya) {
   const db = new DatabaseSync(dosya);
   db.exec(`
@@ -465,7 +468,19 @@ export function openStore(dosya) {
     oturumGecerli: (ozet, zaman) => !!db.prepare('SELECT 1 FROM oturum WHERE ozet = ? AND bitis > ?').get(ozet, zaman),
     /** Geçerli oturum satırı ({ kisi }) ya da null. */
     oturumOku: (ozet, zaman) => db.prepare('SELECT kisi FROM oturum WHERE ozet = ? AND bitis > ?').get(ozet, zaman) ?? null,
-    oturumlariKapat: (kisi) => db.prepare('DELETE FROM oturum WHERE kisi = ?').run(kisi),
+    /** Kişinin bütün oturumları ve (ortak girişte) PIN'le açtığı şef doğrulaması. */
+    oturumlariKapat: (kisi) => db.prepare('DELETE FROM oturum WHERE kisi IN (?, ?)').run(kisi, SEF_ONEK + kisi),
+    /**
+     * Listede etkin olmayan (pasif, ayrılmış, listeden çıkmış) kişilerin oturumlarını siler; kapanan kişi sayısı. Kişi yeniden
+     * etkinleşince eski çerezi geçmez (1 Ocak 2027). Liste boşsa (henüz okunmadı) kimse çıkarılmaz; ortak giriş oturumu kişisizdir.
+     */
+    oturumAyikla(kisiler) {
+      if (!kisiler?.length) return 0;
+      const etkin = new Set(kisiler.filter((k) => !k.pasif).map((k) => k.kod));
+      const kapanan = new Set(db.prepare('SELECT DISTINCT kisi FROM oturum WHERE kisi IS NOT NULL').all().map((r) => (r.kisi.startsWith(SEF_ONEK) ? r.kisi.slice(SEF_ONEK.length) : r.kisi)).filter((k) => !etkin.has(k)));
+      for (const k of kapanan) this.oturumlariKapat(k);
+      return kapanan.size;
+    },
     // --- kişiye özel PIN (özet: scrypt) ----------------------------------------------------------
     pinYaz: (kisi, tuz, ozet, zaman) => db.prepare('INSERT INTO kisi_pin (kisi, tuz, ozet, guncelleme) VALUES (?, ?, ?, ?) ON CONFLICT(kisi) DO UPDATE SET tuz = excluded.tuz, ozet = excluded.ozet, guncelleme = excluded.guncelleme').run(kisi, tuz, ozet, zaman),
     pinOku: (kisi) => db.prepare('SELECT tuz, ozet FROM kisi_pin WHERE kisi = ?').get(kisi) ?? null,

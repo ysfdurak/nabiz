@@ -1,7 +1,7 @@
 {
  "_aciklama": "Bozma testi (ysfdurak.com/araclar/bozma): her satır bir iş kuralı; kural bozulunca testler kırmızı olmalı.",
  "komut": "npm test",
- "hizli": "node --disable-warning=ExperimentalWarning --test tests/oee-vardiya.test.js tests/ana-veri-hazir.test.js tests/api.test.js tests/cok-goz.test.js tests/csv.test.js tests/denetim-24.test.js tests/dizin.test.js tests/durum-belgesi.test.js tests/ek-karar-19.test.js tests/entegrasyon.test.js tests/erisilebilirlik.test.js tests/gercek-ip.test.js tests/geri-bildirim.test.js tests/karar-19.test.js tests/katalog-sayi.test.js tests/kip.test.js tests/kurallar.test.js tests/kuruma-hazir.test.js tests/oee-referans.test.js tests/ornek.test.js tests/ortak-ice-aktarma.test.js tests/sabah-ozeti.test.js tests/sira.test.js tests/soylenmeyen-alan.test.js tests/statik.test.js tests/surum-gecisi.test.js tests/tur2.test.js tests/v2.test.js tests/yeniden-ac.test.js tests/yuk-tohum.test.js",
+ "hizli": "node --disable-warning=ExperimentalWarning --test tests/pasif-oturum.test.js tests/oee-vardiya.test.js tests/ana-veri-hazir.test.js tests/api.test.js tests/cok-goz.test.js tests/csv.test.js tests/denetim-24.test.js tests/dizin.test.js tests/durum-belgesi.test.js tests/ek-karar-19.test.js tests/entegrasyon.test.js tests/erisilebilirlik.test.js tests/gercek-ip.test.js tests/geri-bildirim.test.js tests/karar-19.test.js tests/katalog-sayi.test.js tests/kip.test.js tests/kurallar.test.js tests/kuruma-hazir.test.js tests/oee-referans.test.js tests/ornek.test.js tests/ortak-ice-aktarma.test.js tests/sabah-ozeti.test.js tests/sira.test.js tests/soylenmeyen-alan.test.js tests/statik.test.js tests/surum-gecisi.test.js tests/tur2.test.js tests/v2.test.js tests/yeniden-ac.test.js tests/yuk-tohum.test.js",
  "rastgele": {
   "kaynak": [
    "server/servis.js",
@@ -9,6 +9,10 @@
   ]
  },
  "kurallar": [
+  {"id": "pasif-istekte-oturum", "dosya": "server/app.js", "eski": "if (aktor?.pasif) store.oturumlariKapat(aktor.kod);", "yeni": ";", "kural": "Pasife alınan kişinin oturumu ilk istekte silinir, yeniden etkinleşince canlanmaz"},
+  {"id": "pasif-isteksiz-oturum", "dosya": "server/ana-veri.js", "eski": "        guncel = v;\n        oturumlariAyikla();", "yeni": "        guncel = v;", "kural": "Pasife alınan kişinin oturumu istek gelmeden de kapanır"},
+  {"id": "ayrilis-oturum", "dosya": "server/app.js", "eski": "store.oturumAyikla(ana().kisiler);", "yeni": ";", "kural": "Ayrılış günü geçen kişinin oturumu saatlik bakımda kapanır"},
+  {"id": "bos-liste-oturum", "dosya": "server/store.js", "eski": "if (!kisiler?.length) return 0;", "yeni": "", "kural": "Kişi listesi okunamadıysa kimsenin oturumu kapanmaz"},
   {"id": "devir-15dk", "dosya": "src/cekirdek/kurallar.js", "eski": "s.bas - ms <= DEVIR_ERKEN_DK * 60_000", "yeni": "s.bas - ms < DEVIR_ERKEN_DK * 60_000", "kural": "Vardiyadan tam 15 dakika önce başlayan kontrol devir kontrolüdür"},
   {"id": "devir-kendi-vardiyasi", "dosya": "src/cekirdek/kurallar.js", "eski": "(!v.no || kisiVardiya === s.no)", "yeni": "true", "kural": "Gece operatörünün çıkış turu sonraki vardiyaya yazılmaz"},
   {"id": "kapat-sorumlu", "dosya": "src/cekirdek/kurallar.js", "eski": "if (etiket?.sorumlu) return kisi.kod === etiket.sorumlu;", "yeni": "", "kural": "Sorumlusu olan etiketi başkası kapatamaz"},
