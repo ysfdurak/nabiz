@@ -10,8 +10,11 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import * as zaman from '../src/cekirdek/zaman.js';
 
-const intlGun = (z) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' }).format(new Date(z));
-const intlSaat = (z) => Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Istanbul', hour: '2-digit', hourCycle: 'h23' }).format(new Date(z)));
+// Biçimleyiciler bir kez kurulur: döngüde her adımda kurulunca test ICU belleğinde 1-2 GB biriktiriyor, CI ve dar makinede öldürülüyordu (2 Ocak 2027)
+const GUN = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' });
+const SAAT = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Istanbul', hour: '2-digit', hourCycle: 'h23' });
+const intlGun = (z) => GUN.format(new Date(z));
+const intlSaat = (z) => Number(SAAT.format(new Date(z)));
 
 test('istanbulGunu: Intl ile aynı (gün dönümü 20:59/21:00 UTC dahil)', () => {
   for (let t = Date.UTC(2020, 0, 1); t < Date.UTC(2031, 0, 1); t += 97 * 60e3 + 17e3) {
