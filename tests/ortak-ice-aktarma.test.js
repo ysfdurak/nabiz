@@ -268,7 +268,9 @@ test('hazır listeye dönüş: eklenmiş madde onaysız kalkmaz, onayla kalkar; 
     assert.equal((await forklift(iste)).filter((x) => !x[5]).length, 7, 'onaysız: 6 hazır + eklenen');
     assert.equal((await don({ kisi: 'K-O01', kapatOnay: d.govde.kapanacak.kapanacak })).durum, 403);
     await don({ kapatOnay: d.govde.kapanacak.kapanacak });
-    assert.deepEqual(await forklift(iste), HAZIR_AKTIF);
+    const son = await forklift(iste);
+    assert.deepEqual(son.filter((x) => !x[5]), HAZIR_AKTIF);
+    assert.deepEqual(son.filter((x) => x[5]).map((x) => x[1]), ['Ayna temiz'], 'onayla kalkan madde silinmez, kaldırılanlarda durur (1 Ocak 2027)');
     assert.equal((await don({ dene: true })).govde.kapanacak.sayi, 0, 'hazır listede soru yok');
   } finally { await kapat(); }
 });

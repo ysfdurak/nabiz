@@ -771,7 +771,8 @@ export function servisOlustur({ store, ana, ariza, analiz = { acik: false }, app
       const kalkan = Object.fromEntries(hazir.filter((m) => !m.emniyet && onceki.some((e) => e.kod === m.kod && e.emniyet)).map((m) => [m.kod, m.renk]));
       const { soru: emniyetSoru, liste } = emniyetKapisi(tip, listeler[tip].map((m) => (Object.hasOwn(kalkan, m.kod) ? { ...m, renk: 'kirmizi', emniyet: true } : m)), kalkan, g.emniyetOnay);
       if (g.dene) return { dene: true, kapanacak, emniyetSoru };
-      if (kapanacak.onayGerekir || liste.some((m) => m.emniyet && Object.hasOwn(kalkan, m.kod))) store.kontrolTanimYaz(kum, tip, liste, kisi.kod, simdi());
+      // Daha önce kaldırılmış kurum maddesi kaydı da korunur: silinirse eski kontrol ve etiket metnini kaybeder (1 Ocak 2027)
+      if (kapanacak.onayGerekir || liste.some((m) => m.pasif || (m.emniyet && Object.hasOwn(kalkan, m.kod)))) store.kontrolTanimYaz(kum, tip, liste, kisi.kod, simdi());
       else store.kontrolTanimSil(kum, tip);
       tanimOnbellek.delete(kum);
       return { ...this.tanimlar(kum), kapanacak, emniyetSoru };
