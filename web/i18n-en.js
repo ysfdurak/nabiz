@@ -1112,5 +1112,7 @@ window.I18N_EN = {
  "Harfi farklı yazılmış ad kayıtlı olanla aynı sayıldı; değilse kodu yazılmalı:": "A name spelled with different letters was taken as the registered one; if that is wrong, enter the code:",
  "\"{0}\" ve \"{1}\" sütunları aynı bilgiyi farklı veriyor; birini sil.": "The \"{0}\" and \"{1}\" columns give the same information differently; delete one of them.",
  "Excel'den alınan liste uygulandı; onaylanmayan {0} madde aktif kaldı.": "The list from Excel was applied; {0, plural, one {# unconfirmed item} other {# unconfirmed items}} stayed active.",
+ "Değişen bir şey yok.": "Nothing has changed.",
+ "Diğer {0} tür: {1} · {2} kez": "{0} other types: {1} · {2} times",
  "Dosyanın alınmayan satırları:": "Rows of the file that were not imported:"
 };
